@@ -20,7 +20,7 @@ services:
       - key: LINKEDIN_ORG_SCOPES
         value: ''
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_URL_UNPOOLED

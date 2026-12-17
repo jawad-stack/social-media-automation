@@ -79,7 +79,7 @@ export async function generateStructuredJson(
   deps = {}
 ) {
   const env = getEnv();
-  const targetModel = model || env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const targetModel = model || env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const client = deps.aiClient || createDefaultGeminiClient();
   const maxAttempts = deps.maxAttempts ?? 2;
   const baseDelayMs = deps.baseDelayMs ?? 1200;
