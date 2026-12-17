@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { getPrisma, disconnectPrisma } from '../src/config/prisma.js';
+import { DEFAULT_AUTHOR, SEED_BLOG_POSTS, SEED_COMPARISONS } from './seoSeedData.js';
 
 async function seed() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -156,7 +157,59 @@ async function seed() {
     },
   });
 
-  console.log('Seeded owner account, social account placeholders, and 2 default brands.');
+  const author = await prisma.author.upsert({
+    where: { slug: DEFAULT_AUTHOR.slug },
+    update: {
+      name: DEFAULT_AUTHOR.name,
+      bio: DEFAULT_AUTHOR.bio,
+      linkedinUrl: DEFAULT_AUTHOR.linkedinUrl,
+    },
+    create: DEFAULT_AUTHOR,
+  });
+
+  for (const post of SEED_BLOG_POSTS) {
+    await prisma.blogPost.upsert({
+      where: { slug: post.slug },
+      update: {
+        title: post.title,
+        description: post.description,
+        bodyMd: post.bodyMd,
+        faq: post.faq,
+        primaryKeyword: post.primaryKeyword,
+        authorId: author.id,
+        status: 'published',
+        publishedAt: post.publishedAt,
+        reviewedBy: post.reviewedBy,
+        aiAssisted: post.aiAssisted,
+      },
+      create: {
+        ...post,
+        authorId: author.id,
+        status: 'published',
+      },
+    });
+  }
+
+  for (const comparison of SEED_COMPARISONS) {
+    await prisma.comparisonPage.upsert({
+      where: { slug: comparison.slug },
+      update: {
+        competitor: comparison.competitor,
+        title: comparison.title,
+        description: comparison.description,
+        bodyMd: comparison.bodyMd,
+        status: 'published',
+      },
+      create: {
+        ...comparison,
+        status: 'published',
+      },
+    });
+  }
+
+  console.log(
+    `Seeded owner account, 2 default brands, ${SEED_BLOG_POSTS.length} blog posts, and ${SEED_COMPARISONS.length} comparisons.`
+  );
 }
 
 seed()

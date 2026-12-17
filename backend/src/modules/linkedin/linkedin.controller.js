@@ -31,7 +31,7 @@ export async function handleCallback(req, res, next) {
       return res.status(result.ok ? 200 : 400).json({ success: result.ok, data: result });
     }
 
-    const redirectUrl = new URL('/accounts', env.FRONTEND_URL);
+    const redirectUrl = new URL('/app/accounts', env.FRONTEND_URL);
     if (result.ok) {
       redirectUrl.searchParams.set('oauth', 'success');
       redirectUrl.searchParams.set('accountType', result.account.accountType);
@@ -44,7 +44,7 @@ export async function handleCallback(req, res, next) {
     if (wantsJson) {
       return next(error);
     }
-    const redirectUrl = new URL('/accounts', env.FRONTEND_URL);
+    const redirectUrl = new URL('/app/accounts', env.FRONTEND_URL);
     redirectUrl.searchParams.set('oauth', 'error');
     redirectUrl.searchParams.set('reason', error.code || 'oauth_failed');
     return res.redirect(302, redirectUrl.toString());

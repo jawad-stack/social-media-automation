@@ -55,7 +55,7 @@ export default function OverviewPage() {
             Refresh
           </button>
           <Link
-            href="/studio"
+            href="/app/studio"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a66c2] px-3 py-2 text-xs font-medium text-white hover:bg-[#004182]"
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -126,7 +126,7 @@ export default function OverviewPage() {
                   <AlertTriangle className="h-4 w-4" />
                   Actionable Alerts ({data.unreadNotifications.length})
                 </div>
-                <Link href="/settings" className="text-xs font-medium text-amber-900 underline">
+                <Link href="/app/settings" className="text-xs font-medium text-amber-900 underline">
                   Manage Alerts
                 </Link>
               </div>
@@ -145,7 +145,7 @@ export default function OverviewPage() {
             <section className="rounded-xl border border-slate-200 bg-white p-5">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-900">LinkedIn Destinations</h2>
-                <Link href="/accounts" className="text-xs font-medium text-[#0a66c2] hover:underline">
+                <Link href="/app/accounts" className="text-xs font-medium text-[#0a66c2] hover:underline">
                   Manage Accounts
                 </Link>
               </div>
@@ -171,7 +171,7 @@ export default function OverviewPage() {
             <section className="rounded-xl border border-slate-200 bg-white p-5">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-900">Upcoming Schedule</h2>
-                <Link href="/calendar" className="text-xs font-medium text-[#0a66c2] hover:underline">
+                <Link href="/app/calendar" className="text-xs font-medium text-[#0a66c2] hover:underline">
                   View Calendar
                 </Link>
               </div>
@@ -204,7 +204,7 @@ export default function OverviewPage() {
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">Recent Activity</h2>
-              <Link href="/logs" className="text-xs font-medium text-[#0a66c2] hover:underline">
+              <Link href="/app/logs" className="text-xs font-medium text-[#0a66c2] hover:underline">
                 View All Logs
               </Link>
             </div>

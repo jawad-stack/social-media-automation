@@ -8,6 +8,7 @@ import {
   BarChart3,
   Bot,
   CalendarDays,
+  Globe,
   Layers,
   LayoutDashboard,
   ListChecks,
@@ -23,16 +24,17 @@ import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/services/api';
 
 const NAV_ITEMS = [
-  { href: '/', label: 'Overview', icon: LayoutDashboard },
-  { href: '/calendar', label: 'Content Calendar', icon: CalendarDays },
-  { href: '/studio', label: 'Content Studio', icon: PenSquare },
-  { href: '/research', label: 'AI Research', icon: Sparkles },
-  { href: '/queue', label: 'Publishing Queue', icon: ListChecks },
-  { href: '/accounts', label: 'Social Accounts', icon: Users },
-  { href: '/analytics', label: 'Analytics', icon: BarChart3 },
-  { href: '/brands', label: 'Brand Settings', icon: Layers },
-  { href: '/logs', label: 'Activity Logs', icon: Activity },
-  { href: '/settings', label: 'Settings', icon: Settings },
+  { href: '/app', label: 'Overview', icon: LayoutDashboard },
+  { href: '/app/calendar', label: 'Content Calendar', icon: CalendarDays },
+  { href: '/app/studio', label: 'Content Studio', icon: PenSquare },
+  { href: '/app/research', label: 'AI Research', icon: Sparkles },
+  { href: '/app/queue', label: 'Publishing Queue', icon: ListChecks },
+  { href: '/app/accounts', label: 'Social Accounts', icon: Users },
+  { href: '/app/analytics', label: 'Analytics', icon: BarChart3 },
+  { href: '/app/brands', label: 'Brand Settings', icon: Layers },
+  { href: '/app/seo', label: 'SEO & AI Visibility', icon: Globe },
+  { href: '/app/logs', label: 'Activity Logs', icon: Activity },
+  { href: '/app/settings', label: 'Settings', icon: Settings },
 ];
 
 export default function DashboardShell({ title, subtitle, actions, children }) {
@@ -78,7 +80,7 @@ export default function DashboardShell({ title, subtitle, actions, children }) {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active =
-              item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+              item.href === '/app' ? pathname === '/app' : pathname.startsWith(item.href);
 
             return (
               <Link

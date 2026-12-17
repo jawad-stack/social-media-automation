@@ -134,4 +134,19 @@ export const api = {
     ).toString();
     return apiRequest(`/logs${qs ? `?${qs}` : ''}`);
   },
+
+  // SEO & AI Visibility Tracker
+  getSeoVisibility: () => apiRequest('/seo/visibility'),
+  runGeminiVisibility: (brandName) =>
+    apiRequest('/seo/visibility/run-gemini', {
+      method: 'POST',
+      body: JSON.stringify({ brandName }),
+    }),
+  recordSeoVisibility: (body) =>
+    apiRequest('/seo/visibility', { method: 'POST', body: JSON.stringify(body) }),
+  listSeoPosts: () => apiRequest('/seo/posts'),
+  generateSeoDraft: (body) =>
+    apiRequest('/seo/drafts', { method: 'POST', body: JSON.stringify(body) }),
+  updateSeoPost: (id, body) =>
+    apiRequest(`/seo/posts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
 };

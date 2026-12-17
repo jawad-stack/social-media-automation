@@ -1,14 +1,51 @@
+import { Inter } from 'next/font/google';
+import { site } from '@/lib/site';
 import './globals.css';
 
+const inter = Inter({ subsets: ['latin'], display: 'swap' });
+
 export const metadata = {
-  title: 'LinkedIn Autopilot — AI Content & Publishing Platform',
-  description: 'Manage Personal LinkedIn and Hawkative Solutions autonomously.',
+  metadataBase: new URL(site.url),
+  title: {
+    default: `${site.name} — ${site.tagline}`,
+    template: `%s | ${site.name}`,
+  },
+  description: site.description,
+  applicationName: site.name,
+  openGraph: {
+    type: 'website',
+    siteName: site.name,
+    locale: 'en_US',
+    url: '/',
+    title: `${site.name} — ${site.tagline}`,
+    description: site.description,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `${site.name} — ${site.tagline}`,
+    description: site.description,
+  },
+  robots: site.indexable ? { index: true, follow: true } : { index: false, follow: false },
+  verification: {
+    google: process.env.GSC_VERIFICATION || undefined,
+    other: process.env.BING_VERIFICATION
+      ? { 'msvalidate.01': process.env.BING_VERIFICATION }
+      : undefined,
+  },
+};
+
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#0A66C2',
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-slate-50 text-slate-900">{children}</body>
+      <body className={`${inter.className} min-h-screen bg-slate-50 text-slate-900 antialiased`}>
+        {children}
+      </body>
     </html>
   );
 }

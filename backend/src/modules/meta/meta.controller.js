@@ -26,7 +26,7 @@ export async function handleMetaCallbackRoute(req, res, next) {
       return res.status(result.ok ? 200 : 400).json({ success: result.ok, data: result });
     }
 
-    const redirectUrl = new URL('/accounts', env.FRONTEND_URL);
+    const redirectUrl = new URL('/app/accounts', env.FRONTEND_URL);
     if (result.ok) {
       redirectUrl.searchParams.set('oauth', 'success');
       redirectUrl.searchParams.set('platform', 'META');
@@ -37,7 +37,7 @@ export async function handleMetaCallbackRoute(req, res, next) {
     return res.redirect(302, redirectUrl.toString());
   } catch (error) {
     if (wantsJson) return next(error);
-    const redirectUrl = new URL('/accounts', env.FRONTEND_URL);
+    const redirectUrl = new URL('/app/accounts', env.FRONTEND_URL);
     redirectUrl.searchParams.set('oauth', 'error');
     redirectUrl.searchParams.set('reason', error.code || 'meta_oauth_failed');
     return res.redirect(302, redirectUrl.toString());

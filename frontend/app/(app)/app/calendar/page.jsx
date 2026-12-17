@@ -81,7 +81,7 @@ export default function CalendarPage() {
       subtitle="Weekly and monthly publishing schedule across both brands (Asia/Karachi)"
       actions={
         <Link
-          href="/studio"
+          href="/app/studio"
           className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a66c2] px-3 py-2 text-xs font-medium text-white hover:bg-[#004182]"
         >
           <Plus className="h-3.5 w-3.5" />
