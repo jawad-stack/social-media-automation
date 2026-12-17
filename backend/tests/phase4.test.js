@@ -215,6 +215,9 @@ test('createLinkedInClient sends configurable Linkedin-Version header and parses
   assert.equal(capturedRequest.url, 'https://api.linkedin.com/rest/posts');
   assert.equal(capturedRequest.options.headers['Linkedin-Version'], '202601');
   assert.equal(capturedRequest.options.headers['X-Restli-Protocol-Version'], '2.0.0');
+  const parsedBody = JSON.parse(capturedRequest.options.body);
+  assert.equal(parsedBody.isReshareDisabledByAuthor, false);
+  assert.equal('isReshareDisabledByCreator' in parsedBody, false);
   assert.equal(res.externalPostId, 'urn:li:share:700112233');
 });
 

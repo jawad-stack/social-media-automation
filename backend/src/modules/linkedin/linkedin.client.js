@@ -1,4 +1,5 @@
 import { getEnv } from '../../config/env.js';
+import { AppError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 
 const LINKEDIN_AUTH_URL = 'https://www.linkedin.com/oauth/v2/authorization';
@@ -6,15 +7,14 @@ const LINKEDIN_TOKEN_URL = 'https://www.linkedin.com/oauth/v2/accessToken';
 const LINKEDIN_USERINFO_URL = 'https://api.linkedin.com/v2/userinfo';
 const LINKEDIN_REST_BASE = 'https://api.linkedin.com/rest';
 
-export class LinkedInApiError extends Error {
+export class LinkedInApiError extends AppError {
   /**
    * @param {string} message
    * @param {{ statusCode?: number, category: 'TRANSIENT'|'RATE_LIMIT'|'AUTH_PERMANENT'|'VALIDATION', retryAfterSeconds?: number|null, rawCode?: string|null }} info
    */
   constructor(message, { statusCode = 500, category = 'TRANSIENT', retryAfterSeconds = null, rawCode = null }) {
-    super(message);
+    super(message, statusCode, `LINKEDIN_${category}`);
     this.name = 'LinkedInApiError';
-    this.statusCode = statusCode;
     this.category = category;
     this.retryAfterSeconds = retryAfterSeconds;
     this.rawCode = rawCode;
@@ -203,7 +203,7 @@ export function createLinkedInClient({ fetchImpl = fetch, apiVersion } = {}) {
           thirdPartyDistributionChannels: [],
         },
         lifecycleState: 'PUBLISHED',
-        isReshareDisabledByCreator: false,
+        isReshareDisabledByAuthor: false,
       };
 
       const response = await fetchImpl(`${LINKEDIN_REST_BASE}/posts`, {
