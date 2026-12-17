@@ -6,10 +6,15 @@ import {
   CalendarPlus,
   Check,
   Copy,
+  Download,
+  FileText,
+  Image as ImageIcon,
+  Layers,
   RefreshCw,
   Save,
   Send,
   Sparkles,
+  Upload,
 } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
 import StatusBadge from '@/components/StatusBadge';
@@ -24,6 +29,8 @@ function StudioInner() {
   const [brands, setBrands] = useState([]);
   const [contents, setContents] = useState([]);
   const [selectedBrandId, setSelectedBrandId] = useState(initialBrandId);
+  const [formatMode, setFormatMode] = useState('TEXT');
+  const [slideCount, setSlideCount] = useState(5);
   const [pillar, setPillar] = useState('');
   const [topic, setTopic] = useState('');
   const [language, setLanguage] = useState('EN');
@@ -36,6 +43,7 @@ function StudioInner() {
   const [hashtagsText, setHashtagsText] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [rewriteInstruction, setRewriteInstruction] = useState('');
+  const [mediaVersion, setMediaVersion] = useState(0);
 
   const [busy, setBusy] = useState('');
   const [banner, setBanner] = useState({ type: '', text: '' });
@@ -66,6 +74,7 @@ function StudioInner() {
     setHashtagsText((post.hashtags || []).join(' '));
     setPillar(post.contentPillar || '');
     setLanguage(post.language || 'EN');
+    setMediaVersion((v) => v + 1);
   }
 
   async function handleGenerate() {
@@ -73,17 +82,38 @@ function StudioInner() {
     setBusy('generate');
     setBanner({ type: '', text: '' });
     try {
-      const res = await api.generateContent({
-        brandId: selectedBrandId,
-        pillar: pillar || undefined,
-        topic: topic || undefined,
-        ideaId: ideaId || undefined,
-        language,
-      });
-      loadPostIntoEditor(res.item);
-      setIdeaId('');
+      if (formatMode === 'CAROUSEL') {
+        const res = await api.generateCarousel({
+          brandId: selectedBrandId,
+          pillar: pillar || undefined,
+          topic: topic || undefined,
+          slideCount: Number(slideCount) || 5,
+          language,
+        });
+        loadPostIntoEditor(res.item);
+        setBanner({ type: 'success', text: 'Generated AI PDF Carousel & accompanying post caption.' });
+      } else if (formatMode === 'GRAPHIC') {
+        const res = await api.generateGraphicCard({
+          brandId: selectedBrandId,
+          pillar: pillar || undefined,
+          topic: topic || undefined,
+          language,
+        });
+        loadPostIntoEditor(res.item);
+        setBanner({ type: 'success', text: 'Generated Branded Graphic Card PNG & accompanying caption.' });
+      } else {
+        const res = await api.generateContent({
+          brandId: selectedBrandId,
+          pillar: pillar || undefined,
+          topic: topic || undefined,
+          ideaId: ideaId || undefined,
+          language,
+        });
+        loadPostIntoEditor(res.item);
+        setIdeaId('');
+        setBanner({ type: 'success', text: 'Generated fresh AI draft and saved to workspace.' });
+      }
       await loadStudio();
-      setBanner({ type: 'success', text: 'Generated fresh AI draft and saved to workspace.' });
     } catch (err) {
       setBanner({ type: 'error', text: err.message });
     } finally {
@@ -110,12 +140,12 @@ function StudioInner() {
           contentPillar: pillar || undefined,
           language,
         });
-        loadPostIntoEditor(res.item);
+        loadPostIntoEditor({ ...activePost, ...res.item });
         setBanner({ type: 'success', text: 'Draft updated.' });
       } else {
         const res = await api.createContent({
           brandId: selectedBrandId,
-          title,
+          title: title || 'LinkedIn Post Draft',
           hook,
           body,
           hashtags,
@@ -133,6 +163,57 @@ function StudioInner() {
     }
   }
 
+  async function handleImageUpload(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 2.5 * 1024 * 1024) {
+      setBanner({ type: 'error', text: 'Image must be 2.5 MB or smaller.' });
+      return;
+    }
+
+    setBusy('upload');
+    setBanner({ type: '', text: '' });
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Failed to read image file'));
+        reader.readAsDataURL(file);
+      });
+
+      let targetId = activePost?.id;
+      if (!targetId) {
+        const created = await api.createContent({
+          brandId: selectedBrandId,
+          title: title || file.name.replace(/\.[^.]+$/, ''),
+          hook: hook || undefined,
+          body: body || 'Sharing a visual update with the network.',
+          hashtags: [],
+          contentType: 'IMAGE',
+          language,
+        });
+        targetId = created.item.id;
+      }
+
+      const res = await api.uploadImage({
+        contentId: targetId,
+        dataUrl,
+        fileName: file.name,
+        title: title || file.name,
+      });
+
+      const refreshed = await api.getContent(targetId);
+      loadPostIntoEditor({ ...refreshed.item, mediaAsset: res.mediaAsset });
+      await loadStudio();
+      setBanner({ type: 'success', text: `Attached image "${file.name}" to draft.` });
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function handleRegenerate() {
     if (!activePost) return;
     setBusy('regen');
@@ -142,7 +223,7 @@ function StudioInner() {
         instruction: rewriteInstruction || undefined,
         language,
       });
-      loadPostIntoEditor(res.item);
+      loadPostIntoEditor({ ...activePost, ...res.item });
       await loadStudio();
       setBanner({ type: 'success', text: 'Draft rewritten in brand voice.' });
     } catch (err) {
@@ -162,7 +243,7 @@ function StudioInner() {
         payload.scheduledAt = new Date(scheduledAt).toISOString();
       }
       const res = await api.scheduleContent(payload);
-      loadPostIntoEditor(res.content);
+      loadPostIntoEditor({ ...activePost, ...res.content });
       await loadStudio();
       setBanner({
         type: 'success',
@@ -181,7 +262,7 @@ function StudioInner() {
     setBanner({ type: '', text: '' });
     try {
       const res = await api.publishNow(activePost.id);
-      loadPostIntoEditor(res.item);
+      loadPostIntoEditor({ ...activePost, ...res.item });
       await loadStudio();
       setBanner({ type: 'success', text: 'Published directly to LinkedIn!' });
     } catch (err) {
@@ -198,10 +279,12 @@ function StudioInner() {
     setTimeout(() => setCopied(false), 2000);
   }
 
+  const asset = activePost?.mediaAsset;
+
   return (
     <DashboardShell
       title="Content Studio"
-      subtitle="Generate, refine, copy, and schedule LinkedIn posts for Personal & Hawkative Solutions"
+      subtitle="Create AI text posts, swipeable PDF carousels, branded graphic cards, or upload custom images"
     >
       {banner.text && (
         <div
@@ -216,10 +299,36 @@ function StudioInner() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: AI Generator + Editor */}
         <div className="space-y-4 lg:col-span-8">
           <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <h2 className="mb-4 text-sm font-semibold text-slate-900">1. AI Generation Controls</h2>
+            <h2 className="mb-3 text-sm font-semibold text-slate-900">1. Format & AI Generation</h2>
+
+            <div className="mb-4 flex flex-wrap gap-2">
+              {[
+                { id: 'TEXT', label: 'Text Post', icon: FileText },
+                { id: 'CAROUSEL', label: 'PDF Carousel', icon: Layers },
+                { id: 'GRAPHIC', label: 'Graphic Card PNG', icon: ImageIcon },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = formatMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFormatMode(tab.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? 'border-[#0a66c2] bg-blue-50 text-[#0a66c2]'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">Brand</label>
@@ -261,22 +370,38 @@ function StudioInner() {
                 <input
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  placeholder="e.g., Designing idempotent job workers"
+                  placeholder="e.g., 5 mistakes in Node.js job queues"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">Language</label>
-                <select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="EN">English</option>
-                  <option value="UR">Urdu</option>
-                  <option value="BILINGUAL">Bilingual (EN + UR)</option>
-                </select>
+              <div className="flex gap-2">
+                <div className="flex-1">
+                  <label className="mb-1 block text-xs font-medium text-slate-600">Language</label>
+                  <select
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    <option value="EN">English</option>
+                    <option value="UR">Urdu</option>
+                    <option value="BILINGUAL">Bilingual (EN + UR)</option>
+                  </select>
+                </div>
+
+                {formatMode === 'CAROUSEL' && (
+                  <div className="w-28">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">Slides</label>
+                    <input
+                      type="number"
+                      min={3}
+                      max={8}
+                      value={slideCount}
+                      onChange={(e) => setSlideCount(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -287,8 +412,26 @@ function StudioInner() {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a66c2] px-4 py-2 text-xs font-medium text-white hover:bg-[#004182] disabled:opacity-60"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {busy === 'generate' ? 'Generating with Gemini...' : 'Generate Post'}
+                {busy === 'generate'
+                  ? 'Generating...'
+                  : formatMode === 'CAROUSEL'
+                    ? 'Generate PDF Carousel'
+                    : formatMode === 'GRAPHIC'
+                      ? 'Generate Graphic Card'
+                      : 'Generate Post'}
               </button>
+
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                <Upload className="h-3.5 w-3.5" />
+                {busy === 'upload' ? 'Uploading...' : 'Attach Image (PNG/JPG)'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleImageUpload}
+                  className="hidden"
+                />
+              </label>
+
               <button
                 onClick={() => {
                   setActivePost(null);
@@ -304,9 +447,66 @@ function StudioInner() {
             </div>
           </div>
 
+          {asset && (
+            <div className="rounded-xl border border-blue-200 bg-white p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Attached Media: {asset.title}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {asset.assetType} · {Math.round((asset.sizeBytes || 0) / 1024)} KB ·{' '}
+                    {asset.externalUrn ? 'Uploaded to LinkedIn' : 'Will upload automatically on publish'}
+                  </p>
+                </div>
+                <a
+                  href={api.mediaFileUrl(activePost.id, true)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download {asset.assetType === 'CAROUSEL_PDF' ? 'PDF' : 'Image'}
+                </a>
+              </div>
+
+              {asset.assetType === 'CAROUSEL_PDF' && asset.slideData?.slides ? (
+                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+                  <div className="rounded-lg bg-[#0F172A] p-3 text-white">
+                    <span className="text-[10px] font-semibold uppercase text-sky-400">Cover</span>
+                    <p className="mt-1 text-xs font-bold leading-snug">
+                      {asset.slideData.carouselTitle}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-300">{asset.slideData.subtitle}</p>
+                  </div>
+                  {asset.slideData.slides.map((slide, idx) => (
+                    <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <span className="text-[10px] font-semibold uppercase text-[#0a66c2]">
+                        {slide.badge || `Slide ${idx + 2}`}
+                      </span>
+                      <p className="mt-1 text-xs font-semibold text-slate-900">{slide.headline}</p>
+                      <p className="mt-1 line-clamp-3 text-[11px] text-slate-600">{slide.body}</p>
+                      <p className="mt-1.5 text-[10px] font-medium text-emerald-700">
+                        Takeaway: {slide.takeaway}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-950/5 p-2">
+                  <img
+                    src={`${api.mediaFileUrl(activePost.id)}?v=${mediaVersion}`}
+                    alt={asset.title}
+                    className="mx-auto max-h-96 rounded-lg object-contain"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">2. Draft Editor</h2>
+              <h2 className="text-sm font-semibold text-slate-900">2. Post Caption & Publishing</h2>
               {activePost && <StatusBadge status={activePost.status} />}
             </div>
 
@@ -323,10 +523,10 @@ function StudioInner() {
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
             <textarea
-              rows={10}
+              rows={9}
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Write or generate LinkedIn post content..."
+              placeholder="Write or generate LinkedIn post caption..."
               className="w-full rounded-lg border border-slate-300 p-3 text-sm leading-relaxed"
             />
             <div className="flex items-center justify-between text-xs text-slate-500">
@@ -399,7 +599,7 @@ function StudioInner() {
                     className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    Publish Now
+                    {busy === 'publish' ? 'Publishing...' : 'Publish Now'}
                   </button>
                 </>
               )}
@@ -407,10 +607,9 @@ function StudioInner() {
           </div>
         </div>
 
-        {/* Right: Recent Drafts List */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4">
           <h2 className="mb-3 text-sm font-semibold text-slate-900">Saved & Recent Posts</h2>
-          <div className="space-y-2.5 max-h-[700px] overflow-y-auto pr-1">
+          <div className="max-h-[760px] space-y-2.5 overflow-y-auto pr-1">
             {contents.map((item) => (
               <button
                 key={item.id}
@@ -426,7 +625,7 @@ function StudioInner() {
                   <StatusBadge status={item.status} />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  {item.brand?.name} · {item.contentPillar || 'General'}
+                  {item.brand?.name} · {item.contentType} · {item.contentPillar || 'General'}
                 </p>
               </button>
             ))}

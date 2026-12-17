@@ -43,6 +43,9 @@ export async function listContents(
       socialAccount: {
         select: { id: true, accountName: true, accountType: true, publishingEnabled: true },
       },
+      mediaAsset: {
+        select: { id: true, assetType: true, title: true, fileName: true, mimeType: true, sizeBytes: true, slideData: true, externalUrn: true },
+      },
     },
     orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'desc' }],
     take: Math.min(Number(limit) || 50, 100),
@@ -60,6 +63,9 @@ export async function getContentById(userId, contentId, prisma = getPrisma()) {
       },
       socialAccount: {
         select: { id: true, accountName: true, accountType: true, publishingEnabled: true },
+      },
+      mediaAsset: {
+        select: { id: true, assetType: true, title: true, fileName: true, mimeType: true, sizeBytes: true, slideData: true, externalUrn: true },
       },
     },
   });
@@ -295,6 +301,9 @@ export async function listManualPublishingQueue(userId, prisma = getPrisma()) {
       },
       socialAccount: {
         select: { id: true, accountName: true, accountType: true, capabilityReason: true },
+      },
+      mediaAsset: {
+        select: { id: true, assetType: true, title: true, fileName: true, mimeType: true, sizeBytes: true, slideData: true, externalUrn: true },
       },
     },
     orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'asc' }],

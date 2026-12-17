@@ -168,3 +168,38 @@ export function buildCommentReplyPrompt({ brand, postBody, commentText, authorNa
     .filter(Boolean)
     .join('\n\n');
 }
+
+/**
+ * Build prompt for generating a multi-slide LinkedIn PDF carousel + caption.
+ */
+export function buildCarouselPrompt({ brand, pillar, topic, slideCount = 5, language = 'EN' }) {
+  return [
+    `Create a ${slideCount}-slide LinkedIn PDF Carousel and accompanying post caption for "${brand.name}".`,
+    pillar ? `Content pillar: ${pillar}.` : `Choose from pillars: ${(brand.contentPillars || []).join(', ')}.`,
+    topic ? `Focus topic: ${topic}.` : `Choose a practical topic from: ${(brand.topics || []).join(', ')}.`,
+    resolveLanguageDirective(language),
+    'Slide rules:',
+    '- Cover carouselTitle must be punchy and concise (<= 65 characters).',
+    `- Provide ${slideCount} crisp content slides (each with short badge, clear headline <= 70 chars, practical 1-2 sentence body <= 260 chars, and a 1-line takeaway).`,
+    '- Do NOT use emojis inside carousel slide text (keep slides clean and PDF-safe).',
+    '- Write a natural accompanying LinkedIn post caption introducing the carousel.',
+  ].join('\n\n');
+}
+
+/**
+ * Build prompt for generating a 1200x1200 branded LinkedIn graphic card + caption.
+ */
+export function buildGraphicCardPrompt({ brand, pillar, topic, language = 'EN' }) {
+  return [
+    `Create a single high-impact LinkedIn graphic card specification and accompanying post caption for "${brand.name}".`,
+    pillar ? `Content pillar: ${pillar}.` : `Choose from pillars: ${(brand.contentPillars || []).join(', ')}.`,
+    topic ? `Focus topic: ${topic}.` : `Choose a practical topic from: ${(brand.topics || []).join(', ')}.`,
+    resolveLanguageDirective(language),
+    'Card layout rules:',
+    '- eyebrow: short 2-3 word label (e.g., "ENGINEERING NOTE" or "AUTOMATION TIP").',
+    '- headline: bold visual headline (<= 65 characters).',
+    '- subtext: concise supporting line (<= 100 characters).',
+    '- bullets: 2 or 3 crisp takeaways (each <= 80 characters, no emojis).',
+    '- footerTag: single relevant hashtag.',
+  ].join('\n\n');
+}

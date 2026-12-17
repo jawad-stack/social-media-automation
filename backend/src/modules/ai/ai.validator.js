@@ -54,6 +54,44 @@ export const commentReplySchema = z.object({
   replies: z.array(z.string().trim().min(10).max(600)).min(1).max(3),
 });
 
+export const generatedCarouselSchema = z.object({
+  title: z.string().trim().min(5).max(160),
+  hook: z.string().trim().min(10).max(320),
+  body: z.string().trim().min(60).max(MAX_LINKEDIN_POST_CHARS),
+  hashtags: z.array(z.string().trim().min(2).max(50)).min(1).max(8),
+  contentPillar: z.string().trim().min(2).max(120),
+  carouselTitle: z.string().trim().min(5).max(90),
+  subtitle: z.string().trim().min(5).max(140),
+  slides: z
+    .array(
+      z.object({
+        badge: z.string().trim().min(2).max(40),
+        headline: z.string().trim().min(4).max(90),
+        body: z.string().trim().min(15).max(360),
+        takeaway: z.string().trim().min(5).max(160),
+      })
+    )
+    .min(3)
+    .max(8),
+  reasoning: z.string().trim().min(5).max(800),
+});
+
+export const generatedGraphicCardSchema = z.object({
+  title: z.string().trim().min(5).max(160),
+  hook: z.string().trim().min(10).max(320),
+  body: z.string().trim().min(60).max(MAX_LINKEDIN_POST_CHARS),
+  hashtags: z.array(z.string().trim().min(2).max(50)).min(1).max(8),
+  contentPillar: z.string().trim().min(2).max(120),
+  card: z.object({
+    eyebrow: z.string().trim().min(2).max(40),
+    headline: z.string().trim().min(5).max(80),
+    subtext: z.string().trim().min(5).max(130),
+    bullets: z.array(z.string().trim().min(5).max(110)).min(2).max(3),
+    footerTag: z.string().trim().min(2).max(40),
+  }),
+  reasoning: z.string().trim().min(5).max(800),
+});
+
 /**
  * Normalize hashtag format (#PascalCase / no spaces) and deduplicate case-insensitively.
  * @param {string[]} tags

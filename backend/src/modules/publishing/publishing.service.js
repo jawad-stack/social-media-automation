@@ -3,7 +3,10 @@ import { getPrisma } from '../../config/prisma.js';
 import { logger } from '../../utils/logger.js';
 import { formatCopyReadyPost } from '../content/content.service.js';
 import { createLinkedInClient } from '../linkedin/linkedin.client.js';
-import { getUsableAccessToken } from '../linkedin/linkedin.service.js';
+import {
+  getUsableAccessToken,
+  resolveAndUploadContentMedia,
+} from '../linkedin/linkedin.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 
 const LOCK_TIMEOUT_MS = 10 * 60 * 1000;
@@ -279,6 +282,7 @@ export async function processSinglePublishingJob(
         include: {
           brand: true,
           socialAccount: true,
+          mediaAsset: true,
         },
       },
       socialAccount: true,
@@ -365,10 +369,18 @@ export async function processSinglePublishingJob(
 
   try {
     const accessToken = await getUsableAccessToken(account, { prisma, linkedInClient: client });
+    const media = await resolveAndUploadContentMedia({
+      content,
+      accessToken,
+      ownerUrn: account.platformUrn,
+      client,
+      prisma,
+    });
     const published = await client.createPost({
       accessToken,
       authorUrn: account.platformUrn,
       commentary,
+      media,
     });
 
     await prisma.$transaction([

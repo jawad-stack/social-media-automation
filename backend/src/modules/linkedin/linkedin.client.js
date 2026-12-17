@@ -189,10 +189,128 @@ export function createLinkedInClient({ fetchImpl = fetch, apiVersion } = {}) {
     },
 
     /**
-     * Publish a post via the official LinkedIn Posts API (/rest/posts).
+     * Initialize and upload an image binary to LinkedIn Images API (/rest/images).
+     */
+    async uploadImageAsset({ accessToken, ownerUrn, buffer, mimeType = 'image/png' }) {
+      const initRes = await fetchImpl(`${LINKEDIN_REST_BASE}/images?action=initializeUpload`, {
+        method: 'POST',
+        headers: buildRestHeaders(accessToken, version),
+        body: JSON.stringify({
+          initializeUploadRequest: { owner: ownerUrn },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      logDeprecationIfPresent(initRes, 'images:initializeUpload');
+      const initJson = await parseJsonSafe(initRes);
+      if (!initRes.ok) {
+        throw classifyLinkedInError(initRes.status, initJson, initRes.headers);
+      }
+
+      const uploadUrl = initJson?.value?.uploadUrl;
+      const imageUrn = initJson?.value?.image;
+      if (!uploadUrl || !imageUrn) {
+        throw new LinkedInApiError('LinkedIn did not return image uploadUrl/URN', {
+          statusCode: 502,
+          category: 'TRANSIENT',
+        });
+      }
+
+      const putRes = await fetchImpl(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': mimeType,
+        },
+        body: buffer,
+        signal: AbortSignal.timeout(30000),
+      });
+
+      if (!putRes.ok) {
+        const putJson = await parseJsonSafe(putRes);
+        throw classifyLinkedInError(putRes.status, putJson, putRes.headers);
+      }
+
+      return imageUrn;
+    },
+
+    /**
+     * Initialize and upload a PDF carousel binary to LinkedIn Documents API (/rest/documents).
+     */
+    async uploadDocumentAsset({ accessToken, ownerUrn, buffer }) {
+      const initRes = await fetchImpl(`${LINKEDIN_REST_BASE}/documents?action=initializeUpload`, {
+        method: 'POST',
+        headers: buildRestHeaders(accessToken, version),
+        body: JSON.stringify({
+          initializeUploadRequest: { owner: ownerUrn },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      logDeprecationIfPresent(initRes, 'documents:initializeUpload');
+      const initJson = await parseJsonSafe(initRes);
+      if (!initRes.ok) {
+        throw classifyLinkedInError(initRes.status, initJson, initRes.headers);
+      }
+
+      const uploadUrl = initJson?.value?.uploadUrl;
+      const documentUrn = initJson?.value?.document;
+      if (!uploadUrl || !documentUrn) {
+        throw new LinkedInApiError('LinkedIn did not return document uploadUrl/URN', {
+          statusCode: 502,
+          category: 'TRANSIENT',
+        });
+      }
+
+      const putRes = await fetchImpl(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/pdf',
+        },
+        body: buffer,
+        signal: AbortSignal.timeout(45000),
+      });
+
+      if (!putRes.ok) {
+        const putJson = await parseJsonSafe(putRes);
+        throw classifyLinkedInError(putRes.status, putJson, putRes.headers);
+      }
+
+      // Briefly poll document status so DMS processing finishes before /rest/posts references it
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        try {
+          const checkRes = await fetchImpl(
+            `${LINKEDIN_REST_BASE}/documents/${encodeURIComponent(documentUrn)}`,
+            {
+              headers: buildRestHeaders(accessToken, version),
+              signal: AbortSignal.timeout(8000),
+            }
+          );
+          if (checkRes.ok) {
+            const docInfo = await parseJsonSafe(checkRes);
+            if (docInfo?.status === 'AVAILABLE') break;
+            if (docInfo?.status === 'PROCESSING_FAILED') {
+              throw new LinkedInApiError('LinkedIn failed to process uploaded PDF carousel', {
+                statusCode: 422,
+                category: 'VALIDATION',
+              });
+            }
+          }
+        } catch (err) {
+          if (err instanceof LinkedInApiError) throw err;
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+
+      return documentUrn;
+    },
+
+    /**
+     * Publish a post (text, image, or PDF carousel) via the official LinkedIn Posts API (/rest/posts).
      * Never falls back to unofficial endpoints.
      */
-    async createPost({ accessToken, authorUrn, commentary }) {
+    async createPost({ accessToken, authorUrn, commentary, media = null }) {
       const payload = {
         author: authorUrn,
         commentary,
@@ -202,6 +320,16 @@ export function createLinkedInClient({ fetchImpl = fetch, apiVersion } = {}) {
           targetEntities: [],
           thirdPartyDistributionChannels: [],
         },
+        ...(media?.id
+          ? {
+              content: {
+                media: {
+                  id: media.id,
+                  ...(media.title ? { title: media.title } : {}),
+                },
+              },
+            }
+          : {}),
         lifecycleState: 'PUBLISHED',
         isReshareDisabledByAuthor: false,
       };

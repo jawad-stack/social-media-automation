@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, ClipboardCopy, Play, RotateCcw, XCircle } from 'lucide-react';
+import { Check, ClipboardCopy, Download, Play, RotateCcw, XCircle } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
 import StatusBadge from '@/components/StatusBadge';
 import { formatDateTime } from '@/lib/formatters';
@@ -117,6 +117,18 @@ export default function QueuePage() {
                     )}
                     {copiedId === item.id ? 'Copied' : 'Copy Ready Post'}
                   </button>
+
+                  {item.mediaAsset && (
+                    <a
+                      href={api.mediaFileUrl(item.id, true)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download {item.mediaAsset.assetType === 'CAROUSEL_PDF' ? 'PDF Carousel' : 'Image'}
+                    </a>
+                  )}
 
                   <input
                     value={postUrls[item.id] || ''}

@@ -6,21 +6,28 @@ import { findDuplicateOrSimilarPost } from '../../utils/textSimilarity.js';
 import { recordActivity } from '../logs/logs.service.js';
 import {
   buildBrandSystemInstruction,
+  buildCarouselPrompt,
   buildCommentReplyPrompt,
+  buildGraphicCardPrompt,
   buildIdeaGenerationPrompt,
   buildPostGenerationPrompt,
   buildRewritePrompt,
   buildTopicAnalysisPrompt,
 } from './ai.prompts.js';
 import {
+  CAROUSEL_RESPONSE_SCHEMA,
   COMMENT_REPLY_RESPONSE_SCHEMA,
+  GRAPHIC_CARD_RESPONSE_SCHEMA,
   IDEAS_RESPONSE_SCHEMA,
   POST_RESPONSE_SCHEMA,
   TOPIC_ANALYSIS_RESPONSE_SCHEMA,
 } from './ai.schemas.js';
 import {
   commentReplySchema,
+  generatedCarouselSchema,
+  generatedGraphicCardSchema,
   generatedIdeasSchema,
+  normalizeHashtags,
   topicAnalysisSchema,
   validateGeneratedPost,
 } from './ai.validator.js';
@@ -278,6 +285,64 @@ export async function generateCommentReplySuggestions(
 
   const parsed = commentReplySchema.parse(data);
   return { ...parsed, model };
+}
+
+/**
+ * Generate structured LinkedIn PDF carousel slides + accompanying caption.
+ */
+export async function generateBrandCarousel(
+  { brand, pillar, topic, slideCount = 5, language = 'EN' },
+  deps = {}
+) {
+  const systemInstruction = buildBrandSystemInstruction(brand);
+  const prompt = buildCarouselPrompt({ brand, pillar, topic, slideCount, language });
+
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction,
+      prompt,
+      responseJsonSchema: CAROUSEL_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  const parsed = generatedCarouselSchema.parse(data);
+  return {
+    carousel: {
+      ...parsed,
+      hashtags: normalizeHashtags(parsed.hashtags),
+    },
+    model,
+  };
+}
+
+/**
+ * Generate structured LinkedIn graphic card spec + accompanying caption.
+ */
+export async function generateBrandGraphicCard(
+  { brand, pillar, topic, language = 'EN' },
+  deps = {}
+) {
+  const systemInstruction = buildBrandSystemInstruction(brand);
+  const prompt = buildGraphicCardPrompt({ brand, pillar, topic, language });
+
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction,
+      prompt,
+      responseJsonSchema: GRAPHIC_CARD_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  const parsed = generatedGraphicCardSchema.parse(data);
+  return {
+    graphic: {
+      ...parsed,
+      hashtags: normalizeHashtags(parsed.hashtags),
+    },
+    model,
+  };
 }
 
 /**

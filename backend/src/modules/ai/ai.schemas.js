@@ -81,3 +81,73 @@ export const COMMENT_REPLY_RESPONSE_SCHEMA = {
   },
   required: ['contextSummary', 'replies'],
 };
+
+export const CAROUSEL_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    hook: { type: 'STRING' },
+    body: { type: 'STRING', description: 'Accompanying LinkedIn caption for the carousel post' },
+    hashtags: { type: 'ARRAY', items: { type: 'STRING' } },
+    contentPillar: { type: 'STRING' },
+    carouselTitle: { type: 'STRING', description: 'Cover slide bold title (max 65 chars)' },
+    subtitle: { type: 'STRING', description: 'Cover slide subtitle' },
+    slides: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          badge: { type: 'STRING' },
+          headline: { type: 'STRING' },
+          body: { type: 'STRING' },
+          takeaway: { type: 'STRING' },
+        },
+        required: ['badge', 'headline', 'body', 'takeaway'],
+      },
+    },
+    reasoning: { type: 'STRING' },
+  },
+  required: [
+    'title',
+    'hook',
+    'body',
+    'hashtags',
+    'contentPillar',
+    'carouselTitle',
+    'subtitle',
+    'slides',
+    'reasoning',
+  ],
+};
+
+export const GRAPHIC_CARD_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    hook: { type: 'STRING' },
+    body: { type: 'STRING', description: 'Accompanying LinkedIn caption for the graphic post' },
+    hashtags: { type: 'ARRAY', items: { type: 'STRING' } },
+    contentPillar: { type: 'STRING' },
+    card: {
+      type: 'OBJECT',
+      properties: {
+        eyebrow: { type: 'STRING' },
+        headline: { type: 'STRING' },
+        subtext: { type: 'STRING' },
+        bullets: { type: 'ARRAY', items: { type: 'STRING' } },
+        footerTag: { type: 'STRING' },
+      },
+      required: ['eyebrow', 'headline', 'subtext', 'bullets', 'footerTag'],
+    },
+    reasoning: { type: 'STRING' },
+  },
+  required: [
+    'title',
+    'hook',
+    'body',
+    'hashtags',
+    'contentPillar',
+    'card',
+    'reasoning',
+  ],
+};

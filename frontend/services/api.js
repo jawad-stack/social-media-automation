@@ -72,6 +72,16 @@ export const api = {
     apiRequest(`/content/${id}/mark-published`, { method: 'POST', body: JSON.stringify(body) }),
   publishNow: (id) => apiRequest(`/linkedin/publish/${id}`, { method: 'POST' }),
 
+  // Media (Carousels, Graphic Cards & Uploads)
+  generateCarousel: (body) =>
+    apiRequest('/media/carousel/generate', { method: 'POST', body: JSON.stringify(body) }),
+  generateGraphicCard: (body) =>
+    apiRequest('/media/graphic/generate', { method: 'POST', body: JSON.stringify(body) }),
+  uploadImage: (body) =>
+    apiRequest('/media/upload', { method: 'POST', body: JSON.stringify(body) }),
+  mediaFileUrl: (contentId, download = false) =>
+    `${API_BASE}/media/${contentId}/file${download ? '?download=1' : ''}`,
+
   // Research
   listIdeas: (params = {}) => {
     const qs = new URLSearchParams(

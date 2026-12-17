@@ -467,6 +467,50 @@ export async function validateAccountConnection(userId, accountId, deps = {}) {
 }
 
 /**
+ * Upload attached PDF carousel or image to LinkedIn if present and return { id, title } for /rest/posts.
+ */
+export async function resolveAndUploadContentMedia({
+  content,
+  accessToken,
+  ownerUrn,
+  client,
+  prisma,
+}) {
+  const asset = content.mediaAsset;
+  if (!asset) return null;
+
+  if (asset.externalUrn) {
+    return {
+      id: asset.externalUrn,
+      title: asset.assetType === 'CAROUSEL_PDF' ? asset.title : undefined,
+    };
+  }
+
+  const buffer = Buffer.from(asset.binaryData);
+  const urn =
+    asset.assetType === 'CAROUSEL_PDF'
+      ? await client.uploadDocumentAsset({ accessToken, ownerUrn, buffer })
+      : await client.uploadImageAsset({
+          accessToken,
+          ownerUrn,
+          buffer,
+          mimeType: asset.mimeType,
+        });
+
+  if (prisma?.mediaAsset?.update) {
+    await prisma.mediaAsset.update({
+      where: { id: asset.id },
+      data: { externalUrn: urn },
+    });
+  }
+
+  return {
+    id: urn,
+    title: asset.assetType === 'CAROUSEL_PDF' ? asset.title : undefined,
+  };
+}
+
+/**
  * Publish a Content item immediately via the official LinkedIn Posts API.
  * Enforces duplicate-post checks, account authorization, and confirmation-only PUBLISHED transitions.
  */
@@ -479,6 +523,7 @@ export async function publishContentToLinkedIn(userId, contentId, deps = {}) {
     include: {
       brand: true,
       socialAccount: true,
+      mediaAsset: true,
     },
   });
 
@@ -509,10 +554,19 @@ export async function publishContentToLinkedIn(userId, contentId, deps = {}) {
   const commentary = formatCopyReadyPost(content);
 
   try {
+    const media = await resolveAndUploadContentMedia({
+      content,
+      accessToken,
+      ownerUrn: account.platformUrn,
+      client,
+      prisma,
+    });
+
     const published = await client.createPost({
       accessToken,
       authorUrn: account.platformUrn,
       commentary,
+      media,
     });
 
     const updated = await prisma.content.update({

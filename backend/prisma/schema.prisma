@@ -33,6 +33,13 @@ enum ContentType {
   TEXT
   ARTICLE
   IMAGE
+  CAROUSEL
+}
+
+enum MediaAssetType {
+  CAROUSEL_PDF
+  GRAPHIC_CARD_PNG
+  UPLOADED_IMAGE
 }
 
 enum ContentLanguage {
@@ -234,6 +241,7 @@ model Content {
   publishingJobs     PublishingJob[]
   analyticsSnapshots AnalyticsSnapshot[]
   engagements        CommentEngagement[]
+  mediaAsset         MediaAsset?
 
   @@index([brandId, status, scheduledAt])
   @@index([socialAccountId, status])
@@ -334,4 +342,23 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead, createdAt])
+}
+
+model MediaAsset {
+  id          String         @id @default(cuid())
+  contentId   String         @unique
+  assetType   MediaAssetType
+  title       String
+  fileName    String
+  mimeType    String
+  sizeBytes   Int
+  slideData   Json?
+  binaryData  Bytes
+  externalUrn String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@index([assetType, createdAt])
 }
