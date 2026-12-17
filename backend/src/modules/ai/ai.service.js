@@ -1,0 +1,349 @@
+import { GoogleGenAI } from '@google/genai';
+import { getEnv } from '../../config/env.js';
+import { AppError, BadRequestError } from '../../utils/errors.js';
+import { logger } from '../../utils/logger.js';
+import { findDuplicateOrSimilarPost } from '../../utils/textSimilarity.js';
+import { recordActivity } from '../logs/logs.service.js';
+import {
+  buildBrandSystemInstruction,
+  buildCommentReplyPrompt,
+  buildIdeaGenerationPrompt,
+  buildPostGenerationPrompt,
+  buildRewritePrompt,
+  buildTopicAnalysisPrompt,
+} from './ai.prompts.js';
+import {
+  COMMENT_REPLY_RESPONSE_SCHEMA,
+  IDEAS_RESPONSE_SCHEMA,
+  POST_RESPONSE_SCHEMA,
+  TOPIC_ANALYSIS_RESPONSE_SCHEMA,
+} from './ai.schemas.js';
+import {
+  commentReplySchema,
+  generatedIdeasSchema,
+  topicAnalysisSchema,
+  validateGeneratedPost,
+} from './ai.validator.js';
+
+export class AIQuotaExhaustedError extends AppError {
+  constructor(message = 'Gemini AI quota or rate limit exhausted') {
+    super(message, 429, 'AI_QUOTA_EXHAUSTED');
+  }
+}
+
+function isQuotaError(error) {
+  const status = error?.status || error?.statusCode || error?.code;
+  const msg = String(error?.message || '').toLowerCase();
+  return (
+    status === 429 ||
+    msg.includes('quota') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('rate limit')
+  );
+}
+
+function isTransientError(error) {
+  const status = error?.status || error?.statusCode;
+  const msg = String(error?.message || '').toLowerCase();
+  return (
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    msg.includes('timeout') ||
+    msg.includes('temporarily unavailable') ||
+    msg.includes('econnreset')
+  );
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createDefaultGeminiClient() {
+  const env = getEnv();
+  if (!env.hasGeminiConfig) {
+    throw new BadRequestError(
+      'GEMINI_API_KEY is not configured. Add a valid key in backend/.env.',
+      'GEMINI_NOT_CONFIGURED'
+    );
+  }
+  return new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+}
+
+/**
+ * Call Gemini with structured JSON output, transient retry backoff, and immediate quota circuit-breaking.
+ */
+export async function generateStructuredJson(
+  { systemInstruction, prompt, responseJsonSchema, model },
+  deps = {}
+) {
+  const env = getEnv();
+  const targetModel = model || env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const client = deps.aiClient || createDefaultGeminiClient();
+  const maxAttempts = deps.maxAttempts ?? 2;
+  const baseDelayMs = deps.baseDelayMs ?? 1200;
+
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await client.models.generateContent({
+        model: targetModel,
+        contents: prompt,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseJsonSchema,
+          temperature: 0.7,
+        },
+      });
+
+      const rawText = typeof response?.text === 'function' ? response.text() : response?.text;
+      if (!rawText) {
+        throw new Error('Gemini returned an empty response payload');
+      }
+
+      return {
+        data: JSON.parse(rawText),
+        model: targetModel,
+      };
+    } catch (error) {
+      lastError = error;
+
+      // Never retry endlessly when quota is exhausted
+      if (isQuotaError(error)) {
+        logger.error('Gemini quota exhausted', { model: targetModel, attempt });
+        throw new AIQuotaExhaustedError(error.message);
+      }
+
+      if (attempt < maxAttempts && isTransientError(error)) {
+        const delayMs = baseDelayMs * Math.pow(2, attempt - 1);
+        logger.warn('Transient Gemini error, retrying', { model: targetModel, attempt, delayMs });
+        await sleep(delayMs);
+        continue;
+      }
+
+      break;
+    }
+  }
+
+  throw new AppError(
+    `AI generation failed: ${lastError?.message || 'Unknown error'}`,
+    502,
+    'AI_GENERATION_FAILED'
+  );
+}
+
+/**
+ * Generate and quality-validate a single LinkedIn post for a brand, avoiding duplicates.
+ */
+export async function generateBrandPost(
+  { brand, pillar, topic, idea, language = 'EN', recentPosts = [] },
+  deps = {}
+) {
+  const systemInstruction = buildBrandSystemInstruction(brand);
+  const recentHooks = recentPosts.map((p) => p.hook).filter(Boolean);
+  const recentTitles = recentPosts.map((p) => p.title).filter(Boolean);
+
+  let avoidReason = '';
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const prompt = buildPostGenerationPrompt({
+      brand,
+      pillar,
+      topic,
+      idea,
+      language,
+      recentHooks,
+      recentTitles,
+      avoidReason,
+    });
+
+    const { data, model } = await generateStructuredJson(
+      {
+        systemInstruction,
+        prompt,
+        responseJsonSchema: POST_RESPONSE_SCHEMA,
+      },
+      deps
+    );
+
+    const validated = validateGeneratedPost(data);
+    const dupCheck = findDuplicateOrSimilarPost(validated, recentPosts);
+
+    if (!dupCheck.isDuplicate) {
+      return { post: validated, model };
+    }
+
+    avoidReason = `Previous attempt was flagged as ${dupCheck.reason} (similarity ${dupCheck.similarity}) against "${dupCheck.matchedTitle || 'an existing post'}". Write a completely different angle and opening hook.`;
+    if (attempt === 2) {
+      throw new AppError(
+        `Generated post was too similar to existing brand content (${dupCheck.reason})`,
+        422,
+        'AI_DUPLICATE_REJECTED'
+      );
+    }
+  }
+}
+
+/**
+ * Rewrite an existing draft post using the brand's voice and guardrails.
+ */
+export async function rewriteBrandPost(
+  { brand, draftBody, instruction, language = 'EN' },
+  deps = {}
+) {
+  const systemInstruction = buildBrandSystemInstruction(brand);
+  const prompt = buildRewritePrompt({ brand, draftBody, instruction, language });
+
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction,
+      prompt,
+      responseJsonSchema: POST_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  return {
+    post: validateGeneratedPost(data),
+    model,
+  };
+}
+
+/**
+ * Generate fresh AI content ideas for a brand (marked as ideation, never fabricating URLs).
+ */
+export async function generateBrandIdeas(
+  { brand, count = 5, existingTopics = [] },
+  deps = {}
+) {
+  const systemInstruction = buildBrandSystemInstruction(brand);
+  const prompt = buildIdeaGenerationPrompt({ brand, count, existingTopics });
+
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction,
+      prompt,
+      responseJsonSchema: IDEAS_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  const parsed = generatedIdeasSchema.parse(data);
+  return { ideas: parsed.ideas, model };
+}
+
+/**
+ * Score and summarize externally researched RSS items for a brand.
+ */
+export async function analyzeResearchedTopics({ brand, items }, deps = {}) {
+  if (!items || items.length === 0) {
+    return { analyses: [], model: null };
+  }
+
+  const systemInstruction = buildBrandSystemInstruction(brand);
+  const prompt = buildTopicAnalysisPrompt({ brand, items });
+
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction,
+      prompt,
+      responseJsonSchema: TOPIC_ANALYSIS_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  const parsed = topicAnalysisSchema.parse(data);
+  return { analyses: parsed.analyses, model };
+}
+
+/**
+ * Generate suggested reply options for a LinkedIn comment.
+ */
+export async function generateCommentReplySuggestions(
+  { brand, postBody, commentText, authorName },
+  deps = {}
+) {
+  const systemInstruction = buildBrandSystemInstruction(brand);
+  const prompt = buildCommentReplyPrompt({ brand, postBody, commentText, authorName });
+
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction,
+      prompt,
+      responseJsonSchema: COMMENT_REPLY_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  const parsed = commentReplySchema.parse(data);
+  return { ...parsed, model };
+}
+
+/**
+ * Generate a weekly batch of posts (default 3) for a brand, aborting cleanly on quota exhaustion.
+ */
+export async function generateWeeklyBatchForBrand(
+  { brand, userId, count = 3, recentPosts = [], availableIdeas = [] },
+  deps = {}
+) {
+  const results = [];
+  const workingRecent = [...recentPosts];
+  const pillars = brand.contentPillars?.length ? brand.contentPillars : [undefined];
+
+  for (let idx = 0; idx < count; idx += 1) {
+    const pillar = pillars[idx % pillars.length];
+    const idea = availableIdeas[idx] || null;
+
+    try {
+      const { post, model } = await generateBrandPost(
+        {
+          brand,
+          pillar,
+          idea,
+          language: 'EN',
+          recentPosts: workingRecent,
+        },
+        deps
+      );
+
+      results.push({ post, model, ideaId: idea?.id || null });
+      workingRecent.unshift({
+        id: `batch-${idx}`,
+        title: post.title,
+        hook: post.hook,
+        body: post.body,
+      });
+    } catch (error) {
+      if (deps.recordActivity !== false) {
+        const logFn = deps.logActivity || recordActivity;
+        await logFn(
+          {
+            userId,
+            level: 'ERROR',
+            action:
+              error instanceof AIQuotaExhaustedError ? 'AI_QUOTA_EXHAUSTED' : 'AI_BATCH_ITEM_FAILED',
+            entityType: 'Brand',
+            entityId: brand.id,
+            metadata: { attemptIndex: idx, errorCode: error.code, message: error.message },
+          },
+          deps.prisma
+        );
+      }
+
+      if (error instanceof AIQuotaExhaustedError) {
+        // Stop immediately so we don't burn remaining quota or loop endlessly
+        return {
+          generated: results,
+          abortedDueToQuota: true,
+          error: error.message,
+        };
+      }
+    }
+  }
+
+  return {
+    generated: results,
+    abortedDueToQuota: false,
+  };
+}

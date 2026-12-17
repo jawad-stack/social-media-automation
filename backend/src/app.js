@@ -1,0 +1,74 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
+import { getEnv } from './config/env.js';
+import { requestLogger } from './middleware/requestLogger.js';
+import { notFoundHandler } from './middleware/notFound.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import { createHealthRouter } from './modules/health/health.routes.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createBrandsRouter } from './modules/brands/brands.routes.js';
+import { createContentRouter } from './modules/content/content.routes.js';
+import { createResearchRouter } from './modules/research/research.routes.js';
+import { createLinkedInRouter } from './modules/linkedin/linkedin.routes.js';
+import { createAccountsRouter } from './modules/accounts/accounts.routes.js';
+import { createSchedulerRouter } from './modules/scheduler/scheduler.routes.js';
+import { createJobsRouter } from './modules/jobs/jobs.routes.js';
+import { ForbiddenError } from './utils/errors.js';
+
+/**
+ * Create and configure the Express application without binding to a network port.
+ * @param {{ checkDb?: Function }} [deps]
+ * @returns {import('express').Express}
+ */
+export function createApp(deps = {}) {
+  const env = getEnv();
+  const app = express();
+
+  // Render/Vercel run behind a reverse proxy
+  app.set('trust proxy', 1);
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || env.corsOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(new ForbiddenError('Origin not allowed by CORS', 'CORS_FORBIDDEN'));
+      },
+      credentials: true,
+    })
+  );
+
+  app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser());
+  app.use(requestLogger);
+
+  const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+  app.use('/api', apiLimiter);
+
+  const healthRouter = createHealthRouter({ checkDb: deps.checkDb });
+  app.use('/health', healthRouter);
+  app.use('/api/health', healthRouter);
+  app.use('/api/auth', createAuthRouter());
+  app.use('/api/brands', createBrandsRouter());
+  app.use('/api/content', createContentRouter());
+  app.use('/api/research', createResearchRouter());
+  app.use('/api/linkedin', createLinkedInRouter());
+  app.use('/api/accounts', createAccountsRouter());
+  app.use('/api/scheduler', createSchedulerRouter());
+  app.use('/api/jobs', createJobsRouter());
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

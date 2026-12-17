@@ -1,0 +1,42 @@
+import {
+  disconnectSocialAccount,
+  getSocialAccountById,
+  listSocialAccounts,
+  revalidateSocialAccount,
+} from './accounts.service.js';
+
+export async function handleListAccounts(req, res, next) {
+  try {
+    const accounts = await listSocialAccounts(req.user.id);
+    res.status(200).json({ success: true, data: { accounts } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleGetAccount(req, res, next) {
+  try {
+    const account = await getSocialAccountById(req.user.id, req.params.id);
+    res.status(200).json({ success: true, data: { account } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleDisconnectAccount(req, res, next) {
+  try {
+    const account = await disconnectSocialAccount(req.user.id, req.params.id);
+    res.status(200).json({ success: true, data: { account } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleValidateAccount(req, res, next) {
+  try {
+    const account = await revalidateSocialAccount(req.user.id, req.params.id);
+    res.status(200).json({ success: true, data: { account } });
+  } catch (error) {
+    next(error);
+  }
+}

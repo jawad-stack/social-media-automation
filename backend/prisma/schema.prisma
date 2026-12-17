@@ -1,0 +1,337 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum Platform {
+  LINKEDIN
+}
+
+enum AccountType {
+  PERSONAL
+  ORGANIZATION
+}
+
+enum ConnectionStatus {
+  CONNECTED
+  EXPIRED
+  DISCONNECTED
+  ERROR
+}
+
+enum BrandType {
+  PERSONAL
+  COMPANY
+}
+
+enum ContentType {
+  TEXT
+  ARTICLE
+  IMAGE
+}
+
+enum ContentLanguage {
+  EN
+  UR
+  BILINGUAL
+}
+
+enum ContentStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  PENDING_MANUAL
+  CANCELLED
+}
+
+enum IdeaStatus {
+  NEW
+  APPROVED
+  USED
+  DISMISSED
+}
+
+enum JobStatus {
+  PENDING
+  LOCKED
+  PROCESSING
+  COMPLETED
+  FAILED
+  MANUAL_REQUIRED
+  CANCELLED
+}
+
+enum ErrorCategory {
+  TRANSIENT
+  RATE_LIMIT
+  AUTH_PERMANENT
+  VALIDATION
+}
+
+enum EngagementStatus {
+  PENDING_REVIEW
+  COPIED
+  REPLIED_MANUALLY
+  DISMISSED
+}
+
+enum LogLevel {
+  INFO
+  WARN
+  ERROR
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  socialAccounts SocialAccount[]
+  brands         Brand[]
+  oauthStates    OAuthState[]
+  activityLogs   ActivityLog[]
+  notifications  Notification[]
+}
+
+model OAuthState {
+  id          String      @id @default(cuid())
+  userId      String
+  stateHash   String      @unique
+  accountType AccountType
+  redirectUri String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime    @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model SocialAccount {
+  id                    String           @id @default(cuid())
+  userId                String
+  platform              Platform         @default(LINKEDIN)
+  accountType           AccountType
+  accountName           String
+  platformAccountId     String?
+  platformUrn           String?
+  accessTokenEncrypted  String?
+  refreshTokenEncrypted String?
+  tokenExpiresAt        DateTime?
+  refreshTokenExpiresAt DateTime?
+  permissions           String[]         @default([])
+  connectionStatus      ConnectionStatus @default(DISCONNECTED)
+  publishingEnabled     Boolean          @default(false)
+  capabilityReason      String?
+  lastValidatedAt       DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brands             Brand[]
+  contents           Content[]
+  publishingJobs     PublishingJob[]
+  analyticsSnapshots AnalyticsSnapshot[]
+  engagements        CommentEngagement[]
+
+  @@unique([userId, platform, platformAccountId])
+  @@index([userId, accountType, connectionStatus])
+  @@index([tokenExpiresAt])
+}
+
+model Brand {
+  id                  String    @id @default(cuid())
+  userId              String
+  defaultAccountId    String?
+  slug                String    @unique
+  name                String
+  description         String
+  brandType           BrandType
+  toneOfVoice         String
+  targetAudience      String
+  contentPillars      String[]  @default([])
+  topics              String[]  @default([])
+  languagePreferences String    @default("English (optional Urdu/bilingual when requested)")
+  hashtags            String[]  @default([])
+  postingDays         Int[]     @default([])
+  postingTime         String    @default("09:00")
+  timezone            String    @default("Asia/Karachi")
+  postsPerWeek        Int       @default(3)
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultAccount SocialAccount? @relation(fields: [defaultAccountId], references: [id], onDelete: SetNull)
+  contents       Content[]
+  contentIdeas   ContentIdea[]
+
+  @@index([userId, isActive])
+}
+
+model ContentIdea {
+  id              String     @id @default(cuid())
+  brandId         String
+  topic           String
+  description     String
+  source          String
+  sourceUrl       String?
+  publishedAt     DateTime?
+  category        String?
+  researchSummary String?
+  relevanceScore  Float      @default(0)
+  isFactBased     Boolean    @default(true)
+  status          IdeaStatus @default(NEW)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  contents Content[]
+
+  @@index([brandId, status, relevanceScore])
+  @@index([createdAt])
+}
+
+model Content {
+  id              String          @id @default(cuid())
+  brandId         String
+  socialAccountId String?
+  ideaId          String?
+  title           String
+  hook            String?
+  body            String
+  hashtags        String[]        @default([])
+  contentPillar   String?
+  contentType     ContentType     @default(TEXT)
+  language        ContentLanguage @default(EN)
+  status          ContentStatus   @default(DRAFT)
+  aiGenerated     Boolean         @default(false)
+  aiModel         String?
+  aiReasoning     String?
+  contentHash     String?
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  externalPostId  String?
+  externalPostUrl String?
+  lastError       String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  brand              Brand               @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  socialAccount      SocialAccount?      @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  idea               ContentIdea?        @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  publishingJobs     PublishingJob[]
+  analyticsSnapshots AnalyticsSnapshot[]
+  engagements        CommentEngagement[]
+
+  @@index([brandId, status, scheduledAt])
+  @@index([socialAccountId, status])
+  @@index([contentHash])
+}
+
+model PublishingJob {
+  id              String         @id @default(cuid())
+  contentId       String
+  socialAccountId String?
+  scheduledAt     DateTime
+  status          JobStatus      @default(PENDING)
+  attempts        Int            @default(0)
+  maxAttempts     Int            @default(3)
+  nextRetryAt     DateTime?
+  lastError       String?
+  errorCategory   ErrorCategory?
+  idempotencyKey  String         @unique
+  lockedAt        DateTime?
+  lockedBy        String?
+  completedAt     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  content       Content        @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledAt, nextRetryAt])
+  @@index([contentId])
+  @@index([lockedAt])
+}
+
+model CommentEngagement {
+  id                String           @id @default(cuid())
+  contentId         String?
+  socialAccountId   String?
+  externalCommentId String?          @unique
+  authorName        String?
+  commentText       String
+  contextSummary    String?
+  suggestedReply    String?
+  status            EngagementStatus @default(PENDING_REVIEW)
+  capturedAt        DateTime         @default(now())
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  content       Content?       @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  socialAccount SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+
+  @@index([status, capturedAt])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  level      LogLevel @default(INFO)
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([action, createdAt])
+  @@index([level, createdAt])
+}
+
+model AnalyticsSnapshot {
+  id              String   @id @default(cuid())
+  socialAccountId String
+  contentId       String?
+  impressions     Int      @default(0)
+  reactions       Int      @default(0)
+  comments        Int      @default(0)
+  shares          Int      @default(0)
+  clicks          Int      @default(0)
+  capturedAt      DateTime @default(now())
+
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  content       Content?      @relation(fields: [contentId], references: [id], onDelete: SetNull)
+
+  @@index([socialAccountId, capturedAt])
+  @@index([contentId, capturedAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}

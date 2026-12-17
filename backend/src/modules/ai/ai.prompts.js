@@ -1,0 +1,170 @@
+/**
+ * Build brand-specific system instructions while keeping Personal and Company identities isolated.
+ * @param {object} brand
+ */
+export function buildBrandSystemInstruction(brand) {
+  const isCompany = brand.brandType === 'COMPANY';
+
+  const identityGuardrails = isCompany
+    ? [
+        `You are writing exclusively for the company LinkedIn page "${brand.name}".`,
+        'NEVER write in first-person singular ("I", "my career") as an individual engineer.',
+        'NEVER invent customers, testimonials, client logos, case studies, revenue numbers, or unverified company credentials.',
+        'Focus on real business problems, practical technology/automation solutions, and natural, non-pushy calls to action.',
+      ]
+    : [
+        `You are writing exclusively for a personal LinkedIn profile ("${brand.name}").`,
+        'Write as a thoughtful Senior Software Engineer, Full-Stack Developer, and AI practitioner.',
+        'NEVER invent fake personal stories, fabricated career milestones, or made-up metrics.',
+        'Avoid generic motivational platitudes and corporate buzzword fluff.',
+      ];
+
+  return [
+    ...identityGuardrails,
+    `Brand positioning: ${brand.description}`,
+    `Target audience: ${brand.targetAudience}`,
+    `Tone of voice: ${brand.toneOfVoice}`,
+    `Language preference: ${brand.languagePreferences}`,
+    'Quality rules:',
+    '- Open with a specific, high-signal hook (no clickbait, no "Agree?", no "Comment YES below!").',
+    '- Use short, scannable LinkedIn paragraphs with clean whitespace.',
+    '- Use at most 2–3 purposeful emojis (0 is often best).',
+    '- Never fabricate statistics, studies, or external URLs.',
+    '- End naturally without forced engagement bait.',
+  ].join('\n');
+}
+
+function resolveLanguageDirective(language = 'EN') {
+  switch (language) {
+    case 'UR':
+      return 'Write the post in natural, clear Urdu (with standard technical terms in English where natural).';
+    case 'BILINGUAL':
+      return 'Write the post in a clean bilingual English + Urdu format (or Roman Urdu/English blend appropriate for Pakistani tech audiences).';
+    case 'EN':
+    default:
+      return 'Write the post in clear, natural English.';
+  }
+}
+
+/**
+ * Build prompt for generating one structured LinkedIn post.
+ */
+export function buildPostGenerationPrompt({
+  brand,
+  pillar,
+  topic,
+  idea,
+  language = 'EN',
+  recentHooks = [],
+  recentTitles = [],
+  avoidReason = '',
+}) {
+  const pillars = brand.contentPillars?.length ? brand.contentPillars.join(', ') : 'General';
+  const topics = brand.topics?.length ? brand.topics.join(', ') : 'Software and AI';
+  const suggestedTags = brand.hashtags?.length ? brand.hashtags.join(', ') : '';
+
+  const ideaBlock = idea
+    ? [
+        'Grounded Topic Research Context (distinguish verified source facts from commentary):',
+        `- Topic: ${idea.topic}`,
+        `- Source: ${idea.source}${idea.sourceUrl ? ` (${idea.sourceUrl})` : ''}`,
+        `- Verified Summary: ${idea.researchSummary || idea.description}`,
+        'Do NOT claim facts beyond this context or invent additional URLs.',
+      ].join('\n')
+    : '';
+
+  const avoidanceBlock =
+    recentHooks.length || recentTitles.length || avoidReason
+      ? [
+          'Avoidance Constraints (DO NOT repeat these angles or opening hooks):',
+          recentTitles.length ? `- Recent post titles: ${recentTitles.slice(0, 10).join(' | ')}` : '',
+          recentHooks.length ? `- Recent opening hooks: ${recentHooks.slice(0, 10).join(' | ')}` : '',
+          avoidReason ? `- Extra avoidance note: ${avoidReason}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : '';
+
+  return [
+    `Create one LinkedIn post for ${brand.name}.`,
+    `Available content pillars: ${pillars}.`,
+    pillar ? `Required content pillar: ${pillar}.` : 'Choose the most suitable pillar from the list.',
+    `Core brand topics: ${topics}.`,
+    topic ? `Focus topic/angle: ${topic}.` : 'Select a timely, practical topic from the core brand topics.',
+    `Preferred posting slot time: ${brand.postingTime || '09:00'} (${brand.timezone || 'Asia/Karachi'}).`,
+    suggestedTags ? `Brand hashtag pool (pick 3–5 relevant tags): ${suggestedTags}.` : '',
+    resolveLanguageDirective(language),
+    ideaBlock,
+    avoidanceBlock,
+    'Return ONLY valid JSON matching the requested schema. Include the opening hook as the first line(s) of body as well as in the hook field.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * Build prompt for rewriting existing draft content in a brand-aligned tone.
+ */
+export function buildRewritePrompt({ brand, draftBody, instruction, language = 'EN' }) {
+  return [
+    `Rewrite the following LinkedIn draft for ${brand.name}.`,
+    resolveLanguageDirective(language),
+    instruction ? `Specific rewrite instruction: ${instruction}` : 'Improve clarity, hook strength, and readability while keeping all factual claims grounded.',
+    'Original draft:',
+    draftBody,
+  ].join('\n\n');
+}
+
+/**
+ * Build prompt to generate fresh content ideas for a brand.
+ */
+export function buildIdeaGenerationPrompt({ brand, count = 5, existingTopics = [] }) {
+  return [
+    `Generate ${count} concrete, practical LinkedIn content ideas for "${brand.name}".`,
+    `Positioning: ${brand.description}`,
+    `Topics: ${(brand.topics || []).join(', ')}`,
+    existingTopics.length
+      ? `Do NOT repeat these existing topics: ${existingTopics.slice(0, 15).join(' | ')}`
+      : '',
+    'Mark source as "AI_IDEATION" and set isFactBased=false for angle/opinion ideas (never invent URLs).',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * Build prompt to analyze researched RSS items for relevance to a brand.
+ */
+export function buildTopicAnalysisPrompt({ brand, items }) {
+  const serializedItems = items.map((item, idx) => ({
+    index: idx,
+    title: item.title,
+    source: item.source,
+    summary: (item.description || '').slice(0, 400),
+  }));
+
+  return [
+    `Analyze these researched articles/announcements for relevance to "${brand.name}".`,
+    `Brand positioning: ${brand.description}`,
+    `Target audience: ${brand.targetAudience}`,
+    `Brand topics: ${(brand.topics || []).join(', ')}`,
+    'For each item index, return a relevanceScore (0.0 to 1.0), a concise category, and a 1-2 sentence factual researchSummary plus practical LinkedIn angle.',
+    'Items:',
+    JSON.stringify(serializedItems),
+  ].join('\n\n');
+}
+
+/**
+ * Build prompt for generating suggested LinkedIn comment replies.
+ */
+export function buildCommentReplyPrompt({ brand, postBody, commentText, authorName }) {
+  return [
+    `Draft 2 concise, authentic LinkedIn reply options for "${brand.name}" to respond to a comment.`,
+    postBody ? `Original post context:\n${postBody.slice(0, 800)}` : '',
+    `Commenter: ${authorName || 'LinkedIn member'}`,
+    `Comment: "${commentText}"`,
+    'Keep replies respectful, helpful, conversational, and free of pushy sales pitches or fabricated claims.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}

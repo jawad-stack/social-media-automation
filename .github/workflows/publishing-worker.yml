@@ -1,0 +1,31 @@
+name: Publishing Worker
+
+on:
+  schedule:
+    # Run every 20 minutes to process due publishing jobs and missed-slot recovery
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: linkedin-autopilot-publishing-worker
+  cancel-in-progress: false
+
+jobs:
+  run-publishing-queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger backend publishing worker
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$WORKER_SECRET" ]; then
+            echo "Missing BACKEND_URL or WORKER_SECRET GitHub repository secret"
+            exit 1
+          fi
+          curl --silent --show-error --fail-with-body \
+            --retry 3 --retry-delay 15 --max-time 90 \
+            -X POST "${BACKEND_URL%/}/api/jobs/run-publishing" \
+            -H "X-Worker-Secret: ${WORKER_SECRET}" \
+            -H "Content-Type: application/json"

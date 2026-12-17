@@ -1,0 +1,238 @@
+import { getEnv } from '../../config/env.js';
+import { logger } from '../../utils/logger.js';
+
+const LINKEDIN_AUTH_URL = 'https://www.linkedin.com/oauth/v2/authorization';
+const LINKEDIN_TOKEN_URL = 'https://www.linkedin.com/oauth/v2/accessToken';
+const LINKEDIN_USERINFO_URL = 'https://api.linkedin.com/v2/userinfo';
+const LINKEDIN_REST_BASE = 'https://api.linkedin.com/rest';
+
+export class LinkedInApiError extends Error {
+  /**
+   * @param {string} message
+   * @param {{ statusCode?: number, category: 'TRANSIENT'|'RATE_LIMIT'|'AUTH_PERMANENT'|'VALIDATION', retryAfterSeconds?: number|null, rawCode?: string|null }} info
+   */
+  constructor(message, { statusCode = 500, category = 'TRANSIENT', retryAfterSeconds = null, rawCode = null }) {
+    super(message);
+    this.name = 'LinkedInApiError';
+    this.statusCode = statusCode;
+    this.category = category;
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.rawCode = rawCode;
+  }
+}
+
+/**
+ * Classify HTTP failures from LinkedIn APIs into retryable vs permanent categories.
+ * @param {number} statusCode
+ * @param {object|null} body
+ * @param {Headers|null} headers
+ */
+export function classifyLinkedInError(statusCode, body = null, headers = null) {
+  const retryAfterHeader = headers?.get?.('retry-after');
+  const retryAfterSeconds = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) || 60 : null;
+  const message = body?.message || body?.error_description || body?.error || `LinkedIn HTTP ${statusCode}`;
+  const rawCode = body?.code || body?.serviceErrorCode?.toString() || null;
+
+  if (statusCode === 401 || statusCode === 403) {
+    return new LinkedInApiError(message, {
+      statusCode,
+      category: 'AUTH_PERMANENT',
+      rawCode,
+    });
+  }
+  if (statusCode === 429) {
+    return new LinkedInApiError(message, {
+      statusCode,
+      category: 'RATE_LIMIT',
+      retryAfterSeconds: retryAfterSeconds ?? 60,
+      rawCode,
+    });
+  }
+  if (statusCode >= 400 && statusCode < 500) {
+    return new LinkedInApiError(message, {
+      statusCode,
+      category: 'VALIDATION',
+      rawCode,
+    });
+  }
+  return new LinkedInApiError(message, {
+    statusCode,
+    category: 'TRANSIENT',
+    rawCode,
+  });
+}
+
+function buildRestHeaders(accessToken, apiVersion) {
+  return {
+    Authorization: `Bearer ${accessToken}`,
+    'Content-Type': 'application/json',
+    'Linkedin-Version': apiVersion,
+    'X-Restli-Protocol-Version': '2.0.0',
+  };
+}
+
+function logDeprecationIfPresent(response, endpoint) {
+  const deprecation =
+    response.headers?.get?.('x-linkedin-deprecation-error') ||
+    response.headers?.get?.('deprecation');
+  if (deprecation) {
+    logger.warn('LinkedIn API version deprecation header detected', { endpoint, deprecation });
+  }
+}
+
+async function parseJsonSafe(response) {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { rawText: text.slice(0, 400) };
+  }
+}
+
+/**
+ * Construct the official LinkedIn OAuth 2.0 authorization URL.
+ */
+export function buildAuthorizationUrl({ clientId, redirectUri, state, scopes }) {
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    state,
+    scope: scopes.join(' '),
+  });
+  return `${LINKEDIN_AUTH_URL}?${params.toString()}`;
+}
+
+/**
+ * Create a LinkedIn HTTP client supporting injectable fetch for deterministic testing.
+ */
+export function createLinkedInClient({ fetchImpl = fetch, apiVersion } = {}) {
+  const env = getEnv();
+  const version = apiVersion || env.LINKEDIN_API_VERSION;
+
+  return {
+    async exchangeCodeForToken({ code, clientId, clientSecret, redirectUri }) {
+      const body = new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+      });
+
+      const response = await fetchImpl(LINKEDIN_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      const json = await parseJsonSafe(response);
+      if (!response.ok) {
+        throw classifyLinkedInError(response.status, json, response.headers);
+      }
+      return json;
+    },
+
+    async refreshAccessToken({ refreshToken, clientId, clientSecret }) {
+      const body = new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: clientId,
+        client_secret: clientSecret,
+      });
+
+      const response = await fetchImpl(LINKEDIN_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      const json = await parseJsonSafe(response);
+      if (!response.ok) {
+        throw classifyLinkedInError(response.status, json, response.headers);
+      }
+      return json;
+    },
+
+    async getUserInfo(accessToken) {
+      const response = await fetchImpl(LINKEDIN_USERINFO_URL, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(10000),
+      });
+
+      const json = await parseJsonSafe(response);
+      if (!response.ok) {
+        throw classifyLinkedInError(response.status, json, response.headers);
+      }
+      return json;
+    },
+
+    /**
+     * Check approved organization admin/content roles for the authenticated member.
+     */
+    async getOrganizationAcls(accessToken) {
+      const url = `${LINKEDIN_REST_BASE}/organizationAcls?q=roleAssignee&state=APPROVED`;
+      const response = await fetchImpl(url, {
+        headers: buildRestHeaders(accessToken, version),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      logDeprecationIfPresent(response, 'organizationAcls');
+      const json = await parseJsonSafe(response);
+      if (!response.ok) {
+        throw classifyLinkedInError(response.status, json, response.headers);
+      }
+      return json?.elements || [];
+    },
+
+    /**
+     * Publish a post via the official LinkedIn Posts API (/rest/posts).
+     * Never falls back to unofficial endpoints.
+     */
+    async createPost({ accessToken, authorUrn, commentary }) {
+      const payload = {
+        author: authorUrn,
+        commentary,
+        visibility: 'PUBLIC',
+        distribution: {
+          feedDistribution: 'MAIN_FEED',
+          targetEntities: [],
+          thirdPartyDistributionChannels: [],
+        },
+        lifecycleState: 'PUBLISHED',
+        isReshareDisabledByCreator: false,
+      };
+
+      const response = await fetchImpl(`${LINKEDIN_REST_BASE}/posts`, {
+        method: 'POST',
+        headers: buildRestHeaders(accessToken, version),
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      logDeprecationIfPresent(response, 'posts');
+      const json = await parseJsonSafe(response);
+      if (!response.ok) {
+        throw classifyLinkedInError(response.status, json, response.headers);
+      }
+
+      const externalPostId =
+        response.headers?.get?.('x-restli-id') || json?.id || null;
+
+      if (!externalPostId) {
+        throw new LinkedInApiError(
+          'LinkedIn accepted the request but did not return an external post ID',
+          { statusCode: 502, category: 'TRANSIENT' }
+        );
+      }
+
+      return {
+        externalPostId,
+        externalPostUrl: `https://www.linkedin.com/feed/update/${externalPostId}/`,
+      };
+    },
+  };
+}

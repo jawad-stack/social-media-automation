@@ -1,0 +1,281 @@
+import { getPrisma } from '../../config/prisma.js';
+import { ConflictError, NotFoundError } from '../../utils/errors.js';
+import { computeContentHash, findDuplicateOrSimilarPost } from '../../utils/textSimilarity.js';
+import { generateBrandPost, rewriteBrandPost } from '../ai/ai.service.js';
+import { getBrandById } from '../brands/brands.service.js';
+import { recordActivity } from '../logs/logs.service.js';
+
+/**
+ * Strip private internal AI reasoning before returning Content objects to API clients.
+ * @param {object} content
+ * @returns {object}
+ */
+export function sanitizeContentForClient(content) {
+  if (!content) return content;
+  const { aiReasoning: _hiddenReasoning, ...publicFields } = content;
+  return publicFields;
+}
+
+/**
+ * Format post body + hashtags into copy-ready LinkedIn text.
+ */
+export function formatCopyReadyPost(content) {
+  const tags = (content.hashtags || []).join(' ').trim();
+  if (!tags) return content.body.trim();
+  return `${content.body.trim()}\n\n${tags}`;
+}
+
+export async function listContents(
+  userId,
+  { brandId, status, limit = 50 } = {},
+  prisma = getPrisma()
+) {
+  const rows = await prisma.content.findMany({
+    where: {
+      brand: { userId },
+      ...(brandId ? { brandId } : {}),
+      ...(status ? { status } : {}),
+    },
+    include: {
+      brand: {
+        select: { id: true, name: true, slug: true, brandType: true },
+      },
+      socialAccount: {
+        select: { id: true, accountName: true, accountType: true, publishingEnabled: true },
+      },
+    },
+    orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'desc' }],
+    take: Math.min(Number(limit) || 50, 100),
+  });
+
+  return rows.map(sanitizeContentForClient);
+}
+
+export async function getContentById(userId, contentId, prisma = getPrisma()) {
+  const row = await prisma.content.findFirst({
+    where: { id: contentId, brand: { userId } },
+    include: {
+      brand: {
+        select: { id: true, name: true, slug: true, brandType: true, timezone: true },
+      },
+      socialAccount: {
+        select: { id: true, accountName: true, accountType: true, publishingEnabled: true },
+      },
+    },
+  });
+
+  if (!row) {
+    throw new NotFoundError('Content item not found', 'CONTENT_NOT_FOUND');
+  }
+  return sanitizeContentForClient(row);
+}
+
+/**
+ * Generate a new AI draft for a brand, persist it cleanly, and strip internal reasoning.
+ */
+export async function generateAndSaveDraft(
+  userId,
+  { brandId, pillar, topic, ideaId, language = 'EN' },
+  deps = {}
+) {
+  const prisma = deps.prisma || getPrisma();
+  const brand = await getBrandById(userId, brandId, prisma);
+
+  let idea = null;
+  if (ideaId) {
+    idea = await prisma.contentIdea.findFirst({
+      where: { id: ideaId, brandId: brand.id },
+    });
+    if (!idea) {
+      throw new NotFoundError('Content idea not found for this brand', 'IDEA_NOT_FOUND');
+    }
+  }
+
+  const recentPosts = await prisma.content.findMany({
+    where: { brandId: brand.id },
+    select: { id: true, title: true, hook: true, body: true, contentHash: true },
+    orderBy: { createdAt: 'desc' },
+    take: 25,
+  });
+
+  const { post, model } = await generateBrandPost(
+    { brand, pillar, topic, idea, language, recentPosts },
+    deps
+  );
+
+  const created = await prisma.content.create({
+    data: {
+      brandId: brand.id,
+      socialAccountId: brand.defaultAccountId,
+      ideaId: idea?.id ?? null,
+      title: post.title,
+      hook: post.hook,
+      body: post.body,
+      hashtags: post.hashtags,
+      contentPillar: post.contentPillar,
+      contentType: 'TEXT',
+      language,
+      status: 'DRAFT',
+      aiGenerated: true,
+      aiModel: model,
+      aiReasoning: post.reasoning,
+      contentHash: computeContentHash(post.body),
+    },
+  });
+
+  if (idea) {
+    await prisma.contentIdea.update({
+      where: { id: idea.id },
+      data: { status: 'USED' },
+    });
+  }
+
+  await recordActivity(
+    {
+      userId,
+      action: 'AI_CONTENT_GENERATED',
+      entityType: 'Content',
+      entityId: created.id,
+      metadata: { brandId: brand.id, model, contentPillar: post.contentPillar },
+    },
+    prisma
+  );
+
+  return sanitizeContentForClient(created);
+}
+
+/**
+ * Create a manual draft with duplicate detection.
+ */
+export async function createManualDraft(userId, payload, prisma = getPrisma()) {
+  const brand = await getBrandById(userId, payload.brandId, prisma);
+  const recentPosts = await prisma.content.findMany({
+    where: { brandId: brand.id },
+    select: { id: true, title: true, hook: true, body: true, contentHash: true },
+    orderBy: { createdAt: 'desc' },
+    take: 25,
+  });
+
+  const dup = findDuplicateOrSimilarPost(
+    { hook: payload.hook, body: payload.body },
+    recentPosts
+  );
+  if (dup.isDuplicate) {
+    throw new ConflictError(
+      `Post is too similar to existing content (${dup.reason})`,
+      'DUPLICATE_CONTENT'
+    );
+  }
+
+  const created = await prisma.content.create({
+    data: {
+      brandId: brand.id,
+      socialAccountId: brand.defaultAccountId,
+      title: payload.title,
+      hook: payload.hook ?? null,
+      body: payload.body,
+      hashtags: payload.hashtags ?? [],
+      contentPillar: payload.contentPillar ?? null,
+      contentType: payload.contentType ?? 'TEXT',
+      language: payload.language ?? 'EN',
+      status: 'DRAFT',
+      aiGenerated: false,
+      contentHash: computeContentHash(payload.body),
+    },
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'CONTENT_CREATED',
+      entityType: 'Content',
+      entityId: created.id,
+      metadata: { brandId: brand.id },
+    },
+    prisma
+  );
+
+  return sanitizeContentForClient(created);
+}
+
+export async function updateContentDraft(userId, contentId, updates, prisma = getPrisma()) {
+  const existing = await getContentById(userId, contentId, prisma);
+  if (existing.status === 'PUBLISHED' || existing.status === 'PUBLISHING') {
+    throw new ConflictError('Published or in-flight content cannot be edited', 'CONTENT_LOCKED');
+  }
+
+  const data = { ...updates };
+  if (typeof updates.body === 'string') {
+    data.contentHash = computeContentHash(updates.body);
+  }
+
+  const updated = await prisma.content.update({
+    where: { id: contentId },
+    data,
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'CONTENT_UPDATED',
+      entityType: 'Content',
+      entityId: contentId,
+      metadata: { updatedFields: Object.keys(updates) },
+    },
+    prisma
+  );
+
+  return sanitizeContentForClient(updated);
+}
+
+export async function regenerateContentDraft(
+  userId,
+  contentId,
+  { instruction, language } = {},
+  deps = {}
+) {
+  const prisma = deps.prisma || getPrisma();
+  const existing = await getContentById(userId, contentId, prisma);
+  if (existing.status === 'PUBLISHED' || existing.status === 'PUBLISHING') {
+    throw new ConflictError('Published or in-flight content cannot be regenerated', 'CONTENT_LOCKED');
+  }
+
+  const brand = await getBrandById(userId, existing.brandId, prisma);
+  const { post, model } = await rewriteBrandPost(
+    {
+      brand,
+      draftBody: existing.body,
+      instruction,
+      language: language || existing.language,
+    },
+    deps
+  );
+
+  const updated = await prisma.content.update({
+    where: { id: contentId },
+    data: {
+      title: post.title,
+      hook: post.hook,
+      body: post.body,
+      hashtags: post.hashtags,
+      contentPillar: post.contentPillar,
+      aiGenerated: true,
+      aiModel: model,
+      aiReasoning: post.reasoning,
+      contentHash: computeContentHash(post.body),
+    },
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'AI_CONTENT_REGENERATED',
+      entityType: 'Content',
+      entityId: contentId,
+      metadata: { model },
+    },
+    prisma
+  );
+
+  return sanitizeContentForClient(updated);
+}

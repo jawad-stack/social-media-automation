@@ -1,0 +1,69 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireAuth } from '../../middleware/auth.js';
+import { validate } from '../../middleware/validate.js';
+import {
+  handleCreateContent,
+  handleGenerateContent,
+  handleGetContent,
+  handleListContent,
+  handleRegenerateContent,
+  handleUpdateContent,
+} from './content.controller.js';
+
+const listQuerySchema = z.object({
+  brandId: z.string().optional(),
+  status: z
+    .enum(['DRAFT', 'SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'FAILED', 'PENDING_MANUAL', 'CANCELLED'])
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+const generateSchema = z.object({
+  brandId: z.string().min(1),
+  pillar: z.string().max(120).optional(),
+  topic: z.string().max(240).optional(),
+  ideaId: z.string().optional(),
+  language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
+});
+
+const createDraftSchema = z.object({
+  brandId: z.string().min(1),
+  title: z.string().min(3).max(160),
+  hook: z.string().max(320).optional(),
+  body: z.string().min(20).max(3000),
+  hashtags: z.array(z.string().min(2).max(50)).max(8).optional(),
+  contentPillar: z.string().max(120).optional(),
+  contentType: z.enum(['TEXT', 'ARTICLE', 'IMAGE']).default('TEXT'),
+  language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
+});
+
+const updateDraftSchema = z
+  .object({
+    title: z.string().min(3).max(160).optional(),
+    hook: z.string().max(320).optional(),
+    body: z.string().min(20).max(3000).optional(),
+    hashtags: z.array(z.string().min(2).max(50)).max(8).optional(),
+    contentPillar: z.string().max(120).optional(),
+    language: z.enum(['EN', 'UR', 'BILINGUAL']).optional(),
+  })
+  .strict();
+
+const regenerateSchema = z.object({
+  instruction: z.string().max(400).optional(),
+  language: z.enum(['EN', 'UR', 'BILINGUAL']).optional(),
+});
+
+export function createContentRouter() {
+  const router = Router();
+  router.use(requireAuth);
+
+  router.get('/', validate({ query: listQuerySchema }), handleListContent);
+  router.post('/generate', validate({ body: generateSchema }), handleGenerateContent);
+  router.post('/', validate({ body: createDraftSchema }), handleCreateContent);
+  router.get('/:id', handleGetContent);
+  router.patch('/:id', validate({ body: updateDraftSchema }), handleUpdateContent);
+  router.post('/:id/regenerate', validate({ body: regenerateSchema }), handleRegenerateContent);
+
+  return router;
+}
