@@ -1,0 +1,170 @@
+'use client';
+
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Building2, Link2, RefreshCw, ShieldCheck, Unlink, User } from 'lucide-react';
+import DashboardShell from '@/components/DashboardShell';
+import StatusBadge from '@/components/StatusBadge';
+import { formatDateTime } from '@/lib/formatters';
+import { api } from '@/services/api';
+
+function AccountsInner() {
+  const searchParams = useSearchParams();
+  const oauthStatus = searchParams.get('oauth');
+  const oauthReason = searchParams.get('reason');
+
+  const [accounts, setAccounts] = useState([]);
+  const [message, setMessage] = useState('');
+
+  async function loadAccounts() {
+    const res = await api.listAccounts();
+    setAccounts(res.accounts || []);
+  }
+
+  useEffect(() => {
+    loadAccounts().catch((err) => setMessage(err.message));
+  }, []);
+
+  async function handleConnect(accountType) {
+    setMessage('');
+    try {
+      const res = await api.connectLinkedIn(accountType);
+      window.location.href = res.authUrl;
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleValidate(id) {
+    try {
+      await api.validateAccount(id);
+      await loadAccounts();
+      setMessage('Account connection and permissions re-validated.');
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleDisconnect(id) {
+    try {
+      await api.disconnectAccount(id);
+      await loadAccounts();
+      setMessage('LinkedIn account disconnected and tokens cleared.');
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  return (
+    <DashboardShell
+      title="Social Accounts"
+      subtitle="Manage OAuth connections, token expiry, and publishing permissions separately for Personal & Organization"
+    >
+      {oauthStatus === 'success' && (
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+          LinkedIn OAuth connection completed and verified.
+        </div>
+      )}
+      {oauthStatus === 'error' && (
+        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          LinkedIn OAuth error: {oauthReason || 'Authorization failed'}.
+        </div>
+      )}
+      {message && (
+        <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+          {message}
+        </div>
+      )}
+
+      <div className="grid gap-6 md:grid-cols-2">
+        {accounts.map((acc) => {
+          const isPersonal = acc.accountType === 'PERSONAL';
+          return (
+            <div key={acc.id} className="rounded-xl border border-slate-200 bg-white p-6">
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-[#0a66c2]">
+                    {isPersonal ? <User className="h-5 w-5" /> : <Building2 className="h-5 w-5" />}
+                  </div>
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">{acc.accountName}</h2>
+                    <p className="text-xs text-slate-500">
+                      {isPersonal ? 'Personal Profile' : 'Organization / Company Page'}
+                    </p>
+                  </div>
+                </div>
+                <StatusBadge status={acc.connectionStatus} />
+              </div>
+
+              <dl className="space-y-2 text-xs text-slate-600">
+                <div className="flex justify-between">
+                  <dt className="font-medium text-slate-500">Direct API Publishing</dt>
+                  <dd className="font-semibold text-slate-900">
+                    {acc.publishingEnabled ? 'Enabled' : 'Disabled (Manual Queue)'}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="font-medium text-slate-500">Token Expiry</dt>
+                  <dd>
+                    {acc.tokenExpiresAt
+                      ? `${formatDateTime(acc.tokenExpiresAt)} (${acc.expiresInDays}d)`
+                      : 'Not connected'}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="font-medium text-slate-500">Granted Scopes</dt>
+                  <dd className="text-right">
+                    {acc.permissions?.length ? acc.permissions.join(', ') : 'None'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-slate-500">Capability Note</dt>
+                  <dd className="mt-1 rounded-lg bg-slate-50 p-2 text-slate-700">
+                    {acc.capabilityReason || 'Ready to connect via official LinkedIn OAuth 2.0.'}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                <button
+                  onClick={() => handleConnect(acc.accountType)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a66c2] px-3 py-2 text-xs font-medium text-white hover:bg-[#004182]"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  {acc.connectionStatus === 'CONNECTED' ? 'Reconnect' : 'Connect LinkedIn'}
+                </button>
+
+                {acc.connectionStatus !== 'DISCONNECTED' && (
+                  <>
+                    <button
+                      onClick={() => handleValidate(acc.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Validate
+                    </button>
+                    <button
+                      onClick={() => handleDisconnect(acc.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                    >
+                      <Unlink className="h-3.5 w-3.5" />
+                      Disconnect
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </DashboardShell>
+  );
+}
+
+export default function AccountsPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading accounts...</div>}>
+      <AccountsInner />
+    </Suspense>
+  );
+}

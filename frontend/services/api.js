@@ -1,0 +1,126 @@
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || '/api').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  constructor(message, status, code, details) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+async function apiRequest(path, options = {}) {
+  const url = `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  const payload = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new ApiError(
+      payload?.error?.message || `Request failed (${res.status})`,
+      res.status,
+      payload?.error?.code || 'API_ERROR',
+      payload?.error?.details
+    );
+  }
+  return payload?.data;
+}
+
+export const api = {
+  // Auth
+  login: (body) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  logout: () => apiRequest('/auth/logout', { method: 'POST' }),
+  me: () => apiRequest('/auth/me'),
+
+  // Health
+  health: () => apiRequest('/health'),
+  healthDb: () => apiRequest('/health/db'),
+
+  // Overview & Analytics
+  overview: () => apiRequest('/overview'),
+  analytics: (days = 30) => apiRequest(`/analytics?days=${days}`),
+
+  // Brands
+  listBrands: () => apiRequest('/brands'),
+  updateBrand: (id, body) =>
+    apiRequest(`/brands/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+
+  // Content Studio & Manual Publishing
+  listContent: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+    ).toString();
+    return apiRequest(`/content${qs ? `?${qs}` : ''}`);
+  },
+  getContent: (id) => apiRequest(`/content/${id}`),
+  generateContent: (body) =>
+    apiRequest('/content/generate', { method: 'POST', body: JSON.stringify(body) }),
+  createContent: (body) =>
+    apiRequest('/content', { method: 'POST', body: JSON.stringify(body) }),
+  updateContent: (id, body) =>
+    apiRequest(`/content/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  regenerateContent: (id, body) =>
+    apiRequest(`/content/${id}/regenerate`, { method: 'POST', body: JSON.stringify(body) }),
+  manualQueue: () => apiRequest('/content/manual-queue'),
+  markPublished: (id, body = {}) =>
+    apiRequest(`/content/${id}/mark-published`, { method: 'POST', body: JSON.stringify(body) }),
+  publishNow: (id) => apiRequest(`/linkedin/publish/${id}`, { method: 'POST' }),
+
+  // Research
+  listIdeas: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+    ).toString();
+    return apiRequest(`/research/ideas${qs ? `?${qs}` : ''}`);
+  },
+  discoverTopics: (body) =>
+    apiRequest('/research/discover', { method: 'POST', body: JSON.stringify(body) }),
+  generateIdeas: (body) =>
+    apiRequest('/research/ideas/generate', { method: 'POST', body: JSON.stringify(body) }),
+  updateIdeaStatus: (id, status) =>
+    apiRequest(`/research/ideas/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  // Scheduler & Queue
+  listQueue: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+    ).toString();
+    return apiRequest(`/scheduler/queue${qs ? `?${qs}` : ''}`);
+  },
+  scheduleContent: (body) =>
+    apiRequest('/scheduler/schedule', { method: 'POST', body: JSON.stringify(body) }),
+  cancelJob: (jobId) => apiRequest(`/scheduler/jobs/${jobId}/cancel`, { method: 'POST' }),
+  retryJob: (jobId) => apiRequest(`/scheduler/jobs/${jobId}/retry`, { method: 'POST' }),
+  runQueueNow: () => apiRequest('/scheduler/run-now', { method: 'POST' }),
+
+  // Social Accounts & LinkedIn OAuth
+  listAccounts: () => apiRequest('/accounts'),
+  connectLinkedIn: (accountType = 'PERSONAL') =>
+    apiRequest(`/linkedin/connect?accountType=${accountType}`),
+  validateAccount: (id) => apiRequest(`/accounts/${id}/validate`, { method: 'POST' }),
+  disconnectAccount: (id) => apiRequest(`/accounts/${id}/disconnect`, { method: 'POST' }),
+
+  // Engagement Assistant
+  listEngagements: () => apiRequest('/engagement'),
+  suggestReply: (body) =>
+    apiRequest('/engagement/suggest', { method: 'POST', body: JSON.stringify(body) }),
+  updateEngagementStatus: (id, status) =>
+    apiRequest(`/engagement/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  // Notifications & Logs
+  listNotifications: () => apiRequest('/notifications'),
+  markNotificationRead: (id) => apiRequest(`/notifications/${id}/read`, { method: 'POST' }),
+  markAllNotificationsRead: () => apiRequest('/notifications/read-all', { method: 'POST' }),
+  listLogs: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+    ).toString();
+    return apiRequest(`/logs${qs ? `?${qs}` : ''}`);
+  },
+};
