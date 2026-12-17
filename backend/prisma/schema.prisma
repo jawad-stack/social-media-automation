@@ -175,6 +175,7 @@ model Brand {
   postingTime         String    @default("09:00")
   timezone            String    @default("Asia/Karachi")
   postsPerWeek        Int       @default(3)
+  autoScheduleStartAt DateTime?
   isActive            Boolean   @default(true)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt

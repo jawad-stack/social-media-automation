@@ -3,15 +3,16 @@ import { getPrisma } from '../../config/prisma.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors.js';
 import { sanitizeContentForClient } from '../content/content.service.js';
 import { recordActivity } from '../logs/logs.service.js';
-import { computeNextScheduleSlots } from './scheduler.timezone.js';
+import { computeNextScheduleSlots, getDateKeyInTimeZone } from './scheduler.timezone.js';
 
 /**
  * Schedule an existing Content item and enqueue a database-backed PublishingJob.
  * If scheduledAt is omitted, automatically picks the next open slot for the brand's timezone.
+ * Enforces a 1-post-per-day warning (`SAME_DAY_CONFLICT`) unless `confirmSameDay` is true.
  */
 export async function scheduleContentItem(
   userId,
-  { contentId, scheduledAt, socialAccountId },
+  { contentId, scheduledAt, socialAccountId, confirmSameDay = false },
   prisma = getPrisma()
 ) {
   const content = await prisma.content.findFirst({
@@ -29,22 +30,35 @@ export async function scheduleContentItem(
     throw new ConflictError('Content is currently being published', 'CONTENT_IN_FLIGHT');
   }
 
+  const occupied = await prisma.content.findMany({
+    where: {
+      brandId: content.brandId,
+      id: { not: content.id },
+      status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
+      scheduledAt: { not: null },
+    },
+    select: { id: true, title: true, scheduledAt: true },
+  });
+
   let targetDate;
   if (scheduledAt) {
     targetDate = new Date(scheduledAt);
     if (Number.isNaN(targetDate.getTime())) {
       throw new BadRequestError('Invalid scheduledAt timestamp', 'INVALID_SCHEDULE_TIME');
     }
-  } else {
-    const occupied = await prisma.content.findMany({
-      where: {
-        brandId: content.brandId,
-        status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
-        scheduledAt: { not: null },
-      },
-      select: { scheduledAt: true },
-    });
 
+    const targetDayKey = getDateKeyInTimeZone(targetDate, content.brand.timezone);
+    const sameDayPost = occupied.find(
+      (item) => getDateKeyInTimeZone(item.scheduledAt, content.brand.timezone) === targetDayKey
+    );
+
+    if (sameDayPost && !confirmSameDay) {
+      throw new ConflictError(
+        `${content.brand.name} already has a post ("${sameDayPost.title}") scheduled on ${targetDayKey} (${content.brand.timezone}). This would be a second post for that day—confirm to schedule anyway.`,
+        'SAME_DAY_CONFLICT'
+      );
+    }
+  } else {
     const [nextSlot] = computeNextScheduleSlots({
       postingDays: content.brand.postingDays,
       postingTime: content.brand.postingTime,

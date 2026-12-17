@@ -1,15 +1,43 @@
 import { getPrisma } from '../../config/prisma.js';
 import { logger } from '../../utils/logger.js';
 import { computeContentHash } from '../../utils/textSimilarity.js';
-import { generateWeeklyBatchForBrand } from '../ai/ai.service.js';
+import { AIQuotaExhaustedError, generateBrandPost } from '../ai/ai.service.js';
 import { recordActivity } from '../logs/logs.service.js';
+import { generateCarouselPost, generateGraphicCardPost } from '../media/media.service.js';
 import { discoverTopicsForBrand } from '../research/research.service.js';
 import { computeNextScheduleSlots } from '../scheduler/scheduler.timezone.js';
 import { scheduleContentItem } from '../scheduler/scheduler.service.js';
 
+const WEEKLY_FORMAT_ROTATION = ['CAROUSEL', 'IMAGE', 'TEXT'];
+
 /**
- * Generate up to `brand.postsPerWeek` (default 3) weekly posts per active brand,
- * skipping slots already populated in the upcoming 7-day window.
+ * Determine which post formats to generate for the remaining weekly slots,
+ * targeting a balanced 1 Carousel + 1 Graphic Card + 1 Text mix.
+ */
+export function selectWeeklyFormats(existingTypes = [], neededCount = 3) {
+  const remainingPool = [...WEEKLY_FORMAT_ROTATION];
+  for (const existing of existingTypes) {
+    const idx = remainingPool.indexOf(existing);
+    if (idx !== -1) {
+      remainingPool.splice(idx, 1);
+    }
+  }
+
+  const chosen = [];
+  for (let i = 0; i < neededCount; i += 1) {
+    if (remainingPool.length > 0) {
+      chosen.push(remainingPool.shift());
+    } else {
+      chosen.push(WEEKLY_FORMAT_ROTATION[i % WEEKLY_FORMAT_ROTATION.length]);
+    }
+  }
+  return chosen;
+}
+
+/**
+ * Generate up to `brand.postsPerWeek` (default 3) weekly posts per active brand
+ * using a 1 Carousel + 1 Graphic Card + 1 Text mix, respecting `autoScheduleStartAt`
+ * and strictly avoiding scheduling two posts on the same calendar day.
  */
 export async function runWeeklyContentGenerationJob(deps = {}) {
   const prisma = deps.prisma || getPrisma();
@@ -24,51 +52,38 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
   const summary = [];
 
   for (const brand of brands) {
-    // Count already scheduled/published/manual-pending posts in the next 7 days
-    const existingThisWeek = await prisma.content.count({
+    // Respect brand-level auto-schedule start/resume date (e.g., Personal paused until next Sunday)
+    if (brand.autoScheduleStartAt && now < new Date(brand.autoScheduleStartAt)) {
+      summary.push({
+        brandSlug: brand.slug,
+        needed: 0,
+        created: 0,
+        skipped: 'AUTO_SCHEDULE_PAUSED_UNTIL',
+        resumeAt: new Date(brand.autoScheduleStartAt).toISOString(),
+      });
+      continue;
+    }
+
+    const existingWeekPosts = await prisma.content.findMany({
       where: {
         brandId: brand.id,
         scheduledAt: { gte: now, lte: weekAhead },
         status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
       },
+      select: { contentType: true },
     });
 
-    const needed = Math.max(0, (brand.postsPerWeek || 3) - existingThisWeek);
+    const needed = Math.max(0, (brand.postsPerWeek || 3) - existingWeekPosts.length);
     if (needed === 0) {
       summary.push({ brandSlug: brand.slug, needed: 0, created: 0, skipped: 'WEEK_ALREADY_FILLED' });
       continue;
     }
 
-    // Best-effort RSS topic discovery first
     try {
       await discoverTopicsForBrand(brand.userId, brand.id, { limitPerFeed: 2 }, deps);
     } catch (error) {
       logger.warn('Weekly topic discovery failed cleanly', { brandSlug: brand.slug, error: error.message });
     }
-
-    const recentPosts = await prisma.content.findMany({
-      where: { brandId: brand.id },
-      select: { id: true, title: true, hook: true, body: true, contentHash: true },
-      orderBy: { createdAt: 'desc' },
-      take: 25,
-    });
-
-    const availableIdeas = await prisma.contentIdea.findMany({
-      where: { brandId: brand.id, status: { in: ['NEW', 'APPROVED'] } },
-      orderBy: [{ relevanceScore: 'desc' }, { createdAt: 'desc' }],
-      take: needed,
-    });
-
-    const batch = await generateWeeklyBatchForBrand(
-      {
-        brand,
-        userId: brand.userId,
-        count: needed,
-        recentPosts,
-        availableIdeas,
-      },
-      deps
-    );
 
     const occupied = await prisma.content.findMany({
       where: {
@@ -84,48 +99,133 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       postingTime: brand.postingTime,
       timezone: brand.timezone,
       fromDate: now,
-      count: batch.generated.length,
+      count: needed,
       occupiedTimestamps: occupied.map((o) => o.scheduledAt),
     });
 
+    const formats = selectWeeklyFormats(
+      existingWeekPosts.map((p) => p.contentType),
+      slots.length
+    );
+
+    const recentPosts = await prisma.content.findMany({
+      where: { brandId: brand.id },
+      select: { id: true, title: true, hook: true, body: true, contentHash: true },
+      orderBy: { createdAt: 'desc' },
+      take: 25,
+    });
+
+    const availableIdeas = await prisma.contentIdea.findMany({
+      where: { brandId: brand.id, status: { in: ['NEW', 'APPROVED'] } },
+      orderBy: [{ relevanceScore: 'desc' }, { createdAt: 'desc' }],
+      take: slots.length,
+    });
+
+    const pillars = brand.contentPillars?.length ? brand.contentPillars : [undefined];
+    let createdCount = 0;
     let scheduledCount = 0;
-    for (let i = 0; i < batch.generated.length; i += 1) {
-      const item = batch.generated[i];
+    let abortedDueToQuota = false;
+
+    for (let i = 0; i < slots.length; i += 1) {
       const slot = slots[i];
-      const created = await prisma.content.create({
-        data: {
-          brandId: brand.id,
-          socialAccountId: brand.defaultAccountId,
-          ideaId: item.ideaId,
-          title: item.post.title,
-          hook: item.post.hook,
-          body: item.post.body,
-          hashtags: item.post.hashtags,
-          contentPillar: item.post.contentPillar,
-          contentType: 'TEXT',
-          language: 'EN',
-          status: 'DRAFT',
-          aiGenerated: true,
-          aiModel: item.model,
-          aiReasoning: item.post.reasoning,
-          contentHash: computeContentHash(item.post.body),
-        },
-      });
+      const targetFormat = formats[i];
+      const pillar = pillars[i % pillars.length];
+      const idea = availableIdeas[i] || null;
+      let createdContentId = null;
 
-      if (item.ideaId) {
-        await prisma.contentIdea.update({
-          where: { id: item.ideaId },
-          data: { status: 'USED' },
-        });
-      }
+      try {
+        if (targetFormat === 'CAROUSEL') {
+          try {
+            const res = await generateCarouselPost(
+              brand.userId,
+              { brandId: brand.id, pillar, topic: idea?.topic, slideCount: 5, language: 'EN' },
+              { ...deps, prisma }
+            );
+            createdContentId = res.item.id;
+          } catch (mediaErr) {
+            if (mediaErr instanceof AIQuotaExhaustedError) throw mediaErr;
+            logger.warn('Carousel generation fallback to TEXT', { error: mediaErr.message });
+          }
+        } else if (targetFormat === 'IMAGE') {
+          try {
+            const res = await generateGraphicCardPost(
+              brand.userId,
+              { brandId: brand.id, pillar, topic: idea?.topic, language: 'EN' },
+              { ...deps, prisma }
+            );
+            createdContentId = res.item.id;
+          } catch (mediaErr) {
+            if (mediaErr instanceof AIQuotaExhaustedError) throw mediaErr;
+            logger.warn('Graphic card generation fallback to TEXT', { error: mediaErr.message });
+          }
+        }
 
-      if (slot) {
+        if (!createdContentId) {
+          const { post, model } = await generateBrandPost(
+            { brand, pillar, idea, language: 'EN', recentPosts },
+            deps
+          );
+
+          const created = await prisma.content.create({
+            data: {
+              brandId: brand.id,
+              socialAccountId: brand.defaultAccountId,
+              ideaId: idea?.id ?? null,
+              title: post.title,
+              hook: post.hook,
+              body: post.body,
+              hashtags: post.hashtags,
+              contentPillar: post.contentPillar,
+              contentType: 'TEXT',
+              language: 'EN',
+              status: 'DRAFT',
+              aiGenerated: true,
+              aiModel: model,
+              aiReasoning: post.reasoning,
+              contentHash: computeContentHash(post.body),
+            },
+          });
+          createdContentId = created.id;
+          recentPosts.unshift({
+            id: created.id,
+            title: post.title,
+            hook: post.hook,
+            body: post.body,
+          });
+        }
+
+        if (idea) {
+          await prisma.contentIdea.update({
+            where: { id: idea.id },
+            data: { status: 'USED' },
+          });
+        }
+
+        createdCount += 1;
+
         await scheduleContentItem(
           brand.userId,
-          { contentId: created.id, scheduledAt: slot.toISOString() },
+          { contentId: createdContentId, scheduledAt: slot.toISOString(), confirmSameDay: false },
           prisma
         );
         scheduledCount += 1;
+      } catch (error) {
+        if (error instanceof AIQuotaExhaustedError) {
+          abortedDueToQuota = true;
+          await recordActivity(
+            {
+              userId: brand.userId,
+              level: 'ERROR',
+              action: 'AI_QUOTA_EXHAUSTED',
+              entityType: 'Brand',
+              entityId: brand.id,
+              metadata: { attemptIndex: i, message: error.message },
+            },
+            prisma
+          );
+          break;
+        }
+        logger.error('Weekly slot generation failed', { brandSlug: brand.slug, error });
       }
     }
 
@@ -135,12 +235,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
         action: 'WEEKLY_GENERATION_COMPLETED',
         entityType: 'Brand',
         entityId: brand.id,
-        metadata: {
-          needed,
-          generatedCount: batch.generated.length,
-          scheduledCount,
-          abortedDueToQuota: batch.abortedDueToQuota,
-        },
+        metadata: { needed, createdCount, scheduledCount, abortedDueToQuota, formats },
       },
       prisma
     );
@@ -148,12 +243,13 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
     summary.push({
       brandSlug: brand.slug,
       needed,
-      created: batch.generated.length,
+      created: createdCount,
       scheduled: scheduledCount,
-      abortedDueToQuota: batch.abortedDueToQuota,
+      formats,
+      abortedDueToQuota,
     });
 
-    if (batch.abortedDueToQuota) {
+    if (abortedDueToQuota) {
       break;
     }
   }

@@ -30,6 +30,11 @@ export default function BrandsPage() {
         postingTime: b.postingTime || '09:00',
         timezone: b.timezone || 'Asia/Karachi',
         postsPerWeek: b.postsPerWeek || 3,
+        autoScheduleStartDate: b.autoScheduleStartAt
+          ? new Date(b.autoScheduleStartAt).toLocaleDateString('en-CA', {
+              timeZone: b.timezone || 'Asia/Karachi',
+            })
+          : '',
         isActive: b.isActive,
       };
     }
@@ -77,6 +82,9 @@ export default function BrandsPage() {
         postingTime: f.postingTime,
         timezone: f.timezone,
         postsPerWeek: Number(f.postsPerWeek),
+        autoScheduleStartAt: f.autoScheduleStartDate
+          ? new Date(`${f.autoScheduleStartDate}T00:00:00+05:00`).toISOString()
+          : null,
         isActive: f.isActive,
       });
       setMessage(`Updated "${f.name}" configuration.`);
@@ -191,7 +199,7 @@ export default function BrandsPage() {
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-4">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">Time (24h)</label>
                   <input
@@ -216,6 +224,17 @@ export default function BrandsPage() {
                     max={7}
                     value={f.postsPerWeek}
                     onChange={(e) => updateField(brand.id, 'postsPerWeek', e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Auto-Gen Start Date
+                  </label>
+                  <input
+                    type="date"
+                    value={f.autoScheduleStartDate}
+                    onChange={(e) => updateField(brand.id, 'autoScheduleStartDate', e.target.value)}
                     className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                   />
                 </div>

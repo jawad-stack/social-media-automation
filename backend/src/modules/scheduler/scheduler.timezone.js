@@ -33,6 +33,14 @@ function getZonedParts(date, timeZone) {
 }
 
 /**
+ * Return canonical YYYY-MM-DD calendar date string for a timestamp in an IANA timezone.
+ */
+export function getDateKeyInTimeZone(date, timeZone = 'Asia/Karachi') {
+  const parts = getZonedParts(new Date(date), timeZone);
+  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+}
+
+/**
  * Convert a local date+time in `timeZone` into a UTC Date.
  * Uses iterative offset refinement so DST transitions (if any) resolve accurately.
  */
@@ -62,6 +70,7 @@ export function zonedWallClockToUtc({ year, month, day, hour, minute }, timeZone
 /**
  * Calculate the next `count` open UTC schedule slots for a brand based on its
  * `postingDays` (0=Sun..6=Sat), `postingTime` ("HH:MM"), and `timezone`.
+ * Guarantees at most one post per calendar day in `timezone`.
  */
 export function computeNextScheduleSlots({
   postingDays = [1, 3, 5],
@@ -81,10 +90,10 @@ export function computeNextScheduleSlots({
   const minute = Number(minuteStr);
   const allowedDays = new Set(postingDays);
 
-  // Treat timestamps within 30 minutes of an existing scheduled post as occupied
-  const occupiedMs = occupiedTimestamps.map((d) => new Date(d).getTime());
-  const isOccupied = (utcDate) =>
-    occupiedMs.some((ms) => Math.abs(ms - utcDate.getTime()) < 30 * 60 * 1000);
+  // Enforce strict 1-post-per-calendar-day limit in brand timezone
+  const occupiedDayKeys = new Set(
+    occupiedTimestamps.filter(Boolean).map((d) => getDateKeyInTimeZone(d, timezone))
+  );
 
   const slots = [];
   const startParts = getZonedParts(fromDate, timezone);
@@ -101,10 +110,12 @@ export function computeNextScheduleSlots({
 
     const slotUtc = zonedWallClockToUtc({ year, month, day, hour, minute }, timezone);
     if (slotUtc.getTime() <= fromDate.getTime() + 60 * 1000) continue;
-    if (isOccupied(slotUtc)) continue;
+
+    const dayKey = getDateKeyInTimeZone(slotUtc, timezone);
+    if (occupiedDayKeys.has(dayKey)) continue;
 
     slots.push(slotUtc);
-    occupiedMs.push(slotUtc.getTime());
+    occupiedDayKeys.add(dayKey);
   }
 
   return slots;

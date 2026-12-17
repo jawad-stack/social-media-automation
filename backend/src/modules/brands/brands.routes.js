@@ -21,6 +21,7 @@ const updateBrandSchema = z
       .optional(),
     timezone: z.string().min(2).max(80).optional(),
     postsPerWeek: z.number().int().min(1).max(7).optional(),
+    autoScheduleStartAt: z.string().datetime().nullable().optional(),
     isActive: z.boolean().optional(),
   })
   .strict();

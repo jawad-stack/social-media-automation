@@ -18,6 +18,10 @@ const { encryptSecret } = await import('../src/utils/crypto.js');
 const { zonedWallClockToUtc, computeNextScheduleSlots } = await import(
   '../src/modules/scheduler/scheduler.timezone.js'
 );
+const { scheduleContentItem } = await import('../src/modules/scheduler/scheduler.service.js');
+const { selectWeeklyFormats, runWeeklyContentGenerationJob } = await import(
+  '../src/modules/jobs/jobs.service.js'
+);
 const {
   computeRetryDelayMs,
   processSinglePublishingJob,
@@ -302,4 +306,120 @@ test('worker endpoints enforce X-Worker-Secret and scheduler routes enforce JWT 
 
   const noAuth = await request(app).get('/api/scheduler/queue');
   assert.equal(noAuth.statusCode, 401);
+});
+
+test('computeNextScheduleSlots skips entire calendar date when a post exists at a different time on that day', () => {
+  // Occupied on Dec 23 at 14:30 UTC (19:30 PKT) -> Dec 23 09:00 PKT slot must still be skipped!
+  const occupiedDec23Evening = new Date('2026-12-23T14:30:00.000Z');
+  const slots = computeNextScheduleSlots({
+    postingDays: [1, 3, 5],
+    postingTime: '09:00',
+    timezone: 'Asia/Karachi',
+    fromDate: new Date('2026-12-20T12:00:00.000Z'),
+    count: 2,
+    occupiedTimestamps: [occupiedDec23Evening],
+  });
+
+  assert.equal(slots[0].toISOString(), '2026-12-21T04:00:00.000Z');
+  assert.equal(slots[1].toISOString(), '2026-12-25T04:00:00.000Z');
+});
+
+test('scheduleContentItem raises SAME_DAY_CONFLICT unless confirmSameDay is true', async () => {
+  const mockPrisma = {
+    $transaction: async (fn) => fn(mockPrisma),
+    content: {
+      findFirst: async () => ({
+        id: 'cnt-new',
+        brandId: 'b-1',
+        status: 'DRAFT',
+        externalPostId: null,
+        socialAccountId: 'acc-1',
+        brand: { id: 'b-1', name: 'Personal LinkedIn', timezone: 'Asia/Karachi', defaultAccountId: 'acc-1' },
+      }),
+      findMany: async () => [
+        {
+          id: 'cnt-existing',
+          title: 'Existing Morning Post',
+          scheduledAt: new Date('2026-12-23T04:00:00.000Z'),
+        },
+      ],
+      update: async ({ data }) => ({ id: 'cnt-new', ...data }),
+    },
+    publishingJob: {
+      updateMany: async () => ({ count: 0 }),
+      create: async ({ data }) => ({ id: 'job-new', ...data }),
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  await assert.rejects(
+    () =>
+      scheduleContentItem(
+        'u-1',
+        { contentId: 'cnt-new', scheduledAt: '2026-12-23T12:00:00.000Z' },
+        mockPrisma
+      ),
+    (err) => err.code === 'SAME_DAY_CONFLICT'
+  );
+
+  const confirmed = await scheduleContentItem(
+    'u-1',
+    { contentId: 'cnt-new', scheduledAt: '2026-12-23T12:00:00.000Z', confirmSameDay: true },
+    mockPrisma
+  );
+  assert.equal(confirmed.content.status, 'SCHEDULED');
+});
+
+test('selectWeeklyFormats targets 1 CAROUSEL + 1 IMAGE + 1 TEXT and runWeeklyContentGenerationJob respects autoScheduleStartAt', async () => {
+  assert.deepEqual(selectWeeklyFormats([], 3), ['CAROUSEL', 'IMAGE', 'TEXT']);
+  assert.deepEqual(selectWeeklyFormats(['TEXT'], 2), ['CAROUSEL', 'IMAGE']);
+
+  const mockPrisma = {
+    brand: {
+      findMany: async () => [
+        {
+          id: 'b-personal',
+          slug: 'personal-linkedin',
+          name: 'Personal LinkedIn',
+          userId: 'u-1',
+          isActive: true,
+          autoScheduleStartAt: new Date('2026-12-26T19:00:00.000Z'), // Dec 27 PKT
+          postsPerWeek: 3,
+          postingDays: [1, 3, 5],
+          postingTime: '09:00',
+          timezone: 'Asia/Karachi',
+        },
+        {
+          id: 'b-company',
+          slug: 'hawkative-solutions',
+          name: 'Hawkative Solutions',
+          userId: 'u-1',
+          isActive: true,
+          autoScheduleStartAt: null,
+          postsPerWeek: 3,
+          postingDays: [2, 4, 6],
+          postingTime: '09:00',
+          timezone: 'Asia/Karachi',
+        },
+      ],
+    },
+    content: {
+      findMany: async () => [
+        { contentType: 'CAROUSEL', scheduledAt: new Date('2026-12-22T04:00:00.000Z') },
+        { contentType: 'IMAGE', scheduledAt: new Date('2026-12-24T04:00:00.000Z') },
+        { contentType: 'TEXT', scheduledAt: new Date('2026-12-26T04:00:00.000Z') },
+      ],
+    },
+  };
+
+  // On coming Sunday Dec 20, 2026 -> Personal must pause, Hawkative already filled -> 0 generated
+  const res = await runWeeklyContentGenerationJob({
+    prisma: mockPrisma,
+    now: new Date('2026-12-20T13:00:00.000Z'),
+  });
+
+  assert.equal(res.brands[0].brandSlug, 'personal-linkedin');
+  assert.equal(res.brands[0].skipped, 'AUTO_SCHEDULE_PAUSED_UNTIL');
+  assert.equal(res.brands[1].brandSlug, 'hawkative-solutions');
+  assert.equal(res.brands[1].skipped, 'WEEK_ALREADY_FILLED');
 });

@@ -237,12 +237,22 @@ function StudioInner() {
     if (!activePost) return;
     setBusy('schedule');
     setBanner({ type: '', text: '' });
+    const payload = { contentId: activePost.id };
+    if (scheduledAt) {
+      payload.scheduledAt = new Date(scheduledAt).toISOString();
+    }
+
     try {
-      const payload = { contentId: activePost.id };
-      if (scheduledAt) {
-        payload.scheduledAt = new Date(scheduledAt).toISOString();
+      let res;
+      try {
+        res = await api.scheduleContent(payload);
+      } catch (err) {
+        if (err.code === 'SAME_DAY_CONFLICT' && window.confirm(err.message)) {
+          res = await api.scheduleContent({ ...payload, confirmSameDay: true });
+        } else {
+          throw err;
+        }
       }
-      const res = await api.scheduleContent(payload);
       loadPostIntoEditor({ ...activePost, ...res.content });
       await loadStudio();
       setBanner({
