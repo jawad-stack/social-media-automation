@@ -4,6 +4,8 @@ import {
   generateAndSaveDraft,
   getContentById,
   listContents,
+  listManualPublishingQueue,
+  markContentManuallyPublished,
   regenerateContentDraft,
   updateContentDraft,
 } from './content.service.js';
@@ -87,6 +89,24 @@ export async function handleRegenerateContent(req, res, next) {
         copyReadyText: formatCopyReadyPost(item),
       },
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleManualQueue(req, res, next) {
+  try {
+    const items = await listManualPublishingQueue(req.user.id);
+    res.status(200).json({ success: true, data: { items } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleMarkPublished(req, res, next) {
+  try {
+    const item = await markContentManuallyPublished(req.user.id, req.params.id, req.body);
+    res.status(200).json({ success: true, data: { item } });
   } catch (error) {
     next(error);
   }

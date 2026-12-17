@@ -1,0 +1,199 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import request from 'supertest';
+
+process.env.NODE_ENV = 'test';
+process.env.PORT = '5001';
+process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/testdb';
+process.env.JWT_SECRET = 'test-jwt-secret-that-is-over-32-characters-long';
+process.env.TOKEN_ENCRYPTION_KEY =
+  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+process.env.WORKER_SECRET = 'test-worker-secret-that-is-over-32-characters-long';
+process.env.CORS_ALLOWED_ORIGINS = 'http://localhost:3000';
+
+const { resetEnvCache } = await import('../src/config/env.js');
+resetEnvCache();
+
+const {
+  listManualPublishingQueue,
+  markContentManuallyPublished,
+} = await import('../src/modules/content/content.service.js');
+const { suggestCommentReply } = await import('../src/modules/engagement/engagement.service.js');
+const { getAnalyticsOverview } = await import('../src/modules/analytics/analytics.service.js');
+const { createApp } = await import('../src/app.js');
+
+test('listManualPublishingQueue returns copyReadyText without private aiReasoning', async () => {
+  const mockPrisma = {
+    content: {
+      findMany: async () => [
+        {
+          id: 'cnt-m1',
+          title: 'Hawkative School Automation',
+          body: 'Digital attendance reduces manual register errors for growing schools.',
+          hashtags: ['#HawkativeSolutions', '#EdTech'],
+          aiReasoning: 'PRIVATE_REASONING',
+          status: 'PENDING_MANUAL',
+        },
+      ],
+    },
+  };
+
+  const queue = await listManualPublishingQueue('u-1', mockPrisma);
+  assert.equal(queue.length, 1);
+  assert.equal('aiReasoning' in queue[0], false);
+  assert.match(queue[0].copyReadyText, /#HawkativeSolutions #EdTech$/);
+});
+
+test('markContentManuallyPublished completes manual jobs and prevents double marking', async () => {
+  let jobUpdated = null;
+  const mockPrisma = {
+    $transaction: async (fn) => fn(mockPrisma),
+    content: {
+      findFirst: async () => ({
+        id: 'cnt-m1',
+        brandId: 'b-org',
+        status: 'PENDING_MANUAL',
+      }),
+      update: async ({ data }) => ({
+        id: 'cnt-m1',
+        brandId: 'b-org',
+        ...data,
+      }),
+    },
+    publishingJob: {
+      updateMany: async ({ data }) => {
+        jobUpdated = data;
+        return { count: 1 };
+      },
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  const published = await markContentManuallyPublished(
+    'u-1',
+    'cnt-m1',
+    { externalPostUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:123/' },
+    mockPrisma
+  );
+
+  assert.equal(published.status, 'PUBLISHED');
+  assert.equal(
+    published.externalPostUrl,
+    'https://www.linkedin.com/feed/update/urn:li:activity:123/'
+  );
+  assert.equal(jobUpdated.status, 'COMPLETED');
+
+  // Double-mark must be rejected
+  mockPrisma.content.findFirst = async () => ({ id: 'cnt-m1', status: 'PUBLISHED' });
+  await assert.rejects(
+    () => markContentManuallyPublished('u-1', 'cnt-m1', {}, mockPrisma),
+    /already marked as published/
+  );
+});
+
+test('suggestCommentReply generates brand-aligned reply options without auto-posting', async () => {
+  let savedEngagement = null;
+  const mockPrisma = {
+    brand: {
+      findFirst: async () => ({
+        id: 'b-org',
+        name: 'Hawkative Solutions',
+        brandType: 'COMPANY',
+        description: 'Technology solutions provider',
+        targetAudience: 'Schools and SMBs',
+        toneOfVoice: 'Professional and helpful',
+        languagePreferences: 'English',
+        defaultAccountId: 'acc-org',
+      }),
+    },
+    commentEngagement: {
+      create: async ({ data }) => {
+        savedEngagement = { id: 'eng-1', ...data };
+        return savedEngagement;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  const mockAiClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          contextSummary: 'School principal asking about attendance system integration.',
+          replies: [
+            'Thank you for reaching out! We would be happy to share how attendance workflows integrate with daily reporting.',
+            'Great question—automated attendance tracking can fit into existing school schedules smoothly.',
+          ],
+        }),
+      }),
+    },
+  };
+
+  const result = await suggestCommentReply(
+    'u-1',
+    {
+      brandId: 'b-org',
+      authorName: 'Tariq Mahmood',
+      commentText: 'Does this support multi-campus school attendance?',
+    },
+    { prisma: mockPrisma, aiClient: mockAiClient }
+  );
+
+  assert.equal(result.replyOptions.length, 2);
+  assert.equal(savedEngagement.status, 'PENDING_REVIEW');
+  assert.match(savedEngagement.suggestedReply, /Thank you for reaching out/);
+});
+
+test('getAnalyticsOverview never fabricates metrics and reports missing analytics API scopes', async () => {
+  const mockPrisma = {
+    socialAccount: {
+      findMany: async () => [
+        {
+          id: 'acc-1',
+          accountName: 'Personal',
+          accountType: 'PERSONAL',
+          connectionStatus: 'CONNECTED',
+          publishingEnabled: true,
+          permissions: ['openid', 'profile', 'w_member_social'],
+        },
+      ],
+    },
+    content: {
+      groupBy: async () => [
+        { status: 'PUBLISHED', _count: { _all: 4 } },
+        { status: 'PENDING_MANUAL', _count: { _all: 2 } },
+      ],
+    },
+    analyticsSnapshot: {
+      aggregate: async () => ({
+        _sum: { impressions: null, reactions: null, comments: null, shares: null, clicks: null },
+        _count: { _all: 0 },
+      }),
+      findMany: async () => [],
+    },
+  };
+
+  const overview = await getAnalyticsOverview('u-1', {}, mockPrisma);
+  assert.equal(overview.apiSyncAvailable, false);
+  assert.equal(overview.contentStats.published, 4);
+  assert.equal(overview.contentStats.pendingManual, 2);
+  assert.equal(overview.metrics.impressions, 0);
+  assert.equal(overview.metrics.snapshotCount, 0);
+});
+
+test('Phase 6 routes enforce authentication', async () => {
+  const app = createApp({ checkDb: async () => ({ ok: true, latencyMs: 1 }) });
+  const endpoints = [
+    ['get', '/api/content/manual-queue'],
+    ['get', '/api/engagement'],
+    ['get', '/api/analytics'],
+    ['get', '/api/notifications'],
+    ['get', '/api/logs'],
+    ['get', '/api/overview'],
+  ];
+
+  for (const [method, path] of endpoints) {
+    const res = await request(app)[method](path);
+    assert.equal(res.statusCode, 401, `${method.toUpperCase()} ${path} should require auth`);
+  }
+});

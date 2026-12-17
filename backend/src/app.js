@@ -16,6 +16,11 @@ import { createLinkedInRouter } from './modules/linkedin/linkedin.routes.js';
 import { createAccountsRouter } from './modules/accounts/accounts.routes.js';
 import { createSchedulerRouter } from './modules/scheduler/scheduler.routes.js';
 import { createJobsRouter } from './modules/jobs/jobs.routes.js';
+import { createEngagementRouter } from './modules/engagement/engagement.routes.js';
+import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
+import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
+import { createLogsRouter } from './modules/logs/logs.routes.js';
+import { createOverviewRouter } from './modules/overview/overview.routes.js';
 import { ForbiddenError } from './utils/errors.js';
 
 /**
@@ -66,6 +71,11 @@ export function createApp(deps = {}) {
   app.use('/api/accounts', createAccountsRouter());
   app.use('/api/scheduler', createSchedulerRouter());
   app.use('/api/jobs', createJobsRouter());
+  app.use('/api/engagement', createEngagementRouter());
+  app.use('/api/analytics', createAnalyticsRouter());
+  app.use('/api/notifications', createNotificationsRouter());
+  app.use('/api/logs', createLogsRouter());
+  app.use('/api/overview', createOverviewRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

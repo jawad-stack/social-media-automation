@@ -279,3 +279,93 @@ export async function regenerateContentDraft(
 
   return sanitizeContentForClient(updated);
 }
+
+/**
+ * List posts awaiting manual copy-and-publish (typically Hawkative Solutions when org API is unapproved).
+ */
+export async function listManualPublishingQueue(userId, prisma = getPrisma()) {
+  const rows = await prisma.content.findMany({
+    where: {
+      brand: { userId },
+      status: 'PENDING_MANUAL',
+    },
+    include: {
+      brand: {
+        select: { id: true, name: true, slug: true, brandType: true, timezone: true },
+      },
+      socialAccount: {
+        select: { id: true, accountName: true, accountType: true, capabilityReason: true },
+      },
+    },
+    orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'asc' }],
+  });
+
+  return rows.map((row) => ({
+    ...sanitizeContentForClient(row),
+    copyReadyText: formatCopyReadyPost(row),
+  }));
+}
+
+/**
+ * Mark a PENDING_MANUAL (or DRAFT/FAILED/SCHEDULED) post as published manually by the operator.
+ */
+export async function markContentManuallyPublished(
+  userId,
+  contentId,
+  { externalPostUrl, externalPostId, publishedAt } = {},
+  prisma = getPrisma()
+) {
+  const existing = await getContentById(userId, contentId, prisma);
+  if (existing.status === 'PUBLISHED') {
+    throw new ConflictError('Content is already marked as published', 'ALREADY_PUBLISHED');
+  }
+
+  const publishedDate = publishedAt ? new Date(publishedAt) : new Date();
+  const resolvedExternalId =
+    externalPostId?.trim() || (externalPostUrl ? `manual:${Date.now()}` : null);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const post = await tx.content.update({
+      where: { id: contentId },
+      data: {
+        status: 'PUBLISHED',
+        publishedAt: publishedDate,
+        externalPostId: resolvedExternalId,
+        externalPostUrl: externalPostUrl?.trim() || null,
+        lastError: null,
+      },
+    });
+
+    await tx.publishingJob.updateMany({
+      where: {
+        contentId,
+        status: { in: ['PENDING', 'MANUAL_REQUIRED', 'FAILED'] },
+      },
+      data: {
+        status: 'COMPLETED',
+        completedAt: publishedDate,
+        lockedAt: null,
+        lockedBy: null,
+        lastError: null,
+      },
+    });
+
+    return post;
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'MANUAL_POST_PUBLISHED',
+      entityType: 'Content',
+      entityId: contentId,
+      metadata: {
+        brandId: existing.brandId,
+        externalPostUrl: externalPostUrl || null,
+      },
+    },
+    prisma
+  );
+
+  return sanitizeContentForClient(updated);
+}

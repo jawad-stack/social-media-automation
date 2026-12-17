@@ -7,6 +7,8 @@ import {
   handleGenerateContent,
   handleGetContent,
   handleListContent,
+  handleManualQueue,
+  handleMarkPublished,
   handleRegenerateContent,
   handleUpdateContent,
 } from './content.controller.js';
@@ -54,16 +56,24 @@ const regenerateSchema = z.object({
   language: z.enum(['EN', 'UR', 'BILINGUAL']).optional(),
 });
 
+const markPublishedSchema = z.object({
+  externalPostUrl: z.string().url().optional().or(z.literal('')),
+  externalPostId: z.string().max(200).optional(),
+  publishedAt: z.string().datetime().optional(),
+});
+
 export function createContentRouter() {
   const router = Router();
   router.use(requireAuth);
 
   router.get('/', validate({ query: listQuerySchema }), handleListContent);
+  router.get('/manual-queue', handleManualQueue);
   router.post('/generate', validate({ body: generateSchema }), handleGenerateContent);
   router.post('/', validate({ body: createDraftSchema }), handleCreateContent);
   router.get('/:id', handleGetContent);
   router.patch('/:id', validate({ body: updateDraftSchema }), handleUpdateContent);
   router.post('/:id/regenerate', validate({ body: regenerateSchema }), handleRegenerateContent);
+  router.post('/:id/mark-published', validate({ body: markPublishedSchema }), handleMarkPublished);
 
   return router;
 }
