@@ -6,6 +6,7 @@ import {
   listContents,
   listManualPublishingQueue,
   markContentManuallyPublished,
+  publishContentToDestination,
   regenerateContentDraft,
   updateContentDraft,
 } from './content.service.js';
@@ -106,6 +107,15 @@ export async function handleManualQueue(req, res, next) {
 export async function handleMarkPublished(req, res, next) {
   try {
     const item = await markContentManuallyPublished(req.user.id, req.params.id, req.body);
+    res.status(200).json({ success: true, data: { item } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handlePublishContentAnyPlatform(req, res, next) {
+  try {
+    const item = await publishContentToDestination(req.user.id, req.params.id);
     res.status(200).json({ success: true, data: { item } });
   } catch (error) {
     next(error);

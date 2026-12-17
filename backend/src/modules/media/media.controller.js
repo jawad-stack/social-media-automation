@@ -3,6 +3,7 @@ import {
   generateCarouselPost,
   generateGraphicCardPost,
   getMediaAssetFile,
+  getSignedPublicMediaFile,
 } from './media.service.js';
 
 export async function handleGenerateCarousel(req, res, next) {
@@ -40,6 +41,19 @@ export async function handleGetMediaFile(req, res, next) {
     res.setHeader('Content-Disposition', `${disposition}; filename="${asset.fileName}"`);
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.status(200).send(Buffer.from(asset.binaryData));
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handlePublicSignedMedia(req, res, next) {
+  try {
+    const { contentId, slideIndex } = req.params;
+    const { exp, sig } = req.query;
+    const file = await getSignedPublicMediaFile({ contentId, slideIndex, exp, sig });
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.status(200).send(file.buffer);
   } catch (error) {
     next(error);
   }

@@ -22,6 +22,7 @@ import { createNotificationsRouter } from './modules/notifications/notifications
 import { createLogsRouter } from './modules/logs/logs.routes.js';
 import { createOverviewRouter } from './modules/overview/overview.routes.js';
 import { createMediaRouter } from './modules/media/media.routes.js';
+import { createMetaRouter } from './modules/meta/meta.routes.js';
 import { ForbiddenError } from './utils/errors.js';
 
 /**
@@ -78,6 +79,7 @@ export function createApp(deps = {}) {
   app.use('/api/logs', createLogsRouter());
   app.use('/api/overview', createOverviewRouter());
   app.use('/api/media', createMediaRouter());
+  app.use('/api/meta', createMetaRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

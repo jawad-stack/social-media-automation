@@ -439,3 +439,155 @@ export function renderGraphicCardPngBuffer({
   });
   return resvg.render().asPng();
 }
+
+/**
+ * Render an individual carousel slide (0 = cover, 1..N = content slide) as a 1080x1350 PNG
+ * for Instagram Carousels and Facebook multi-photo carousels.
+ */
+export function renderCarouselSlidePngBuffer({
+  slideData,
+  slideIndex = 0,
+  brandName,
+  authorSubtitle = 'Senior Full-Stack & AI Engineer',
+  brandType = 'PERSONAL',
+}) {
+  const palette = getPalette(brandType);
+  const displayRole =
+    brandType === 'COMPANY'
+      ? 'Technology & Business Automation'
+      : authorSubtitle || 'Senior Full-Stack & AI Engineer';
+
+  const slides = slideData?.slides || [];
+  const totalSlides = slides.length + 1;
+  const pageLabel = `${String(slideIndex + 1).padStart(2, '0')} / ${String(totalSlides).padStart(2, '0')}`;
+
+  let contentSvg = '';
+  if (slideIndex === 0) {
+    const headlineLines = tokenizeHighlightedLines(
+      slideData.carouselTitle,
+      slideData.highlightPhrase || '',
+      20,
+      4
+    );
+    const headlineStartY = 360;
+    const lineHeight = 82;
+
+    const headlineSvg = headlineLines
+      .map((tokens, lineIdx) => {
+        const y = headlineStartY + lineIdx * lineHeight;
+        const tspans = tokens
+          .map((t, i) => {
+            const text = i < tokens.length - 1 ? `${t.text} ` : t.text;
+            const color = t.highlight ? palette.cyan : palette.textPrimary;
+            return `<tspan fill="${color}">${escapeXml(text)}</tspan>`;
+          })
+          .join('');
+        return `<text x="88" y="${y}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="66" font-weight="700">${tspans}</text>`;
+      })
+      .join('\n');
+
+    const subY = Math.max(headlineStartY + headlineLines.length * lineHeight + 28, 560);
+    const subLines = wrapTextLines(slideData.subtitle || '', 44, 3);
+    const subSvg = subLines
+      .map(
+        (line, idx) =>
+          `<text x="88" y="${subY + idx * 42}" fill="${palette.textSecondary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="30">${escapeXml(line)}</text>`
+      )
+      .join('\n');
+
+    const pillY = Math.min(subY + subLines.length * 42 + 48, 960);
+
+    contentSvg = `
+      <text x="88" y="300" fill="${palette.emerald}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="3">${escapeXml(
+        sanitizePdfText(slideData.eyebrow || 'ENGINEERING INSIGHTS').toUpperCase()
+      )}</text>
+      ${headlineSvg}
+      ${subSvg}
+      <rect x="88" y="${pillY}" width="340" height="60" rx="10" fill="${palette.emerald}" />
+      <text x="258" y="${pillY + 38}" text-anchor="middle" fill="${palette.emeraldText}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="1.5">SWIPE TO READ -&gt;</text>
+    `;
+  } else {
+    const slide = slides[slideIndex - 1] || slides[0];
+    const headlineLines = tokenizeHighlightedLines(
+      slide?.headline || '',
+      slide?.highlightPhrase || '',
+      24,
+      3
+    );
+    const headlineStartY = 230;
+    const lineHeight = 68;
+
+    const headlineSvg = headlineLines
+      .map((tokens, lineIdx) => {
+        const y = headlineStartY + lineIdx * lineHeight;
+        const tspans = tokens
+          .map((t, i) => {
+            const text = i < tokens.length - 1 ? `${t.text} ` : t.text;
+            const color = t.highlight ? palette.cyan : palette.textPrimary;
+            return `<tspan fill="${color}">${escapeXml(text)}</tspan>`;
+          })
+          .join('');
+        return `<text x="88" y="${y}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="54" font-weight="700">${tspans}</text>`;
+      })
+      .join('\n');
+
+    const bodyStartY = Math.max(headlineStartY + headlineLines.length * lineHeight + 36, 430);
+    const bodyLines = wrapTextLines(slide?.body || '', 44, 6);
+    const bodySvg = bodyLines
+      .map(
+        (line, idx) =>
+          `<text x="88" y="${bodyStartY + idx * 46}" fill="${palette.textSecondary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="32">${escapeXml(line)}</text>`
+      )
+      .join('\n');
+
+    const takeawayLines = wrapTextLines(slide?.takeaway || '', 44, 3);
+    const takeawaySvg = slide?.takeaway
+      ? `
+        <rect x="88" y="880" width="904" height="190" rx="16" fill="${palette.surface}" />
+        <rect x="88" y="880" width="8" height="190" fill="${palette.emerald}" />
+        <text x="124" y="924" fill="${palette.emerald}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="2">KEY TAKEAWAY</text>
+        ${takeawayLines
+          .map(
+            (line, idx) =>
+              `<text x="124" y="${968 + idx * 38}" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="27" font-weight="700">${escapeXml(line)}</text>`
+          )
+          .join('\n')}
+      `
+      : '';
+
+    contentSvg = `
+      <text x="88" y="170" fill="${palette.emerald}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="3">${escapeXml(
+        sanitizePdfText(slide?.badge || `SLIDE ${slideIndex + 1}`).toUpperCase()
+      )}</text>
+      ${headlineSvg}
+      ${bodySvg}
+      ${takeawaySvg}
+    `;
+  }
+
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+      <rect width="1080" height="1350" fill="${palette.bg}" />
+      ${contentSvg}
+      <line x1="88" y1="1185" x2="992" y2="1185" stroke="${palette.divider}" stroke-width="2" />
+      <circle cx="116" cy="1246" r="28" fill="${palette.surface}" stroke="${palette.emerald}" stroke-width="3" />
+      <text x="116" y="1254" text-anchor="middle" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="19" font-weight="700">${escapeXml(
+        getInitials(brandName)
+      )}</text>
+      <text x="162" y="1240" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" font-weight="700">${escapeXml(
+        sanitizePdfText(brandName)
+      )}</text>
+      <text x="162" y="1270" fill="${palette.textSecondary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20">${escapeXml(
+        sanitizePdfText(displayRole).slice(0, 52)
+      )}</text>
+      <text x="992" y="1254" text-anchor="end" fill="${palette.cyan}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" font-weight="700">${escapeXml(
+        pageLabel
+      )}</text>
+    </svg>
+  `.trim();
+
+  const resvg = new Resvg(svg, {
+    fitTo: { mode: 'width', value: 1080 },
+  });
+  return resvg.render().asPng();
+}

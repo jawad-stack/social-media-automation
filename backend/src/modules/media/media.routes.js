@@ -6,6 +6,7 @@ import {
   handleGenerateCarousel,
   handleGenerateGraphicCard,
   handleGetMediaFile,
+  handlePublicSignedMedia,
   handleUploadImage,
 } from './media.controller.js';
 
@@ -15,6 +16,7 @@ const carouselSchema = z.object({
   topic: z.string().max(240).optional(),
   slideCount: z.coerce.number().int().min(3).max(8).default(5),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
+  socialAccountId: z.string().optional(),
 });
 
 const graphicSchema = z.object({
@@ -22,6 +24,7 @@ const graphicSchema = z.object({
   pillar: z.string().max(120).optional(),
   topic: z.string().max(240).optional(),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
+  socialAccountId: z.string().optional(),
 });
 
 const uploadSchema = z.object({
@@ -33,6 +36,10 @@ const uploadSchema = z.object({
 
 export function createMediaRouter() {
   const router = Router();
+
+  // Signed short-lived public asset endpoint for Instagram Graph API container ingestion
+  router.get('/public/:contentId/:slideIndex', handlePublicSignedMedia);
+
   router.use(requireAuth);
 
   router.post('/carousel/generate', validate({ body: carouselSchema }), handleGenerateCarousel);

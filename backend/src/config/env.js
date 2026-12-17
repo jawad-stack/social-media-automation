@@ -34,6 +34,15 @@ const envSchema = z.object({
   LINKEDIN_API_VERSION: z.string().regex(/^\d{6}$/).default('202601'),
   LINKEDIN_PERSONAL_SCOPES: z.string().default('openid,profile,w_member_social'),
   LINKEDIN_ORG_SCOPES: z.string().default(''),
+
+  META_APP_ID: z.string().optional().default(''),
+  META_APP_SECRET: z.string().optional().default(''),
+  META_REDIRECT_URI: z.string().optional().default('http://localhost:5000/api/meta/callback'),
+  META_GRAPH_VERSION: z.string().default('v22.0'),
+  META_SCOPES: z
+    .string()
+    .default('pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish'),
+  PUBLIC_API_BASE_URL: z.string().optional().default('http://localhost:5000'),
 });
 
 /**
@@ -62,11 +71,17 @@ export function parseEnv(sourceEnv = process.env) {
     corsOrigins,
     personalScopes: data.LINKEDIN_PERSONAL_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
     orgScopes: data.LINKEDIN_ORG_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
+    metaScopes: data.META_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
     hasGeminiConfig: Boolean(data.GEMINI_API_KEY && !data.GEMINI_API_KEY.startsWith('replace-')),
     hasLinkedInConfig: Boolean(
       data.LINKEDIN_CLIENT_ID &&
         data.LINKEDIN_CLIENT_SECRET &&
         !data.LINKEDIN_CLIENT_ID.startsWith('replace-')
+    ),
+    hasMetaConfig: Boolean(
+      data.META_APP_ID &&
+        data.META_APP_SECRET &&
+        !data.META_APP_ID.startsWith('replace-')
     ),
   };
 }

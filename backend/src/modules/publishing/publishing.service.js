@@ -7,6 +7,7 @@ import {
   getUsableAccessToken,
   resolveAndUploadContentMedia,
 } from '../linkedin/linkedin.service.js';
+import { publishContentToMetaAccount } from '../meta/meta.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 
 const LOCK_TIMEOUT_MS = 10 * 60 * 1000;
@@ -253,7 +254,13 @@ async function handleJobFailure(prisma, job, content, account, error, now) {
  */
 export async function processSinglePublishingJob(
   jobId,
-  { workerId = `worker-${crypto.randomBytes(4).toString('hex')}`, now = new Date(), prisma = getPrisma(), linkedInClient } = {}
+  {
+    workerId = `worker-${crypto.randomBytes(4).toString('hex')}`,
+    now = new Date(),
+    prisma = getPrisma(),
+    linkedInClient,
+    metaClient,
+  } = {}
 ) {
   const client = linkedInClient || createLinkedInClient();
 
@@ -335,11 +342,12 @@ export async function processSinglePublishingJob(
     });
   }
 
-  const isCompanyDestination =
-    content.brand.brandType === 'COMPANY' || account?.accountType === 'ORGANIZATION';
+  const isLinkedInCompany =
+    (!account || (account.platform || 'LINKEDIN') === 'LINKEDIN') &&
+    (content.brand.brandType === 'COMPANY' || account?.accountType === 'ORGANIZATION');
 
   if (
-    isCompanyDestination &&
+    isLinkedInCompany &&
     (!account ||
       account.connectionStatus !== 'CONNECTED' ||
       !account.publishingEnabled ||
@@ -361,27 +369,38 @@ export async function processSinglePublishingJob(
     !account.platformUrn
   ) {
     const authErr = new Error(
-      account?.capabilityReason || 'LinkedIn personal account is not connected or lacks publishing scope'
+      account?.capabilityReason || 'Target social account is not connected or lacks publishing scope'
     );
     authErr.category = 'AUTH_PERMANENT';
     return handleJobFailure(prisma, job, content, account, authErr, now);
   }
 
   try {
-    const accessToken = await getUsableAccessToken(account, { prisma, linkedInClient: client });
-    const media = await resolveAndUploadContentMedia({
-      content,
-      accessToken,
-      ownerUrn: account.platformUrn,
-      client,
-      prisma,
-    });
-    const published = await client.createPost({
-      accessToken,
-      authorUrn: account.platformUrn,
-      commentary,
-      media,
-    });
+    let published;
+    if (account.platform === 'FACEBOOK' || account.platform === 'INSTAGRAM') {
+      published = await publishContentToMetaAccount({
+        content,
+        account,
+        brand: content.brand,
+        prisma,
+        metaClient,
+      });
+    } else {
+      const accessToken = await getUsableAccessToken(account, { prisma, linkedInClient: client });
+      const media = await resolveAndUploadContentMedia({
+        content,
+        accessToken,
+        ownerUrn: account.platformUrn,
+        client,
+        prisma,
+      });
+      published = await client.createPost({
+        accessToken,
+        authorUrn: account.platformUrn,
+        commentary,
+        media,
+      });
+    }
 
     await prisma.$transaction([
       prisma.content.update({

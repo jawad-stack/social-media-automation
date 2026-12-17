@@ -12,6 +12,7 @@ function AccountsInner() {
   const searchParams = useSearchParams();
   const oauthStatus = searchParams.get('oauth');
   const oauthReason = searchParams.get('reason');
+  const oauthPlatform = searchParams.get('platform');
 
   const [accounts, setAccounts] = useState([]);
   const [message, setMessage] = useState('');
@@ -29,6 +30,16 @@ function AccountsInner() {
     setMessage('');
     try {
       const res = await api.connectLinkedIn(accountType);
+      window.location.href = res.authUrl;
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleConnectMeta() {
+    setMessage('');
+    try {
+      const res = await api.connectMeta();
       window.location.href = res.authUrl;
     } catch (err) {
       setMessage(err.message);
@@ -62,12 +73,14 @@ function AccountsInner() {
     >
       {oauthStatus === 'success' && (
         <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-          LinkedIn OAuth connection completed and verified.
+          {oauthPlatform === 'META'
+            ? 'Facebook Page & Instagram Business OAuth connection completed.'
+            : 'LinkedIn OAuth connection completed and verified.'}
         </div>
       )}
       {oauthStatus === 'error' && (
         <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-          LinkedIn OAuth error: {oauthReason || 'Authorization failed'}.
+          OAuth error: {oauthReason || 'Authorization failed'}.
         </div>
       )}
       {message && (
@@ -76,9 +89,30 @@ function AccountsInner() {
         </div>
       )}
 
+      {/* Meta (Facebook Pages & Instagram Business) Connect Banner */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">
+            Meta Graph API — Facebook Pages & Instagram Business
+          </h2>
+          <p className="mt-1 text-xs text-slate-500">
+            One OAuth connection links your managed Facebook Pages and any connected Instagram
+            Business/Creator account for automated PNG card and carousel publishing.
+          </p>
+        </div>
+        <button
+          onClick={handleConnectMeta}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
+        >
+          <Link2 className="h-3.5 w-3.5" />
+          Connect Facebook & Instagram
+        </button>
+      </div>
+
       <div className="grid gap-6 md:grid-cols-2">
         {accounts.map((acc) => {
           const isPersonal = acc.accountType === 'PERSONAL';
+          const isMeta = acc.platform === 'FACEBOOK' || acc.platform === 'INSTAGRAM';
           return (
             <div key={acc.id} className="rounded-xl border border-slate-200 bg-white p-6">
               <div className="mb-4 flex items-start justify-between gap-3">
@@ -89,7 +123,14 @@ function AccountsInner() {
                   <div>
                     <h2 className="text-base font-semibold text-slate-900">{acc.accountName}</h2>
                     <p className="text-xs text-slate-500">
-                      {isPersonal ? 'Personal Profile' : 'Organization / Company Page'}
+                      {acc.platform} ·{' '}
+                      {isMeta
+                        ? acc.platform === 'INSTAGRAM'
+                          ? 'Instagram Business'
+                          : 'Facebook Page'
+                        : isPersonal
+                          ? 'Personal Profile'
+                          : 'Organization / Company Page'}
                     </p>
                   </div>
                 </div>
@@ -108,7 +149,9 @@ function AccountsInner() {
                   <dd>
                     {acc.tokenExpiresAt
                       ? `${formatDateTime(acc.tokenExpiresAt)} (${acc.expiresInDays}d)`
-                      : 'Not connected'}
+                      : isMeta && acc.connectionStatus === 'CONNECTED'
+                        ? 'Long-lived Page Token'
+                        : 'Not connected'}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-4">
@@ -120,18 +163,22 @@ function AccountsInner() {
                 <div>
                   <dt className="font-medium text-slate-500">Capability Note</dt>
                   <dd className="mt-1 rounded-lg bg-slate-50 p-2 text-slate-700">
-                    {acc.capabilityReason || 'Ready to connect via official LinkedIn OAuth 2.0.'}
+                    {acc.capabilityReason || 'Ready to connect via official OAuth 2.0.'}
                   </dd>
                 </div>
               </dl>
 
               <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
                 <button
-                  onClick={() => handleConnect(acc.accountType)}
+                  onClick={() => (isMeta ? handleConnectMeta() : handleConnect(acc.accountType))}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a66c2] px-3 py-2 text-xs font-medium text-white hover:bg-[#004182]"
                 >
                   <Link2 className="h-3.5 w-3.5" />
-                  {acc.connectionStatus === 'CONNECTED' ? 'Reconnect' : 'Connect LinkedIn'}
+                  {acc.connectionStatus === 'CONNECTED'
+                    ? 'Reconnect'
+                    : isMeta
+                      ? 'Connect Meta'
+                      : 'Connect LinkedIn'}
                 </button>
 
                 {acc.connectionStatus !== 'DISCONNECTED' && (

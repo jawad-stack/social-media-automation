@@ -70,7 +70,7 @@ export const api = {
   manualQueue: () => apiRequest('/content/manual-queue'),
   markPublished: (id, body = {}) =>
     apiRequest(`/content/${id}/mark-published`, { method: 'POST', body: JSON.stringify(body) }),
-  publishNow: (id) => apiRequest(`/linkedin/publish/${id}`, { method: 'POST' }),
+  publishNow: (id) => apiRequest(`/content/${id}/publish`, { method: 'POST' }),
 
   // Media (Carousels, Graphic Cards & Uploads)
   generateCarousel: (body) =>
@@ -109,10 +109,11 @@ export const api = {
   retryJob: (jobId) => apiRequest(`/scheduler/jobs/${jobId}/retry`, { method: 'POST' }),
   runQueueNow: () => apiRequest('/scheduler/run-now', { method: 'POST' }),
 
-  // Social Accounts & LinkedIn OAuth
+  // Social Accounts & OAuth (LinkedIn + Meta)
   listAccounts: () => apiRequest('/accounts'),
   connectLinkedIn: (accountType = 'PERSONAL') =>
     apiRequest(`/linkedin/connect?accountType=${accountType}`),
+  connectMeta: () => apiRequest('/meta/connect'),
   validateAccount: (id) => apiRequest(`/accounts/${id}/validate`, { method: 'POST' }),
   disconnectAccount: (id) => apiRequest(`/accounts/${id}/disconnect`, { method: 'POST' }),
 

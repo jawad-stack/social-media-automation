@@ -59,5 +59,19 @@ export async function disconnectSocialAccount(userId, accountId, prisma = getPri
 }
 
 export async function revalidateSocialAccount(userId, accountId, deps = {}) {
+  const prisma = deps.prisma || getPrisma();
+  const account = await prisma.socialAccount.findFirst({
+    where: { id: accountId, userId },
+  });
+  if (!account) {
+    throw new NotFoundError('Social account not found', 'ACCOUNT_NOT_FOUND');
+  }
+  if (account.platform === 'FACEBOOK' || account.platform === 'INSTAGRAM') {
+    const updated = await prisma.socialAccount.update({
+      where: { id: account.id },
+      data: { lastValidatedAt: new Date() },
+    });
+    return sanitizeAccountForClient(updated);
+  }
   return validateAccountConnection(userId, accountId, deps);
 }

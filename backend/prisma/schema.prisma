@@ -10,6 +10,8 @@ datasource db {
 
 enum Platform {
   LINKEDIN
+  FACEBOOK
+  INSTAGRAM
 }
 
 enum AccountType {
@@ -113,6 +115,7 @@ model User {
 model OAuthState {
   id          String      @id @default(cuid())
   userId      String
+  platform    Platform    @default(LINKEDIN)
   stateHash   String      @unique
   accountType AccountType
   redirectUri String
@@ -221,6 +224,7 @@ model Content {
   body            String
   hashtags        String[]        @default([])
   contentPillar   String?
+  targetPlatform  Platform        @default(LINKEDIN)
   contentType     ContentType     @default(TEXT)
   language        ContentLanguage @default(EN)
   status          ContentStatus   @default(DRAFT)

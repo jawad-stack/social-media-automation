@@ -1,11 +1,16 @@
 import { getPrisma } from '../../config/prisma.js';
-import { BadRequestError, NotFoundError } from '../../utils/errors.js';
+import { BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors.js';
 import { computeContentHash } from '../../utils/textSimilarity.js';
 import { generateBrandCarousel, generateBrandGraphicCard } from '../ai/ai.service.js';
 import { getBrandById } from '../brands/brands.service.js';
 import { sanitizeContentForClient } from '../content/content.service.js';
 import { recordActivity } from '../logs/logs.service.js';
-import { renderCarouselPdfBuffer, renderGraphicCardPngBuffer } from './media.renderer.js';
+import { verifySignedMediaParams } from '../meta/meta.service.js';
+import {
+  renderCarouselPdfBuffer,
+  renderCarouselSlidePngBuffer,
+  renderGraphicCardPngBuffer,
+} from './media.renderer.js';
 
 const MAX_UPLOAD_BYTES = 2.5 * 1024 * 1024;
 const ALLOWED_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp']);
@@ -30,11 +35,20 @@ function slugifyFileName(title, ext) {
  */
 export async function generateCarouselPost(
   userId,
-  { brandId, pillar, topic, slideCount = 5, language = 'EN' },
+  { brandId, pillar, topic, slideCount = 5, language = 'EN', socialAccountId },
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
   const brand = await getBrandById(userId, brandId, prisma);
+  let targetAccountId = brand.defaultAccountId;
+  let targetPlatform = 'LINKEDIN';
+  if (socialAccountId) {
+    const acc = await prisma.socialAccount.findFirst({ where: { id: socialAccountId, userId } });
+    if (acc) {
+      targetAccountId = acc.id;
+      targetPlatform = acc.platform;
+    }
+  }
 
   const { carousel, model } = await generateBrandCarousel(
     { brand, pillar, topic, slideCount, language },
@@ -56,7 +70,8 @@ export async function generateCarouselPost(
     const content = await tx.content.create({
       data: {
         brandId: brand.id,
-        socialAccountId: brand.defaultAccountId,
+        socialAccountId: targetAccountId,
+        targetPlatform,
         title: carousel.title,
         hook: carousel.hook,
         body: carousel.body,
@@ -118,11 +133,20 @@ export async function generateCarouselPost(
  */
 export async function generateGraphicCardPost(
   userId,
-  { brandId, pillar, topic, language = 'EN' },
+  { brandId, pillar, topic, language = 'EN', socialAccountId },
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
   const brand = await getBrandById(userId, brandId, prisma);
+  let targetAccountId = brand.defaultAccountId;
+  let targetPlatform = 'LINKEDIN';
+  if (socialAccountId) {
+    const acc = await prisma.socialAccount.findFirst({ where: { id: socialAccountId, userId } });
+    if (acc) {
+      targetAccountId = acc.id;
+      targetPlatform = acc.platform;
+    }
+  }
 
   const { graphic, model } = await generateBrandGraphicCard(
     { brand, pillar, topic, language },
@@ -140,7 +164,8 @@ export async function generateGraphicCardPost(
     const content = await tx.content.create({
       data: {
         brandId: brand.id,
-        socialAccountId: brand.defaultAccountId,
+        socialAccountId: targetAccountId,
+        targetPlatform,
         title: graphic.title,
         hook: graphic.hook,
         body: graphic.body,
@@ -287,4 +312,47 @@ export async function getMediaAssetFile(userId, contentId, prisma = getPrisma())
   }
 
   return asset;
+}
+
+/**
+ * Serve an HMAC-signed PNG slide or image publicly for Instagram Graph API fetching.
+ */
+export async function getSignedPublicMediaFile(
+  { contentId, slideIndex = 0, exp, sig },
+  prisma = getPrisma()
+) {
+  if (!verifySignedMediaParams({ contentId, slideIndex, exp, sig })) {
+    throw new UnauthorizedError('Invalid or expired media signature', 'INVALID_MEDIA_SIGNATURE');
+  }
+
+  const asset = await prisma.mediaAsset.findFirst({
+    where: { contentId },
+    include: {
+      content: {
+        include: { brand: true },
+      },
+    },
+  });
+
+  if (!asset) {
+    throw new NotFoundError('Media asset not found', 'MEDIA_NOT_FOUND');
+  }
+
+  if (asset.assetType === 'CAROUSEL_PDF' && asset.slideData?.slides) {
+    const idx = Number(slideIndex) || 0;
+    const pngBuffer = renderCarouselSlidePngBuffer({
+      slideData: asset.slideData,
+      slideIndex: idx,
+      brandName: asset.content.brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : asset.content.brand.name,
+      authorSubtitle: asset.content.brand.description,
+      brandType: asset.content.brand.brandType,
+    });
+    return { mimeType: 'image/png', buffer: pngBuffer, fileName: `slide-${idx + 1}.png` };
+  }
+
+  return {
+    mimeType: asset.mimeType,
+    buffer: Buffer.from(asset.binaryData),
+    fileName: asset.fileName,
+  };
 }

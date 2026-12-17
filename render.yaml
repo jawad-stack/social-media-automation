@@ -21,6 +21,10 @@ services:
         value: ''
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
+      - key: META_GRAPH_VERSION
+        value: v22.0
+      - key: META_SCOPES
+        value: pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_URL_UNPOOLED
@@ -42,4 +46,12 @@ services:
       - key: LINKEDIN_CLIENT_SECRET
         sync: false
       - key: LINKEDIN_REDIRECT_URI
+        sync: false
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_REDIRECT_URI
+        sync: false
+      - key: PUBLIC_API_BASE_URL
         sync: false

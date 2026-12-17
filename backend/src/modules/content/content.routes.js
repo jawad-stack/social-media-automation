@@ -9,6 +9,7 @@ import {
   handleListContent,
   handleManualQueue,
   handleMarkPublished,
+  handlePublishContentAnyPlatform,
   handleRegenerateContent,
   handleUpdateContent,
 } from './content.controller.js';
@@ -27,6 +28,8 @@ const generateSchema = z.object({
   topic: z.string().max(240).optional(),
   ideaId: z.string().optional(),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
+  socialAccountId: z.string().optional(),
+  targetPlatform: z.enum(['LINKEDIN', 'FACEBOOK', 'INSTAGRAM']).optional(),
 });
 
 const createDraftSchema = z.object({
@@ -34,10 +37,12 @@ const createDraftSchema = z.object({
   title: z.string().min(3).max(160),
   hook: z.string().max(320).optional(),
   body: z.string().min(20).max(3000),
-  hashtags: z.array(z.string().min(2).max(50)).max(8).optional(),
+  hashtags: z.array(z.string().min(2).max(50)).max(15).optional(),
   contentPillar: z.string().max(120).optional(),
   contentType: z.enum(['TEXT', 'ARTICLE', 'IMAGE', 'CAROUSEL']).default('TEXT'),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
+  socialAccountId: z.string().optional(),
+  targetPlatform: z.enum(['LINKEDIN', 'FACEBOOK', 'INSTAGRAM']).optional(),
 });
 
 const updateDraftSchema = z
@@ -45,9 +50,10 @@ const updateDraftSchema = z
     title: z.string().min(3).max(160).optional(),
     hook: z.string().max(320).optional(),
     body: z.string().min(20).max(3000).optional(),
-    hashtags: z.array(z.string().min(2).max(50)).max(8).optional(),
+    hashtags: z.array(z.string().min(2).max(50)).max(15).optional(),
     contentPillar: z.string().max(120).optional(),
     language: z.enum(['EN', 'UR', 'BILINGUAL']).optional(),
+    socialAccountId: z.string().optional(),
   })
   .strict();
 
@@ -74,6 +80,7 @@ export function createContentRouter() {
   router.patch('/:id', validate({ body: updateDraftSchema }), handleUpdateContent);
   router.post('/:id/regenerate', validate({ body: regenerateSchema }), handleRegenerateContent);
   router.post('/:id/mark-published', validate({ body: markPublishedSchema }), handleMarkPublished);
+  router.post('/:id/publish', handlePublishContentAnyPlatform);
 
   return router;
 }

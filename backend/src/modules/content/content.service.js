@@ -1,9 +1,11 @@
 import { getPrisma } from '../../config/prisma.js';
-import { ConflictError, NotFoundError } from '../../utils/errors.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors.js';
 import { computeContentHash, findDuplicateOrSimilarPost } from '../../utils/textSimilarity.js';
 import { generateBrandPost, rewriteBrandPost } from '../ai/ai.service.js';
 import { getBrandById } from '../brands/brands.service.js';
+import { publishContentToLinkedIn } from '../linkedin/linkedin.service.js';
 import { recordActivity } from '../logs/logs.service.js';
+import { publishContentToMetaAccount } from '../meta/meta.service.js';
 
 /**
  * Strip private internal AI reasoning before returning Content objects to API clients.
@@ -81,11 +83,21 @@ export async function getContentById(userId, contentId, prisma = getPrisma()) {
  */
 export async function generateAndSaveDraft(
   userId,
-  { brandId, pillar, topic, ideaId, language = 'EN' },
+  { brandId, pillar, topic, ideaId, language = 'EN', socialAccountId, targetPlatform },
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
   const brand = await getBrandById(userId, brandId, prisma);
+  let targetAccountId = brand.defaultAccountId;
+  let resolvedPlatform = targetPlatform || 'LINKEDIN';
+
+  if (socialAccountId) {
+    const acc = await prisma.socialAccount.findFirst({ where: { id: socialAccountId, userId } });
+    if (acc) {
+      targetAccountId = acc.id;
+      resolvedPlatform = acc.platform;
+    }
+  }
 
   let idea = null;
   if (ideaId) {
@@ -112,7 +124,8 @@ export async function generateAndSaveDraft(
   const created = await prisma.content.create({
     data: {
       brandId: brand.id,
-      socialAccountId: brand.defaultAccountId,
+      socialAccountId: targetAccountId,
+      targetPlatform: resolvedPlatform,
       ideaId: idea?.id ?? null,
       title: post.title,
       hook: post.hook,
@@ -155,6 +168,19 @@ export async function generateAndSaveDraft(
  */
 export async function createManualDraft(userId, payload, prisma = getPrisma()) {
   const brand = await getBrandById(userId, payload.brandId, prisma);
+  let targetAccountId = brand.defaultAccountId;
+  let resolvedPlatform = payload.targetPlatform || 'LINKEDIN';
+
+  if (payload.socialAccountId) {
+    const acc = await prisma.socialAccount.findFirst({
+      where: { id: payload.socialAccountId, userId },
+    });
+    if (acc) {
+      targetAccountId = acc.id;
+      resolvedPlatform = acc.platform;
+    }
+  }
+
   const recentPosts = await prisma.content.findMany({
     where: { brandId: brand.id },
     select: { id: true, title: true, hook: true, body: true, contentHash: true },
@@ -176,7 +202,8 @@ export async function createManualDraft(userId, payload, prisma = getPrisma()) {
   const created = await prisma.content.create({
     data: {
       brandId: brand.id,
-      socialAccountId: brand.defaultAccountId,
+      socialAccountId: targetAccountId,
+      targetPlatform: resolvedPlatform,
       title: payload.title,
       hook: payload.hook ?? null,
       body: payload.body,
@@ -213,6 +240,14 @@ export async function updateContentDraft(userId, contentId, updates, prisma = ge
   const data = { ...updates };
   if (typeof updates.body === 'string') {
     data.contentHash = computeContentHash(updates.body);
+  }
+  if (updates.socialAccountId) {
+    const acc = await prisma.socialAccount.findFirst({
+      where: { id: updates.socialAccountId, userId },
+    });
+    if (acc) {
+      data.targetPlatform = acc.platform;
+    }
   }
 
   const updated = await prisma.content.update({
@@ -377,4 +412,106 @@ export async function markContentManuallyPublished(
   );
 
   return sanitizeContentForClient(updated);
+}
+
+/**
+ * Unified immediate publish endpoint supporting LinkedIn, Facebook Pages, and Instagram Business.
+ */
+export async function publishContentToDestination(userId, contentId, deps = {}) {
+  const prisma = deps.prisma || getPrisma();
+  const content = await prisma.content.findFirst({
+    where: { id: contentId, brand: { userId } },
+    include: {
+      brand: true,
+      socialAccount: true,
+      mediaAsset: true,
+    },
+  });
+
+  if (!content) {
+    throw new NotFoundError('Content not found', 'CONTENT_NOT_FOUND');
+  }
+  if (content.status === 'PUBLISHED' || content.externalPostId) {
+    throw new ConflictError('Content has already been published', 'ALREADY_PUBLISHED');
+  }
+
+  const account =
+    content.socialAccount ||
+    (content.brand.defaultAccountId
+      ? await prisma.socialAccount.findUnique({ where: { id: content.brand.defaultAccountId } })
+      : null);
+
+  if (!account) {
+    throw new BadRequestError('No destination social account selected', 'ACCOUNT_NOT_CONNECTED');
+  }
+
+  if (account.platform === 'LINKEDIN') {
+    return publishContentToLinkedIn(userId, contentId, deps);
+  }
+
+  try {
+    const published = await publishContentToMetaAccount({
+      content,
+      account,
+      brand: content.brand,
+      prisma,
+      metaClient: deps.metaClient,
+    });
+
+    const updated = await prisma.content.update({
+      where: { id: content.id },
+      data: {
+        socialAccountId: account.id,
+        targetPlatform: account.platform,
+        status: 'PUBLISHED',
+        publishedAt: new Date(),
+        externalPostId: published.externalPostId,
+        externalPostUrl: published.externalPostUrl,
+        lastError: null,
+      },
+    });
+
+    await recordActivity(
+      {
+        userId,
+        action: 'META_POST_PUBLISHED',
+        entityType: 'Content',
+        entityId: content.id,
+        metadata: {
+          platform: account.platform,
+          accountId: account.id,
+          externalPostId: published.externalPostId,
+        },
+      },
+      prisma
+    );
+
+    return sanitizeContentForClient(updated);
+  } catch (error) {
+    await prisma.content.update({
+      where: { id: content.id },
+      data: {
+        status: 'FAILED',
+        lastError: error.message,
+      },
+    });
+
+    await recordActivity(
+      {
+        userId,
+        level: 'ERROR',
+        action: 'META_PUBLISH_FAILED',
+        entityType: 'Content',
+        entityId: content.id,
+        metadata: {
+          platform: account.platform,
+          category: error.category || 'UNKNOWN',
+          message: error.message,
+        },
+      },
+      prisma
+    );
+
+    throw error;
+  }
 }

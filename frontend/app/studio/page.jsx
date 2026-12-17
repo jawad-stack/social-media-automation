@@ -27,8 +27,10 @@ function StudioInner() {
   const initialBrandId = searchParams.get('brandId') || '';
 
   const [brands, setBrands] = useState([]);
+  const [accounts, setAccounts] = useState([]);
   const [contents, setContents] = useState([]);
   const [selectedBrandId, setSelectedBrandId] = useState(initialBrandId);
+  const [selectedAccountId, setSelectedAccountId] = useState('');
   const [formatMode, setFormatMode] = useState('TEXT');
   const [slideCount, setSlideCount] = useState(5);
   const [pillar, setPillar] = useState('');
@@ -50,10 +52,15 @@ function StudioInner() {
   const [copied, setCopied] = useState(false);
 
   async function loadStudio() {
-    const [bData, cData] = await Promise.all([api.listBrands(), api.listContent({ limit: 40 })]);
+    const [bData, cData, aData] = await Promise.all([
+      api.listBrands(),
+      api.listContent({ limit: 40 }),
+      api.listAccounts(),
+    ]);
     const loadedBrands = bData.brands || [];
     setBrands(loadedBrands);
     setContents(cData.items || []);
+    setAccounts(aData.accounts || []);
     if (!selectedBrandId && loadedBrands.length > 0) {
       setSelectedBrandId(loadedBrands[0].id);
     }
@@ -68,6 +75,7 @@ function StudioInner() {
   function loadPostIntoEditor(post) {
     setActivePost(post);
     setSelectedBrandId(post.brandId);
+    setSelectedAccountId(post.socialAccountId || '');
     setTitle(post.title || '');
     setHook(post.hook || '');
     setBody(post.body || '');
@@ -89,6 +97,7 @@ function StudioInner() {
           topic: topic || undefined,
           slideCount: Number(slideCount) || 5,
           language,
+          socialAccountId: selectedAccountId || undefined,
         });
         loadPostIntoEditor(res.item);
         setBanner({ type: 'success', text: 'Generated AI PDF Carousel & accompanying post caption.' });
@@ -98,6 +107,7 @@ function StudioInner() {
           pillar: pillar || undefined,
           topic: topic || undefined,
           language,
+          socialAccountId: selectedAccountId || undefined,
         });
         loadPostIntoEditor(res.item);
         setBanner({ type: 'success', text: 'Generated Branded Graphic Card PNG & accompanying caption.' });
@@ -108,6 +118,7 @@ function StudioInner() {
           topic: topic || undefined,
           ideaId: ideaId || undefined,
           language,
+          socialAccountId: selectedAccountId || undefined,
         });
         loadPostIntoEditor(res.item);
         setIdeaId('');
@@ -139,6 +150,7 @@ function StudioInner() {
           hashtags,
           contentPillar: pillar || undefined,
           language,
+          socialAccountId: selectedAccountId || undefined,
         });
         loadPostIntoEditor({ ...activePost, ...res.item });
         setBanner({ type: 'success', text: 'Draft updated.' });
@@ -151,6 +163,7 @@ function StudioInner() {
           hashtags,
           contentPillar: pillar || undefined,
           language,
+          socialAccountId: selectedAccountId || undefined,
         });
         loadPostIntoEditor(res.item);
         setBanner({ type: 'success', text: 'Manual draft created.' });
@@ -350,6 +363,24 @@ function StudioInner() {
                   {brands.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Destination Account (LinkedIn / Facebook / Instagram)
+                </label>
+                <select
+                  value={selectedAccountId}
+                  onChange={(e) => setSelectedAccountId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="">Default Brand Account</option>
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.platform} · {acc.accountName} ({acc.connectionStatus})
                     </option>
                   ))}
                 </select>
@@ -635,7 +666,7 @@ function StudioInner() {
                   <StatusBadge status={item.status} />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  {item.brand?.name} · {item.contentType} · {item.contentPillar || 'General'}
+                  {item.brand?.name} · {item.targetPlatform || 'LINKEDIN'} · {item.contentType}
                 </p>
               </button>
             ))}
