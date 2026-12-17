@@ -1,26 +1,20 @@
 import PDFDocument from 'pdfkit';
 import { Resvg } from '@resvg/resvg-js';
 
+/**
+ * Editorial dark palette matching the user's reference visual style.
+ */
 function getPalette(brandType) {
-  if (brandType === 'COMPANY') {
-    return {
-      bg: '#0B1F3A',
-      surface: '#112B4F',
-      accent: '#10B981',
-      accentSoft: '#064E3B',
-      textPrimary: '#F8FAFC',
-      textSecondary: '#CBD5E1',
-      border: '#1E3A5F',
-    };
-  }
   return {
-    bg: '#0F172A',
-    surface: '#1E293B',
-    accent: '#38BDF8',
-    accentSoft: '#0C4A6E',
+    bg: '#0A0E17',
+    surface: '#111827',
+    emerald: '#10B981',
+    emeraldText: '#052E16',
+    cyan: '#38BDF8',
     textPrimary: '#F8FAFC',
-    textSecondary: '#CBD5E1',
-    border: '#334155',
+    textSecondary: '#94A3B8',
+    divider: '#1E293B',
+    border: brandType === 'COMPANY' ? '#10B981' : '#38BDF8',
   };
 }
 
@@ -47,8 +41,72 @@ function escapeXml(str = '') {
     .replace(/'/g, '&apos;');
 }
 
-function wrapTextLines(text = '', maxCharsPerLine = 38, maxLines = 4) {
-  const words = String(text).trim().split(/\s+/).filter(Boolean);
+function getInitials(name = 'JI') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'LI';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+/**
+ * Split a headline into lines of styled word tokens so a target `highlightPhrase` renders in cyan.
+ */
+function tokenizeHighlightedLines(headline = '', highlightPhrase = '', maxCharsPerLine = 22, maxLines = 4) {
+  const cleanHeadline = sanitizePdfText(headline);
+  const words = cleanHeadline.split(/\s+/).filter(Boolean);
+  const phraseWords = sanitizePdfText(highlightPhrase)
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const isHighlighted = new Array(words.length).fill(false);
+  if (phraseWords.length > 0 && phraseWords.length <= words.length) {
+    for (let i = 0; i <= words.length - phraseWords.length; i += 1) {
+      let matched = true;
+      for (let j = 0; j < phraseWords.length; j += 1) {
+        const cleanWord = words[i + j].toLowerCase().replace(/[^a-z0-9]/g, '');
+        const cleanTarget = phraseWords[j].replace(/[^a-z0-9]/g, '');
+        if (!cleanTarget || cleanWord !== cleanTarget) {
+          matched = false;
+          break;
+        }
+      }
+      if (matched) {
+        for (let j = 0; j < phraseWords.length; j += 1) {
+          isHighlighted[i + j] = true;
+        }
+        break;
+      }
+    }
+  }
+
+  const lines = [];
+  let currentLine = [];
+  let currentLen = 0;
+
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
+    const nextLen = currentLen === 0 ? word.length : currentLen + 1 + word.length;
+    if (nextLen <= maxCharsPerLine) {
+      currentLine.push({ text: word, highlight: isHighlighted[i] });
+      currentLen = nextLen;
+    } else {
+      if (currentLine.length > 0) lines.push(currentLine);
+      currentLine = [{ text: word, highlight: isHighlighted[i] }];
+      currentLen = word.length;
+      if (lines.length >= maxLines) break;
+    }
+  }
+
+  if (currentLine.length > 0 && lines.length < maxLines) {
+    lines.push(currentLine);
+  }
+
+  return lines;
+}
+
+function wrapTextLines(text = '', maxCharsPerLine = 48, maxLines = 4) {
+  const words = sanitizePdfText(text).split(/\s+/).filter(Boolean);
   const lines = [];
   let current = '';
 
@@ -68,26 +126,83 @@ function wrapTextLines(text = '', maxCharsPerLine = 38, maxLines = 4) {
   return lines;
 }
 
+function drawPdfHighlightedHeadline(doc, { headline, highlightPhrase, x, startY, fontSize, lineHeight, maxCharsPerLine, palette }) {
+  const lines = tokenizeHighlightedLines(headline, highlightPhrase, maxCharsPerLine, 4);
+  doc.font('Helvetica-Bold').fontSize(fontSize);
+
+  let y = startY;
+  for (const tokens of lines) {
+    let cursorX = x;
+    for (let i = 0; i < tokens.length; i += 1) {
+      const token = tokens[i];
+      const textWithSpace = i < tokens.length - 1 ? `${token.text} ` : token.text;
+      doc
+        .fillColor(token.highlight ? palette.cyan : palette.textPrimary)
+        .text(textWithSpace, cursorX, y, { lineBreak: false });
+      cursorX += doc.widthOfString(textWithSpace);
+    }
+    y += lineHeight;
+  }
+  return y;
+}
+
+function drawPdfAuthorFooter(doc, { authorName, authorSubtitle, pageLabel, palette }) {
+  doc.moveTo(88, 1185).lineTo(992, 1185).lineWidth(1.5).strokeColor(palette.divider).stroke();
+
+  // Emerald-ringed circular monogram badge
+  doc.circle(116, 1246, 28).lineWidth(2.5).fillAndStroke(palette.surface, palette.emerald);
+  doc
+    .fillColor(palette.textPrimary)
+    .font('Helvetica-Bold')
+    .fontSize(20)
+    .text(getInitials(authorName), 88, 1236, { width: 56, align: 'center' });
+
+  doc
+    .fillColor(palette.textPrimary)
+    .font('Helvetica-Bold')
+    .fontSize(24)
+    .text(sanitizePdfText(authorName), 162, 1222, { width: 620, lineBreak: false });
+
+  doc
+    .fillColor(palette.textSecondary)
+    .font('Helvetica')
+    .fontSize(20)
+    .text(sanitizePdfText(authorSubtitle).slice(0, 56), 162, 1252, { width: 620, lineBreak: false });
+
+  doc
+    .fillColor(palette.cyan)
+    .font('Helvetica-Bold')
+    .fontSize(24)
+    .text(sanitizePdfText(pageLabel), 800, 1234, { width: 192, align: 'right' });
+}
+
 /**
- * Render a LinkedIn portrait (1080x1350) PDF carousel buffer from structured slides.
- * @param {{ carouselTitle: string, subtitle?: string, brandName: string, brandType?: string, slides: Array<{ badge?: string, headline: string, body: string, takeaway?: string }> }} params
- * @returns {Promise<Buffer>}
+ * Render a LinkedIn portrait (1080x1350) PDF carousel matching the reference editorial aesthetic.
  */
 export function renderCarouselPdfBuffer({
+  eyebrow = 'FULL-STACK ENGINEERING',
   carouselTitle,
-  subtitle = 'Swipe to explore key takeaways ->',
+  highlightPhrase = '',
+  subtitle = 'Real-world lessons from shipping production applications.',
   brandName,
+  authorSubtitle = 'Senior Full-Stack & AI Engineer',
   brandType = 'PERSONAL',
   slides = [],
 }) {
   return new Promise((resolve, reject) => {
     const palette = getPalette(brandType);
+    const displayAuthor = brandType === 'COMPANY' ? brandName : authorSubtitle.includes('|') ? brandName : brandName;
+    const displayRole =
+      brandType === 'COMPANY'
+        ? 'Technology & Business Automation'
+        : authorSubtitle || 'Senior Full-Stack & AI Engineer';
+
     const doc = new PDFDocument({
       size: [1080, 1350],
       margin: 0,
       info: {
         Title: sanitizePdfText(carouselTitle),
-        Author: sanitizePdfText(brandName),
+        Author: sanitizePdfText(displayAuthor),
       },
     });
 
@@ -98,111 +213,120 @@ export function renderCarouselPdfBuffer({
 
     const totalSlides = slides.length + 1;
 
-    // --- Slide 1: Cover ---
+    // --- Slide 1: Editorial Cover ---
     doc.rect(0, 0, 1080, 1350).fill(palette.bg);
-    doc.rect(84, 96, 912, 8).fill(palette.accent);
 
     doc
-      .fillColor(palette.accent)
+      .fillColor(palette.emerald)
       .font('Helvetica-Bold')
-      .fontSize(26)
-      .text(sanitizePdfText(brandName).toUpperCase(), 84, 150, { width: 912 });
-
-    doc
-      .fillColor(palette.textPrimary)
-      .font('Helvetica-Bold')
-      .fontSize(68)
-      .text(sanitizePdfText(carouselTitle), 84, 320, {
-        width: 912,
-        lineGap: 14,
+      .fontSize(22)
+      .text(sanitizePdfText(eyebrow).toUpperCase(), 88, 300, {
+        width: 904,
+        characterSpacing: 2.5,
       });
 
-    doc
-      .roundedRect(84, 1020, 912, 110, 18)
-      .fill(palette.surface);
+    const afterHeadlineY = drawPdfHighlightedHeadline(doc, {
+      headline: carouselTitle,
+      highlightPhrase,
+      x: 88,
+      startY: 350,
+      fontSize: 70,
+      lineHeight: 84,
+      maxCharsPerLine: 20,
+      palette,
+    });
 
-    doc
-      .fillColor(palette.accent)
-      .font('Helvetica-Bold')
-      .fontSize(28)
-      .text(sanitizePdfText(subtitle), 120, 1060, { width: 840 });
-
+    const subtitleY = Math.max(afterHeadlineY + 24, 560);
     doc
       .fillColor(palette.textSecondary)
       .font('Helvetica')
-      .fontSize(22)
-      .text(`01 / ${String(totalSlides).padStart(2, '0')}`, 84, 1230, {
-        width: 912,
-        align: 'right',
+      .fontSize(31)
+      .text(sanitizePdfText(subtitle), 88, subtitleY, {
+        width: 880,
+        lineGap: 10,
       });
 
-    // --- Content Slides ---
+    const pillY = Math.min(subtitleY + 150, 960);
+    doc.roundedRect(88, pillY, 360, 64, 10).fill(palette.emerald);
+    doc
+      .fillColor(palette.emeraldText)
+      .font('Helvetica-Bold')
+      .fontSize(22)
+      .text('SWIPE TO READ  ->', 88, pillY + 21, {
+        width: 360,
+        align: 'center',
+        characterSpacing: 1.5,
+      });
+
+    drawPdfAuthorFooter(doc, {
+      authorName: displayAuthor,
+      authorSubtitle: displayRole,
+      pageLabel: `01 / ${String(totalSlides).padStart(2, '0')}`,
+      palette,
+    });
+
+    // --- Slides 2..N ---
     slides.forEach((slide, idx) => {
       doc.addPage({ size: [1080, 1350], margin: 0 });
       doc.rect(0, 0, 1080, 1350).fill(palette.bg);
-      doc.rect(84, 96, 160, 8).fill(palette.accent);
 
-      const badgeText = sanitizePdfText(slide.badge || `SLIDE ${String(idx + 2).padStart(2, '0')}`);
+      const badgeText = sanitizePdfText(slide.badge || `LESSON ${String(idx + 1).padStart(2, '0')}`);
       doc
-        .fillColor(palette.accent)
+        .fillColor(palette.emerald)
         .font('Helvetica-Bold')
-        .fontSize(24)
-        .text(badgeText.toUpperCase(), 84, 140, { width: 912 });
-
-      doc
-        .fillColor(palette.textPrimary)
-        .font('Helvetica-Bold')
-        .fontSize(52)
-        .text(sanitizePdfText(slide.headline), 84, 220, {
-          width: 912,
-          lineGap: 10,
+        .fontSize(22)
+        .text(badgeText.toUpperCase(), 88, 170, {
+          width: 904,
+          characterSpacing: 2.5,
         });
+
+      const bodyStartY =
+        drawPdfHighlightedHeadline(doc, {
+          headline: slide.headline,
+          highlightPhrase: slide.highlightPhrase || '',
+          x: 88,
+          startY: 225,
+          fontSize: 56,
+          lineHeight: 68,
+          maxCharsPerLine: 24,
+          palette,
+        }) + 36;
 
       doc
         .fillColor(palette.textSecondary)
         .font('Helvetica')
-        .fontSize(34)
-        .text(sanitizePdfText(slide.body), 84, 480, {
-          width: 912,
+        .fontSize(33)
+        .text(sanitizePdfText(slide.body), 88, Math.max(bodyStartY, 430), {
+          width: 904,
           lineGap: 14,
         });
 
       if (slide.takeaway) {
-        doc.roundedRect(84, 930, 912, 200, 20).fill(palette.surface);
-        doc.rect(84, 930, 10, 200).fill(palette.accent);
+        doc.roundedRect(88, 880, 904, 195, 16).fill(palette.surface);
+        doc.rect(88, 880, 8, 195).fill(palette.emerald);
 
         doc
-          .fillColor(palette.accent)
+          .fillColor(palette.emerald)
           .font('Helvetica-Bold')
-          .fontSize(22)
-          .text('KEY TAKEAWAY', 124, 960, { width: 840 });
+          .fontSize(20)
+          .text('KEY TAKEAWAY', 124, 912, { width: 830, characterSpacing: 2 });
 
         doc
           .fillColor(palette.textPrimary)
           .font('Helvetica-Bold')
           .fontSize(28)
-          .text(sanitizePdfText(slide.takeaway), 124, 1005, {
-            width: 840,
+          .text(sanitizePdfText(slide.takeaway), 124, 956, {
+            width: 830,
             lineGap: 8,
           });
       }
 
-      doc
-        .fillColor(palette.textSecondary)
-        .font('Helvetica')
-        .fontSize(22)
-        .text(sanitizePdfText(brandName), 84, 1230, { width: 600 });
-
-      doc
-        .fillColor(palette.textSecondary)
-        .font('Helvetica-Bold')
-        .fontSize(22)
-        .text(
-          `${String(idx + 2).padStart(2, '0')} / ${String(totalSlides).padStart(2, '0')}`,
-          84,
-          1230,
-          { width: 912, align: 'right' }
-        );
+      drawPdfAuthorFooter(doc, {
+        authorName: displayAuthor,
+        authorSubtitle: displayRole,
+        pageLabel: `${String(idx + 2).padStart(2, '0')} / ${String(totalSlides).padStart(2, '0')}`,
+        palette,
+      });
     });
 
     doc.end();
@@ -210,67 +334,102 @@ export function renderCarouselPdfBuffer({
 }
 
 /**
- * Render a 1200x1200 branded LinkedIn Graphic Card PNG using Resvg.
- * @param {{ card: { eyebrow: string, headline: string, subtext?: string, bullets?: string[], footerTag?: string }, brandName: string, brandType?: string }} params
- * @returns {Buffer}
+ * Render a 1200x1200 branded LinkedIn Graphic Card PNG matching the reference editorial aesthetic.
  */
-export function renderGraphicCardPngBuffer({ card, brandName, brandType = 'PERSONAL' }) {
+export function renderGraphicCardPngBuffer({
+  card,
+  brandName,
+  authorSubtitle = 'Senior Full-Stack & AI Engineer',
+  brandType = 'PERSONAL',
+}) {
   const palette = getPalette(brandType);
-  const headlineLines = wrapTextLines(card.headline, 26, 3);
-  const subtextLines = wrapTextLines(card.subtext || '', 48, 2);
-  const bullets = (card.bullets || []).slice(0, 3);
+  const displayRole =
+    brandType === 'COMPANY'
+      ? 'Technology & Business Automation'
+      : authorSubtitle || 'Senior Full-Stack & AI Engineer';
+
+  const headlineLines = tokenizeHighlightedLines(card.headline, card.highlightPhrase || '', 23, 3);
+  const headlineLineHeight = 76;
+  const headlineStartY = 230;
 
   const headlineSvg = headlineLines
-    .map(
-      (line, idx) =>
-        `<text x="90" y="${290 + idx * 78}" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="62" font-weight="700">${escapeXml(line)}</text>`
-    )
+    .map((tokens, lineIdx) => {
+      const y = headlineStartY + lineIdx * headlineLineHeight;
+      const tspans = tokens
+        .map((t, i) => {
+          const text = i < tokens.length - 1 ? `${t.text} ` : t.text;
+          const color = t.highlight ? palette.cyan : palette.textPrimary;
+          return `<tspan fill="${color}">${escapeXml(text)}</tspan>`;
+        })
+        .join('');
+      return `<text x="96" y="${y}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="62" font-weight="700">${tspans}</text>`;
+    })
     .join('\n');
 
-  const subtextStartY = 300 + headlineLines.length * 78;
+  const subtextStartY = headlineStartY + headlineLines.length * headlineLineHeight + 18;
+  const subtextLines = wrapTextLines(card.subtext || '', 50, 2);
   const subtextSvg = subtextLines
     .map(
       (line, idx) =>
-        `<text x="90" y="${subtextStartY + idx * 42}" fill="${palette.textSecondary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="30" font-weight="400">${escapeXml(line)}</text>`
+        `<text x="96" y="${subtextStartY + idx * 40}" fill="${palette.textSecondary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="28" font-weight="400">${escapeXml(line)}</text>`
     )
     .join('\n');
 
-  const bulletsStartY = Math.max(580, subtextStartY + subtextLines.length * 42 + 44);
+  const bulletsStartY = Math.max(subtextStartY + subtextLines.length * 40 + 40, 520);
+  const bullets = (card.bullets || []).slice(0, 3);
   const bulletsSvg = bullets
     .map((bullet, idx) => {
-      const y = bulletsStartY + idx * 126;
-      const lines = wrapTextLines(bullet, 46, 2);
+      const y = bulletsStartY + idx * 116;
+      const lines = wrapTextLines(bullet, 48, 2);
       const textEls = lines
         .map(
           (l, lineIdx) =>
-            `<text x="150" y="${y + 42 + lineIdx * 34}" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="27" font-weight="500">${escapeXml(l)}</text>`
+            `<text x="150" y="${y + 40 + lineIdx * 32}" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="26" font-weight="500">${escapeXml(l)}</text>`
         )
         .join('\n');
 
       return `
-        <rect x="90" y="${y}" width="1020" height="104" rx="16" fill="${palette.surface}" stroke="${palette.border}" stroke-width="2" />
-        <circle cx="122" cy="${y + 52}" r="9" fill="${palette.accent}" />
+        <rect x="96" y="${y}" width="1008" height="96" rx="14" fill="${palette.surface}" stroke="${palette.divider}" stroke-width="2" />
+        <circle cx="126" cy="${y + 48}" r="8" fill="${palette.emerald}" />
         ${textEls}
       `;
     })
     .join('\n');
 
+  const pillY = Math.min(bulletsStartY + bullets.length * 116 + 18, 956);
+  const badgeLabel = sanitizePdfText(card.ctaBadge || 'KEY TAKEAWAYS').toUpperCase();
+  const badgeWidth = Math.min(Math.max(badgeLabel.length * 16 + 64, 240), 460);
+
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
       <rect width="1200" height="1200" fill="${palette.bg}" />
-      <rect x="90" y="88" width="140" height="8" rx="4" fill="${palette.accent}" />
-      <text x="90" y="160" fill="${palette.accent}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="26" font-weight="700" letter-spacing="1.5">${escapeXml(
-        (card.eyebrow || brandName).toUpperCase()
+
+      <text x="96" y="156" fill="${palette.emerald}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="3">${escapeXml(
+        sanitizePdfText(card.eyebrow || brandName).toUpperCase()
       )}</text>
+
       ${headlineSvg}
       ${subtextSvg}
       ${bulletsSvg}
-      <line x1="90" y1="1080" x2="1110" y2="1080" stroke="${palette.border}" stroke-width="2" />
-      <text x="90" y="1136" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="26" font-weight="700">${escapeXml(
-        brandName
+
+      <rect x="96" y="${pillY}" width="${badgeWidth}" height="56" rx="10" fill="${palette.emerald}" />
+      <text x="${96 + badgeWidth / 2}" y="${pillY + 36}" text-anchor="middle" fill="${palette.emeraldText}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="1.5">${escapeXml(
+        badgeLabel
       )}</text>
-      <text x="1110" y="1136" text-anchor="end" fill="${palette.accent}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" font-weight="600">${escapeXml(
-        card.footerTag || '#LinkedIn'
+
+      <line x1="96" y1="1055" x2="1104" y2="1055" stroke="${palette.divider}" stroke-width="2" />
+      <circle cx="124" cy="1114" r="26" fill="${palette.surface}" stroke="${palette.emerald}" stroke-width="3" />
+      <text x="124" y="1122" text-anchor="middle" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="18" font-weight="700">${escapeXml(
+        getInitials(brandName)
+      )}</text>
+      <text x="168" y="1108" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" font-weight="700">${escapeXml(
+        sanitizePdfText(brandName)
+      )}</text>
+      <text x="168" y="1138" fill="${palette.textSecondary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="400">${escapeXml(
+        sanitizePdfText(displayRole).slice(0, 52)
+      )}</text>
+      <text x="1104" y="1122" text-anchor="end" fill="${palette.cyan}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" font-weight="700">${escapeXml(
+        sanitizePdfText(card.footerTag || '#LinkedIn')
       )}</text>
     </svg>
   `.trim();

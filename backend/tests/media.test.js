@@ -129,24 +129,29 @@ test('generateCarouselPost and generateGraphicCardPost persist Content + MediaAs
           body: 'Most background workers fail at concurrency, not throughput.\n\nSwipe through these 3 rules for reliable Node.js queues.',
           hashtags: ['NodeJS', '#Backend'],
           contentPillar: 'Backend Architecture',
+          eyebrow: 'FULL-STACK ENGINEERING',
           carouselTitle: '3 Rules for Node.js Job Queues',
+          highlightPhrase: 'Node.js Job Queues',
           subtitle: 'Avoid duplicate runs and silent failures',
           slides: [
             {
               badge: '01',
               headline: 'Atomic row locking',
+              highlightPhrase: 'locking',
               body: 'Claim jobs with a single conditional update instead of read-then-write.',
               takeaway: 'Zero duplicate posts.',
             },
             {
               badge: '02',
               headline: 'Idempotency keys',
+              highlightPhrase: 'Idempotency',
               body: 'Check external IDs before calling third-party APIs.',
               takeaway: 'Safe retries after crashes.',
             },
             {
               badge: '03',
               headline: 'Stale lock recovery',
+              highlightPhrase: 'recovery',
               body: 'Release abandoned locks after 10 minutes automatically.',
               takeaway: 'Self-healing workers.',
             },
@@ -180,11 +185,13 @@ test('generateCarouselPost and generateGraphicCardPost persist Content + MediaAs
           card: {
             eyebrow: 'AI ENGINEERING',
             headline: 'Schema-First LLM Responses',
+            highlightPhrase: 'LLM Responses',
             subtext: 'Turn probabilistic text into typed contracts.',
             bullets: [
               'Enforce responseJsonSchema at generation time',
               'Validate output with Zod before saving',
             ],
+            ctaBadge: 'PRODUCTION RULE',
             footerTag: '#GenerativeAI',
           },
           reasoning: 'Practical AI tip',

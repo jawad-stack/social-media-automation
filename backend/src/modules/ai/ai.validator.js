@@ -60,13 +60,16 @@ export const generatedCarouselSchema = z.object({
   body: z.string().trim().min(60).max(MAX_LINKEDIN_POST_CHARS),
   hashtags: z.array(z.string().trim().min(2).max(50)).min(1).max(8),
   contentPillar: z.string().trim().min(2).max(120),
+  eyebrow: z.string().trim().min(2).max(45).default('ENGINEERING INSIGHTS'),
   carouselTitle: z.string().trim().min(5).max(90),
-  subtitle: z.string().trim().min(5).max(140),
+  highlightPhrase: z.string().trim().max(40).optional().default(''),
+  subtitle: z.string().trim().min(5).max(180),
   slides: z
     .array(
       z.object({
         badge: z.string().trim().min(2).max(40),
         headline: z.string().trim().min(4).max(90),
+        highlightPhrase: z.string().trim().max(40).optional().default(''),
         body: z.string().trim().min(15).max(360),
         takeaway: z.string().trim().min(5).max(160),
       })
@@ -83,10 +86,12 @@ export const generatedGraphicCardSchema = z.object({
   hashtags: z.array(z.string().trim().min(2).max(50)).min(1).max(8),
   contentPillar: z.string().trim().min(2).max(120),
   card: z.object({
-    eyebrow: z.string().trim().min(2).max(40),
-    headline: z.string().trim().min(5).max(80),
-    subtext: z.string().trim().min(5).max(130),
+    eyebrow: z.string().trim().min(2).max(45),
+    headline: z.string().trim().min(5).max(85),
+    highlightPhrase: z.string().trim().max(40).optional().default(''),
+    subtext: z.string().trim().min(5).max(160),
     bullets: z.array(z.string().trim().min(5).max(110)).min(2).max(3),
+    ctaBadge: z.string().trim().min(2).max(35).optional().default('KEY TAKEAWAYS'),
     footerTag: z.string().trim().min(2).max(40),
   }),
   reasoning: z.string().trim().min(5).max(800),

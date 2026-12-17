@@ -42,9 +42,12 @@ export async function generateCarouselPost(
   );
 
   const pdfBuffer = await renderCarouselPdfBuffer({
+    eyebrow: carousel.eyebrow,
     carouselTitle: carousel.carouselTitle,
+    highlightPhrase: carousel.highlightPhrase,
     subtitle: carousel.subtitle,
-    brandName: brand.name,
+    brandName: brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name,
+    authorSubtitle: brand.description,
     brandType: brand.brandType,
     slides: carousel.slides,
   });
@@ -78,7 +81,9 @@ export async function generateCarouselPost(
         mimeType: 'application/pdf',
         sizeBytes: pdfBuffer.length,
         slideData: {
+          eyebrow: carousel.eyebrow,
           carouselTitle: carousel.carouselTitle,
+          highlightPhrase: carousel.highlightPhrase,
           subtitle: carousel.subtitle,
           slides: carousel.slides,
         },
@@ -126,7 +131,8 @@ export async function generateGraphicCardPost(
 
   const pngBuffer = renderGraphicCardPngBuffer({
     card: graphic.card,
-    brandName: brand.name,
+    brandName: brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name,
+    authorSubtitle: brand.description,
     brandType: brand.brandType,
   });
 
