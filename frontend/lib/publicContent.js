@@ -1,32 +1,27 @@
+import { COMPARE_ITEMS } from './compareData';
+import { DEFAULT_AUTHOR, SEED_BLOG_POSTS } from './seoSeedData';
 import { site } from './site';
-import { DEFAULT_AUTHOR, SEED_BLOG_POSTS, SEED_COMPARISONS } from './seoSeedData';
+
+const SEO_TITLE_BY_SLUG = Object.fromEntries(
+  SEED_BLOG_POSTS.map((p) => [p.slug, p.seoTitle || p.title])
+);
 
 function mapSeedPost(post) {
   return {
     slug: post.slug,
+    seoTitle: post.seoTitle || post.title,
     title: post.title,
     description: post.description,
     bodyMd: post.bodyMd,
     faq: post.faq || [],
     primaryKeyword: post.primaryKeyword,
     publishedAt: post.publishedAt.toISOString(),
-    updatedAt: post.publishedAt.toISOString(),
+    updatedAt: (post.updatedAt || post.publishedAt).toISOString(),
     authorName: DEFAULT_AUTHOR.name,
     authorSlug: DEFAULT_AUTHOR.slug,
     authorBio: DEFAULT_AUTHOR.bio,
     linkedinUrl: DEFAULT_AUTHOR.linkedinUrl,
     reviewedBy: post.reviewedBy,
-  };
-}
-
-function mapSeedComparison(item) {
-  return {
-    slug: item.slug,
-    competitor: item.competitor,
-    title: item.title,
-    description: item.description,
-    bodyMd: item.bodyMd,
-    updatedAt: item.updatedAt.toISOString(),
   };
 }
 
@@ -39,7 +34,10 @@ export async function fetchPublicPosts() {
       const payload = await res.json();
       const items = payload?.data?.items;
       if (Array.isArray(items) && items.length > 0) {
-        return items;
+        return items.map((item) => ({
+          ...item,
+          seoTitle: item.seoTitle || SEO_TITLE_BY_SLUG[item.slug] || item.title,
+        }));
       }
     }
   } catch {
@@ -56,7 +54,11 @@ export async function fetchPublicPostBySlug(slug) {
     if (res.ok) {
       const payload = await res.json();
       if (payload?.data?.item) {
-        return payload.data.item;
+        const item = payload.data.item;
+        return {
+          ...item,
+          seoTitle: item.seoTitle || SEO_TITLE_BY_SLUG[item.slug] || item.title,
+        };
       }
     }
   } catch {
@@ -67,37 +69,9 @@ export async function fetchPublicPostBySlug(slug) {
 }
 
 export async function fetchPublicComparisons() {
-  try {
-    const res = await fetch(`${site.apiUrl}/api/public/comparisons`, {
-      next: { revalidate: 3600 },
-    });
-    if (res.ok) {
-      const payload = await res.json();
-      const items = payload?.data?.items;
-      if (Array.isArray(items) && items.length > 0) {
-        return items;
-      }
-    }
-  } catch {
-    // Fallback cleanly
-  }
-  return SEED_COMPARISONS.map(mapSeedComparison);
+  return COMPARE_ITEMS;
 }
 
 export async function fetchPublicComparisonBySlug(slug) {
-  try {
-    const res = await fetch(`${site.apiUrl}/api/public/comparisons/${encodeURIComponent(slug)}`, {
-      next: { revalidate: 3600 },
-    });
-    if (res.ok) {
-      const payload = await res.json();
-      if (payload?.data?.item) {
-        return payload.data.item;
-      }
-    }
-  } catch {
-    // Fallback cleanly
-  }
-  const found = SEED_COMPARISONS.find((c) => c.slug === slug);
-  return found ? mapSeedComparison(found) : null;
+  return COMPARE_ITEMS.find((c) => c.slug === slug) || null;
 }

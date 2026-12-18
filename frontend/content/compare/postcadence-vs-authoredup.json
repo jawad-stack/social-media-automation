@@ -1,0 +1,110 @@
+{
+  "slug": "postcadence-vs-authoredup",
+  "competitor": "AuthoredUp",
+  "title": "PostCadence vs AuthoredUp: Which to Choose?",
+  "h1": "PostCadence vs AuthoredUp: Autonomous multi-brand queue vs dedicated editor",
+  "description": "Compare PostCadence and AuthoredUp on LinkedIn formatting, hook workflows, AI research, company pages, pricing pages, and when to choose each.",
+  "checked_at": "2026-12-18",
+  "updatedAt": "2026-12-18T09:00:00Z",
+  "sources": [
+    { "label": "AuthoredUp Official Site", "url": "https://authoredup.com" },
+    { "label": "AuthoredUp Pricing Page", "url": "https://authoredup.com/pricing" }
+  ],
+  "summary": "PostCadence automates RSS topic discovery, voice-separated AI drafting, PNG/PDF carousel rendering, and server-side scheduled publishing across personal and company brands. AuthoredUp is a focused LinkedIn post editor, snippet organizer, and in-browser feed previewer built for hands-on manual writers.",
+  "rows": [
+    {
+      "dimension": "Core workflow model",
+      "postcadence": "Web workspace + Express API + PostgreSQL scheduled publishing worker",
+      "competitorValue": "Distraction-free web composer + Chrome extension overlaying LinkedIn",
+      "sourceLabel": "AuthoredUp",
+      "sourceUrl": "https://authoredup.com"
+    },
+    {
+      "dimension": "Company page workflows",
+      "postcadence": "Dedicated company brand profile + calendar + manual or official API publishing",
+      "competitorValue": "Profile & company page drafting within editor plans",
+      "sourceLabel": "AuthoredUp Pricing",
+      "sourceUrl": "https://authoredup.com/pricing"
+    },
+    {
+      "dimension": "AI post drafting & research",
+      "postcadence": "Gemini drafting grounded in real RSS tech feeds with anti-hype guardrails",
+      "competitorValue": "Human-first writing workflow with curated hook & CTA templates",
+      "sourceLabel": "AuthoredUp",
+      "sourceUrl": "https://authoredup.com"
+    },
+    {
+      "dimension": "Formatting & feed preview",
+      "postcadence": "Free LinkedIn Post Formatter utility (Unicode bold/italic & see-more fold check)",
+      "competitorValue": "Rich editor with real-time desktop/mobile LinkedIn feed preview & readability score",
+      "sourceLabel": "AuthoredUp",
+      "sourceUrl": "https://authoredup.com"
+    },
+    {
+      "dimension": "Analytics & post insights",
+      "postcadence": "Real published counts + authorized API snapshots only",
+      "competitorValue": "Post metrics, correlation views & snippet analytics in browser extension",
+      "sourceLabel": "AuthoredUp",
+      "sourceUrl": "https://authoredup.com"
+    },
+    {
+      "dimension": "Carousels & graphic cards",
+      "postcadence": "Built-in PNG graphic cards & PDF slide carousel generation",
+      "competitorValue": "Carousel previewing inside composer (PDFs uploaded from external tools)",
+      "sourceLabel": "AuthoredUp",
+      "sourceUrl": "https://authoredup.com"
+    },
+    {
+      "dimension": "Team collaboration",
+      "postcadence": "Unified editorial workspace for reviewing brand schedules",
+      "competitorValue": "Organizations & shared draft workflows on Team plans",
+      "sourceLabel": "AuthoredUp Pricing",
+      "sourceUrl": "https://authoredup.com/pricing"
+    },
+    {
+      "dimension": "Free tier & trial",
+      "postcadence": "Starter $0 / month + free public Hook Generator & Formatter tools",
+      "competitorValue": "Free trial period; recurring Individual / Organization subscription thereafter",
+      "sourceLabel": "AuthoredUp Pricing",
+      "sourceUrl": "https://authoredup.com/pricing"
+    },
+    {
+      "dimension": "Starting paid price",
+      "postcadence": "Starter free ($0); custom managed setup on inquiry",
+      "competitorValue": "Check AuthoredUp's pricing page for Individual vs Organization pricing",
+      "sourceLabel": "AuthoredUp Pricing",
+      "sourceUrl": "https://authoredup.com/pricing"
+    }
+  ],
+  "choosePostCadence": [
+    "You want an automated weekly pipeline — discovering news from RSS feeds, batch-drafting 3 personal + 3 company posts, rendering PNG/PDF slides, and queuing them in one place.",
+    "You prefer strict official OAuth server-side delivery without installing any Chrome browser extension over your active LinkedIn session.",
+    "You want hard anti-duplicate and brand-voice separation rules enforced automatically before drafts reach your calendar.",
+    "You want zero recurring SaaS cost at solo Starter scale alongside free public utilities."
+  ],
+  "chooseCompetitor": [
+    "You write every word of every post yourself and want a best-in-class distraction-free editor with readability checks and saved CTA/hook libraries.",
+    "You value real-time in-LinkedIn analytics overlays inside Chrome for filtering and exporting your historical personal posts.",
+    "You collaborate with ghostwriters or executives who specifically want AuthoredUp's native draft commenting and Unicode styling toolbar.",
+    "You want a dedicated browser extension UX directly alongside LinkedIn's feed."
+  ],
+  "migrationNotes": "To bring your AuthoredUp drafts into PostCadence, copy your saved draft snippets and hook templates into your brand's Content Studio or Brand Settings guidelines so Gemini matches your preferred openings. Use our free LinkedIn Post Formatter anytime you need quick mobile fold checks, connect your personal profile via LinkedIn OAuth 2.0, and map your Monday–Saturday personal and company days inside the calendar.",
+  "faq": [
+    {
+      "q": "Can I replicate AuthoredUp's 'see more' fold preview without paying?",
+      "a": "Yes. Use PostCadence's free LinkedIn Post Formatter tool anytime without signing in to preview Unicode formatting and mobile/desktop truncation folds."
+    },
+    {
+      "q": "Does PostCadence require installing a Chrome extension?",
+      "a": "No. Everything runs in the web workspace and Express backend via official OAuth 2.0 tokens, leaving your browser completely untouched."
+    },
+    {
+      "q": "Who should pick AuthoredUp instead of PostCadence?",
+      "a": "Hands-on manual writers who do not want AI topic discovery or visual slide rendering and want deep in-browser editor extensions should pick AuthoredUp."
+    },
+    {
+      "q": "Where can I inspect AuthoredUp's current pricing?",
+      "a": "Review exact Individual and Team pricing on AuthoredUp's official pricing page."
+    }
+  ]
+}

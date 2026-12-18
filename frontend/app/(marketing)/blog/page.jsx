@@ -1,22 +1,17 @@
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { fetchPublicComparisons, fetchPublicPosts } from '@/lib/publicContent';
+import { pageMeta } from '@/lib/meta';
 import { site } from '@/lib/site';
 
 export const revalidate = 3600;
 
-export const metadata = {
-  title: 'LinkedIn growth blog',
+export const metadata = pageMeta({
+  path: '/blog',
+  title: 'LinkedIn Growth & Engineering Blog',
   description:
     'Practical guides on LinkedIn posting cadence, hooks, AI content quality, official API safety, and content calendars.',
-  alternates: { canonical: '/blog' },
-  openGraph: {
-    url: '/blog',
-    title: `LinkedIn growth blog | ${site.name}`,
-    description:
-      'Practical guides on LinkedIn posting cadence, hooks, AI content quality, official API safety, and content calendars.',
-  },
-};
+});
 
 export default async function BlogIndexPage() {
   const [posts, comparisons] = await Promise.all([
@@ -57,18 +52,18 @@ export default async function BlogIndexPage() {
                 </p>
               )}
               <h2 className="mt-2 text-xl font-bold text-slate-900">
-                <Link href={`/blog/${post.slug}`} className="hover:text-[#0a66c2]">
+                <Link href={`/blog/${post.slug}`} className="inline-flex min-h-11 items-center hover:text-[#0a66c2]">
                   {post.title}
                 </Link>
               </h2>
-              <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{post.description}</p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{post.description}</p>
             </div>
 
-            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-500">
-              <span>By {post.author || site.company.founder.name}</span>
+            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+              <span>By {post.author || site.company.legalName}</span>
               <Link
                 href={`/blog/${post.slug}`}
-                className="font-semibold text-[#0a66c2] hover:underline"
+                className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] hover:underline"
               >
                 Read guide →
               </Link>
@@ -81,7 +76,7 @@ export default async function BlogIndexPage() {
         <section className="mt-14 border-t border-slate-200 pt-10">
           <h2 className="text-2xl font-bold text-slate-900">Product comparisons</h2>
           <p className="mt-2 text-sm text-slate-600">
-            Fair, factual breakdowns comparing {site.name} against established scheduling tools.
+            Fair, sourced breakdowns comparing {site.name} against established scheduling tools.
           </p>
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
             {comparisons.map((comp) => (

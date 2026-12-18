@@ -1,22 +1,18 @@
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
+import { pageMeta } from '@/lib/meta';
 import { faqSchema } from '@/lib/schema';
 import { HookGeneratorClient } from './HookGeneratorClient';
 import { site } from '@/lib/site';
 
-export const metadata = {
-  title: 'Free LinkedIn hook generator',
+export const metadata = pageMeta({
+  path: '/tools/linkedin-hook-generator',
+  title: 'Free LinkedIn Hook Generator',
   description:
     'Generate 10 scroll-stopping opening lines for your next LinkedIn post. Free AI hook generator with no sign-up required.',
-  alternates: { canonical: '/tools/linkedin-hook-generator' },
-  openGraph: {
-    url: '/tools/linkedin-hook-generator',
-    title: `Free LinkedIn hook generator | ${site.name}`,
-    description:
-      'Generate 10 scroll-stopping opening lines for your next LinkedIn post. Free AI hook generator with no sign-up required.',
-  },
-};
+  image: '/tools/linkedin-hook-generator/opengraph-image',
+});
 
 const TOOL_FAQS = [
   {
@@ -103,28 +99,40 @@ export default function HookGeneratorPage() {
 
         <section>
           <h2 className="text-2xl font-bold text-slate-900">
-            How to write stronger hooks in less time
+            How to check your hook fold and write stronger posts
           </h2>
           <p className="mt-3">
             Lead with what changed, what failed first, or the exact tradeoff you resolved rather than
             warming up with two paragraphs of background context. Draft three hook variations before
-            picking one, read the opening aloud on mobile width, and delete every adjective that does
-            not carry factual meaning.
+            picking one, preview truncation inside our{' '}
+            <Link
+              href="/tools/linkedin-post-formatter"
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
+            >
+              free LinkedIn Post Formatter &amp; See-More Preview
+            </Link>
+            , and delete every adjective that does not carry factual meaning.
           </p>
-          <p className="mt-3">
-            Want to go deeper? Read our guide on{' '}
-            <Link href="/blog/linkedin-hook-examples" className="font-semibold text-[#0a66c2] hover:underline">
-              how to write LinkedIn hooks without clickbait
+          <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Link
+              href="/blog/linkedin-hook-examples"
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] hover:underline"
+            >
+              Read our LinkedIn hook examples guide →
             </Link>
-            , learn{' '}
-            <Link href="/blog/write-linkedin-posts-with-ai-without-sounding-like-ai" className="font-semibold text-[#0a66c2] hover:underline">
-              how to keep AI drafts authentic
+            <Link
+              href="/blog/write-linkedin-posts-with-ai-without-sounding-like-ai"
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] hover:underline"
+            >
+              Keep AI drafts authentic →
             </Link>
-            , or explore{' '}
-            <Link href="/features" className="font-semibold text-[#0a66c2] hover:underline">
-              {site.name}&apos;s full studio
-            </Link>
-            .
+            <a
+              href="/downloads/linkedin-hook-swipe-framework.csv"
+              download
+              className="inline-flex min-h-11 items-center font-semibold text-slate-800 underline"
+            >
+              Download Hook Formula CSV →
+            </a>
           </p>
         </section>
 

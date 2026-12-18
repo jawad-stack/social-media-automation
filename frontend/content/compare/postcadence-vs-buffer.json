@@ -1,0 +1,110 @@
+{
+  "slug": "postcadence-vs-buffer",
+  "competitor": "Buffer",
+  "title": "PostCadence vs Buffer for LinkedIn Scheduling",
+  "h1": "PostCadence vs Buffer: LinkedIn-focused AI workflow vs multi-network scheduler",
+  "description": "Compare PostCadence and Buffer on LinkedIn scheduling, AI voice guardrails, RSS topic research, PDF carousels, pricing pages, and migration.",
+  "checked_at": "2026-12-18",
+  "updatedAt": "2026-12-18T09:00:00Z",
+  "sources": [
+    { "label": "Buffer Official Site", "url": "https://buffer.com" },
+    { "label": "Buffer Official Pricing Page", "url": "https://buffer.com/pricing" }
+  ],
+  "summary": "PostCadence is specialized around LinkedIn content operations — pairing RSS tech research, voice-separated personal and company AI drafting, PNG/PDF visual cards, and official scheduling. Buffer is a mature general-purpose social scheduler built to queue posts across many networks simultaneously.",
+  "rows": [
+    {
+      "dimension": "LinkedIn publishing method",
+      "postcadence": "Official LinkedIn OAuth 2.0 & Posts API + PostgreSQL idempotent worker queue",
+      "competitorValue": "Official LinkedIn OAuth 2.0 publishing API integration",
+      "sourceLabel": "Buffer",
+      "sourceUrl": "https://buffer.com"
+    },
+    {
+      "dimension": "Company page handling",
+      "postcadence": "Full calendar + auto-publish if authorized, automatic copy-ready manual fallback otherwise",
+      "competitorValue": "Direct LinkedIn Company Page connection via Buffer channels",
+      "sourceLabel": "Buffer",
+      "sourceUrl": "https://buffer.com"
+    },
+    {
+      "dimension": "AI voice & duplicate protection",
+      "postcadence": "Per-brand tone guardrails, anti-hype exclusions, Zod schema validation & similarity check",
+      "competitorValue": "Built-in general AI Assistant inside post composer",
+      "sourceLabel": "Buffer",
+      "sourceUrl": "https://buffer.com"
+    },
+    {
+      "dimension": "Topic discovery & calendar",
+      "postcadence": "RSS tech feed research + weekly/monthly calendar + daily duplicate warning",
+      "competitorValue": "Create Ideas board + multi-network publishing calendar",
+      "sourceLabel": "Buffer",
+      "sourceUrl": "https://buffer.com"
+    },
+    {
+      "dimension": "Analytics scope",
+      "postcadence": "Verified published totals & authorized snapshots (never estimates missing scopes)",
+      "competitorValue": "Multi-channel post & audience analytics on paid Essentials/Team plans",
+      "sourceLabel": "Buffer Pricing",
+      "sourceUrl": "https://buffer.com/pricing"
+    },
+    {
+      "dimension": "Carousels & graphic cards",
+      "postcadence": "Built-in server-side PNG graphic cards & multi-slide PDF carousels",
+      "competitorValue": "Upload externally designed images or PDF documents into composer",
+      "sourceLabel": "Buffer",
+      "sourceUrl": "https://buffer.com"
+    },
+    {
+      "dimension": "Team approval workflow",
+      "postcadence": "Single review queue for drafts, edits, and scheduling overrides",
+      "competitorValue": "Draft review & approval permissions on Team plans",
+      "sourceLabel": "Buffer Pricing",
+      "sourceUrl": "https://buffer.com/pricing"
+    },
+    {
+      "dimension": "Free plan scope",
+      "postcadence": "Starter $0 / month for personal + company brand workflows",
+      "competitorValue": "Free plan supporting up to 3 connected channels (check Buffer pricing)",
+      "sourceLabel": "Buffer Pricing",
+      "sourceUrl": "https://buffer.com/pricing"
+    },
+    {
+      "dimension": "Starting paid price",
+      "postcadence": "Starter free ($0); managed team setup quoted per scope",
+      "competitorValue": "Per-channel Essentials & Team pricing listed on Buffer's pricing page",
+      "sourceLabel": "Buffer Pricing",
+      "sourceUrl": "https://buffer.com/pricing"
+    }
+  ],
+  "choosePostCadence": [
+    "LinkedIn is your primary technical or B2B channel and you want structured brand-voice AI drafting anchored in real RSS engineering feeds.",
+    "You want built-in generation of crisp PNG graphic cards and 5–7 slide LinkedIn PDF carousels without paying for or opening Canva or Figma every week.",
+    "You operate a developer app without LinkedIn Community Management approval yet and need a graceful manual staging workflow for your company page.",
+    "You want built-in duplicate-topic protection and daily collision warnings before putting two posts on the same morning."
+  ],
+  "chooseCompetitor": [
+    "You manage 5 to 10 different social platforms (Mastodon, Bluesky, Pinterest, Threads, TikTok, YouTube Shorts, etc.) from one universal publishing queue.",
+    "You already design your visuals externally and want Buffer's mature browser extensions, mobile app, and established multi-client agency permissions.",
+    "You want a quick free tier solely for basic cross-posting without running your own Gemini API key or self-hosted worker.",
+    "Your team needs Buffer's multi-channel analytics reporting and Shopify/Zapier ecosystem integrations."
+  ],
+  "migrationNotes": "To move your LinkedIn schedule from Buffer to PostCadence, review Buffer's active Sent/Queued list and export your upcoming post copy and media files. Configure your Personal and Company brands inside PostCadence so Monday/Wednesday/Friday and Tuesday/Thursday/Saturday cadences reflect your audience's working timezone. Authorize your personal LinkedIn account through OAuth 2.0, import pending drafts into Content Studio, regenerate or attach PDF carousels, and pause your Buffer LinkedIn queue slots once verified.",
+  "faq": [
+    {
+      "q": "Does Buffer support LinkedIn PDF carousels?",
+      "a": "Buffer allows uploading PDF documents you build externally, whereas PostCadence can generate structured multi-slide PDF carousels and matching PNG cards directly inside Content Studio."
+    },
+    {
+      "q": "Can I use Buffer for Instagram or X while using PostCadence for LinkedIn?",
+      "a": "Yes. Many teams keep specialized tools for LinkedIn while maintaining a multi-network queue elsewhere, though PostCadence also supports optional Meta Facebook Page and Instagram Business publishing."
+    },
+    {
+      "q": "Does PostCadence charge per connected social channel like Buffer?",
+      "a": "No. PostCadence's Starter tier covers personal and company brand workflows under one workspace rather than billing per channel."
+    },
+    {
+      "q": "Where do I confirm Buffer's current per-channel pricing?",
+      "a": "Visit Buffer's official pricing page for up-to-date Essentials, Team, and Agency rates."
+    }
+  ]
+}

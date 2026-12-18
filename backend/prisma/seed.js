@@ -168,22 +168,26 @@ async function seed() {
   });
 
   for (const post of SEED_BLOG_POSTS) {
+    const postData = {
+      slug: post.slug,
+      title: post.title,
+      description: post.description,
+      bodyMd: post.bodyMd,
+      faq: post.faq,
+      primaryKeyword: post.primaryKeyword,
+      publishedAt: post.publishedAt,
+      reviewedBy: post.reviewedBy,
+      aiAssisted: post.aiAssisted,
+    };
     await prisma.blogPost.upsert({
       where: { slug: post.slug },
       update: {
-        title: post.title,
-        description: post.description,
-        bodyMd: post.bodyMd,
-        faq: post.faq,
-        primaryKeyword: post.primaryKeyword,
+        ...postData,
         authorId: author.id,
         status: 'published',
-        publishedAt: post.publishedAt,
-        reviewedBy: post.reviewedBy,
-        aiAssisted: post.aiAssisted,
       },
       create: {
-        ...post,
+        ...postData,
         authorId: author.id,
         status: 'published',
       },

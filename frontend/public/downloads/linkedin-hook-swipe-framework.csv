@@ -1,0 +1,6 @@
+Pattern Name,Opening Line Formula,When to Use,Avoid
+Production Contrast,"Tutorials teach X. Production teaches Y.",Architecture lessons & postmortems,Fake uptime or revenue stats
+Honest Mistake,"We nearly shipped [specific failure] until we noticed [root cause].",Reliability & team engineering habits,Exaggerated drama
+Decision Framework,"Before choosing between A and B check these 3 constraints.",Tech stack & tooling evaluations,Generic hype claims
+Direct Answer,"[Clear stance] beats [common habit] when [specific constraint].",Cadence & workflow advice,Clickbait vagueness
+Myth Correction,"Using [tool/practice] doesn't fail because of X — it fails when Y.",AI writing & process critiques,Hollow buzzwords

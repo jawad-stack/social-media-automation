@@ -1,21 +1,16 @@
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
+import { pageMeta } from '@/lib/meta';
 import { faqSchema } from '@/lib/schema';
 import { site } from '@/lib/site';
 
-export const metadata = {
-  title: 'FAQ',
+export const metadata = pageMeta({
+  path: '/faq',
+  title: 'LinkedIn Automation FAQ',
   description:
-    'Answers about LinkedIn safety, official API rules, AI content quality, data privacy, pricing, and managing personal + company accounts.',
-  alternates: { canonical: '/faq' },
-  openGraph: {
-    url: '/faq',
-    title: `FAQ | ${site.name}`,
-    description:
-      'Answers about LinkedIn safety, official API rules, AI content quality, data privacy, pricing, and managing personal + company accounts.',
-  },
-};
+    'Answers on official LinkedIn API rules, account safety, AI post quality, OAuth token encryption, pricing, and multi-brand workflows.',
+});
 
 const FAQ_GROUPS = [
   {
@@ -57,7 +52,7 @@ const FAQ_GROUPS = [
     items: [
       {
         q: 'How are LinkedIn OAuth access tokens stored?',
-        a: 'OAuth tokens are encrypted at rest on the backend using an application encryption key and are never exposed in client-side browser code or API error responses.',
+        a: 'OAuth tokens are encrypted at rest on the backend using an AES-256-GCM encryption key and are never exposed in client-side browser code or API error responses.',
       },
       {
         q: 'How is Google Gemini used with my content?',
@@ -130,15 +125,15 @@ export default function FaqPage() {
 
       <div className="mt-12 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-700">
         Still have a technical question?{' '}
-        <Link href="/contact" className="font-semibold text-[#0a66c2] hover:underline">
+        <Link href="/contact" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] hover:underline">
           Contact {site.company.legalName}
         </Link>
         , inspect{' '}
-        <Link href="/linkedin-safety" className="font-semibold text-[#0a66c2] hover:underline">
-          LinkedIn safety
+        <Link href="/security" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] hover:underline">
+          Security &amp; Data
         </Link>
-        , or test our{' '}
-        <Link href="/tools/linkedin-hook-generator" className="font-semibold text-[#0a66c2] hover:underline">
+        , or try our{' '}
+        <Link href="/tools/linkedin-hook-generator" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] hover:underline">
           free hook generator
         </Link>
         .

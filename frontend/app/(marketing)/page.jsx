@@ -9,6 +9,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { JsonLd } from '@/components/JsonLd';
+import { pageMeta } from '@/lib/meta';
 import {
   faqSchema,
   organizationSchema,
@@ -17,18 +18,12 @@ import {
 } from '@/lib/schema';
 import { site } from '@/lib/site';
 
-export const metadata = {
-  title: `${site.name} — AI autopilot for LinkedIn posts`,
+export const metadata = pageMeta({
+  path: '/',
+  title: { absolute: `${site.name} – ${site.tagline}` },
   description:
     'Write, schedule, and review LinkedIn posts with AI trained on your voice. Keep personal profiles and company pages consistent in minutes a week.',
-  alternates: { canonical: '/' },
-  openGraph: {
-    url: '/',
-    title: `${site.name} — AI autopilot for LinkedIn posts`,
-    description:
-      'Write, schedule, and review LinkedIn posts with AI trained on your voice. Keep personal profiles and company pages consistent in minutes a week.',
-  },
-};
+});
 
 const HOME_FAQS = [
   {
@@ -52,8 +47,8 @@ const HOME_FAQS = [
     a: 'Every prompt enforces strict anti-hype and brand-voice instructions, validates output structure with schemas, and compares drafts against recent posts to block repeated hooks or topics.',
   },
   {
-    q: 'Can I try writing LinkedIn hooks before creating an account?',
-    a: 'Yes. Use the free LinkedIn hook generator to create 10 opening lines around any engineering, founder, or B2B topic with no sign-up required.',
+    q: 'Can I try writing or formatting LinkedIn posts before signing up?',
+    a: 'Yes. Use our free LinkedIn Hook Generator and free LinkedIn Post Formatter & Preview tools with zero sign-up required.',
   },
 ];
 
@@ -113,9 +108,9 @@ export default function HomePage() {
               AI autopilot for your LinkedIn posts
             </h1>
             <p className="mt-4 text-lg leading-relaxed text-slate-600">
-              {site.name} is an AI tool by {site.company.legalName} that helps founders, senior
-              engineers, consultants, and B2B teams plan, write, review, and schedule authentic
-              LinkedIn posts for personal profiles and company pages in minutes a week.
+              {site.name} is an AI tool for LinkedIn by {site.company.legalName} that helps
+              founders, senior engineers, consultants, and B2B teams plan, write, review, and
+              schedule authentic posts for personal profiles and company pages in minutes a week.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
@@ -142,7 +137,7 @@ export default function HomePage() {
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
             <Image
               src="/images/dashboard-overview.png"
-              alt={`${site.name} workspace showing connected personal and company LinkedIn publishing schedules`}
+              alt={`${site.name} workspace showing connected personal and company publishing schedules`}
               width={1200}
               height={720}
               priority
@@ -159,8 +154,8 @@ export default function HomePage() {
         </h2>
         <p className="mt-3 max-w-3xl text-base leading-relaxed text-slate-600">
           {site.name} is designed for technical founders, senior software engineers, agencies, and
-          B2B service companies that want consistent LinkedIn visibility without hiring a dedicated
-          social media team or sounding like automated spam.
+          B2B service companies that want consistent visibility without hiring a social media
+          agency or sounding like generic automation spam.
         </p>
 
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -210,7 +205,7 @@ export default function HomePage() {
             </div>
             <Link
               href="/features"
-              className="text-sm font-semibold text-[#0a66c2] hover:underline"
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-[#0a66c2] hover:underline"
             >
               Explore all features →
             </Link>
@@ -241,7 +236,7 @@ export default function HomePage() {
         <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">How it works</h2>
         <p className="mt-3 max-w-3xl text-base leading-relaxed text-slate-600">
           {site.name} separates setup, weekly batch drafting, human approval, and automated worker
-          execution so nothing publishes unreviewed and free-tier restarts never drop a post.
+          execution so nothing publishes unreviewed and server restarts never drop a post.
         </p>
 
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -288,7 +283,10 @@ export default function HomePage() {
         </div>
 
         <div className="mt-6">
-          <Link href="/how-it-works" className="text-sm font-semibold text-[#0a66c2] hover:underline">
+          <Link
+            href="/how-it-works"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-[#0a66c2] hover:underline"
+          >
             Read the complete workflow breakdown →
           </Link>
         </div>
@@ -309,10 +307,16 @@ export default function HomePage() {
               manual copy-ready workflow instead.
             </p>
             <div className="mt-5 flex flex-wrap gap-4 text-sm font-semibold">
-              <Link href="/linkedin-safety" className="text-[#0a66c2] hover:underline">
+              <Link
+                href="/linkedin-safety"
+                className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline"
+              >
                 Read how account safety works →
               </Link>
-              <Link href="/blog/is-linkedin-automation-safe" className="text-slate-700 hover:underline">
+              <Link
+                href="/blog/is-linkedin-automation-safe"
+                className="inline-flex min-h-11 items-center text-slate-700 hover:underline"
+              >
                 What LinkedIn allows vs restricts →
               </Link>
             </div>
@@ -320,17 +324,17 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 6. Social proof placeholder (never fabricated) */}
+      {/* 6. Early adopter notes (never fabricated) */}
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
         <h2 className="text-2xl font-bold text-slate-900">Early adopter notes</h2>
         <p className="mt-3 max-w-3xl text-base leading-relaxed text-slate-600">
           {site.name} was first built in production by {site.company.legalName} to run weekly
-          technical writing across both personal and company LinkedIn channels.
+          technical writing across both personal and company channels.
         </p>
         <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">
-          {/* TODO: Replace with verified customer quotes and logos once external users publish case studies. */}
-          Public customer testimonials and verified case studies will appear here as early adopters
-          complete onboarding. We never display synthetic reviews or estimated metrics.
+          {/* TODO (OWNER): Replace with verified customer quotes and logos once external users publish case studies. */}
+          Verified customer quotes and case studies will be added here as external teams onboard. We
+          never publish synthetic reviews or invented engagement claims.
         </div>
       </section>
 
@@ -341,12 +345,15 @@ export default function HomePage() {
             <div>
               <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">Pricing preview</h2>
               <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-600">
-                Start free with personal and company workspaces, structured AI drafting, and the
-                visual calendar. Upgrade only if your team needs managed cloud hosting or multi-seat
-                workflows.
+                Start free on the Starter plan with personal and company workspaces, structured AI
+                drafting, and the visual calendar. Upgrade only when your organization requests
+                managed hosting or multi-seat workflows.
               </p>
             </div>
-            <Link href="/pricing" className="text-sm font-semibold text-[#0a66c2] hover:underline">
+            <Link
+              href="/pricing"
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-[#0a66c2] hover:underline"
+            >
               Compare full plan table →
             </Link>
           </div>
@@ -364,7 +371,10 @@ export default function HomePage() {
               Clear answers about official API usage, AI quality, and workflow control.
             </p>
           </div>
-          <Link href="/faq" className="text-sm font-semibold text-[#0a66c2] hover:underline">
+          <Link
+            href="/faq"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-[#0a66c2] hover:underline"
+          >
             View all FAQs →
           </Link>
         </div>
@@ -387,8 +397,8 @@ export default function HomePage() {
               Ready to build a steady LinkedIn cadence?
             </h2>
             <p className="mt-2 max-w-2xl text-base text-blue-100">
-              Generate your first hooks for free or sign in to schedule your personal and company
-              profiles safely.
+              Try our free Hook Generator or Post Formatter without signing up, or open your
+              workspace.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -399,10 +409,10 @@ export default function HomePage() {
               Start free
             </Link>
             <Link
-              href="/tools/linkedin-hook-generator"
+              href="/tools/linkedin-post-formatter"
               className="inline-flex min-h-11 items-center rounded-lg border border-white/40 px-5 py-2.5 text-base font-medium text-white hover:bg-white/10"
             >
-              Hook generator
+              Post formatter
             </Link>
           </div>
         </div>

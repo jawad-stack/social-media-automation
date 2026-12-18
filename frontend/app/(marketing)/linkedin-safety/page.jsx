@@ -1,19 +1,14 @@
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
+import { pageMeta } from '@/lib/meta';
 import { site } from '@/lib/site';
 
-export const metadata = {
-  title: `How ${site.name} keeps your LinkedIn account safe`,
+export const metadata = pageMeta({
+  path: '/linkedin-safety',
+  title: `Is ${site.name} Safe for Your LinkedIn Account?`,
   description:
-    'Learn how official OAuth 2.0 scopes, AES token encryption, idempotent job pacing, and human approval keep your LinkedIn account compliant.',
-  alternates: { canonical: '/linkedin-safety' },
-  openGraph: {
-    url: '/linkedin-safety',
-    title: `How ${site.name} keeps your LinkedIn account safe | ${site.name}`,
-    description:
-      'Learn how official OAuth 2.0 scopes, AES token encryption, idempotent job pacing, and human approval keep your LinkedIn account compliant.',
-  },
-};
+    'How official LinkedIn OAuth 2.0 scopes, AES-256-GCM token encryption, idempotent job pacing, and human approval keep your account compliant.',
+});
 
 export default function LinkedInSafetyPage() {
   return (
@@ -67,9 +62,9 @@ export default function LinkedInSafetyPage() {
             How are OAuth tokens and private credentials handled?
           </h2>
           <p className="mt-3 text-base leading-relaxed text-slate-600">
-            OAuth access tokens are encrypted on the server before saving to PostgreSQL and are
-            never sent back to browser code, localStorage, or public logs. You can disconnect an
-            account anytime with one click inside Social Accounts.
+            OAuth access tokens are encrypted on the server using AES-256-GCM before saving to
+            PostgreSQL and are never sent back to browser code, localStorage, or public logs. You can
+            disconnect an account anytime with one click inside Social Accounts.
           </p>
         </section>
 
@@ -85,13 +80,13 @@ export default function LinkedInSafetyPage() {
       </div>
 
       <div className="mt-10 flex flex-wrap gap-4 text-sm font-semibold">
-        <Link href="/blog/is-linkedin-automation-safe" className="text-[#0a66c2] hover:underline">
+        <Link href="/blog/is-linkedin-automation-safe" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
           Read the full automation safety guide →
         </Link>
-        <Link href="/how-it-works" className="text-[#0a66c2] hover:underline">
-          See how the queue works →
+        <Link href="/security" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
+          Security &amp; Data details →
         </Link>
-        <Link href="/privacy" className="text-[#0a66c2] hover:underline">
+        <Link href="/privacy" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
           Privacy Policy →
         </Link>
       </div>

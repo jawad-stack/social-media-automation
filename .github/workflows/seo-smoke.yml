@@ -1,0 +1,23 @@
+name: SEO & GEO Smoke Guard
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 3 * * *'
+
+jobs:
+  seo-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run SEO & GEO smoke checks against live production
+        env:
+          TARGET_URL: ${{ vars.PUBLIC_SITE_URL || 'https://linkedin-autopilot-smoky.vercel.app' }}
+        run: node scripts/seo-smoke.mjs "$TARGET_URL"

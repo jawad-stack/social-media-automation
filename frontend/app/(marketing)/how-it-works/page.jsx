@@ -1,20 +1,15 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
+import { pageMeta } from '@/lib/meta';
 import { site } from '@/lib/site';
 
-export const metadata = {
-  title: 'How it works',
+export const metadata = pageMeta({
+  path: '/how-it-works',
+  title: `How ${site.name} Schedules LinkedIn Posts`,
   description:
-    'Connect your LinkedIn profile via OAuth, configure brand guidelines, review AI drafts in Content Studio, and publish on schedule.',
-  alternates: { canonical: '/how-it-works' },
-  openGraph: {
-    url: '/how-it-works',
-    title: `How it works | ${site.name}`,
-    description:
-      'Connect your LinkedIn profile via OAuth, configure brand guidelines, review AI drafts in Content Studio, and publish on schedule.',
-  },
-};
+    'Connect your LinkedIn profile via OAuth, configure brand guidelines, approve AI drafts in Content Studio, and publish on schedule in ~30 min/week.',
+});
 
 export default function HowItWorksPage() {
   return (
@@ -29,11 +24,12 @@ export default function HowItWorksPage() {
       <header className="max-w-3xl">
         <p className="text-xs font-medium text-slate-500">Last updated: {site.lastUpdated}</p>
         <h1 className="mt-2 text-4xl font-bold tracking-tight text-slate-900">
-          How {site.name} automates LinkedIn while keeping you in control
+          How {site.name} schedules LinkedIn posts while keeping you in control
         </h1>
         <p className="mt-4 text-lg leading-relaxed text-slate-600">
-          Connect your profile with official OAuth 2.0, set brand topics and cadence, review AI drafts
-          inside Content Studio, and let the database queue publish on your schedule.
+          Connect your profile with official OAuth 2.0, set separate brand topics and cadence,
+          approve AI-assisted drafts inside Content Studio in roughly 30 minutes a week, and let
+          the PostgreSQL queue publish on schedule.
         </p>
       </header>
 
@@ -47,70 +43,95 @@ export default function HowItWorksPage() {
         />
       </div>
 
-      <div className="mt-12 space-y-8">
+      <div className="mt-12 space-y-8 text-base leading-relaxed text-slate-700">
         <section className="rounded-xl border border-slate-200 bg-white p-7">
           <h2 className="text-2xl font-bold text-slate-900">
-            Step 1: Connect LinkedIn via official OAuth 2.0
+            Step 1: Connect LinkedIn safely via official OAuth 2.0
           </h2>
-          <p className="mt-3 text-base leading-relaxed text-slate-600">
+          <p className="mt-3">
             Sign in to your private workspace and authorize LinkedIn using the standard OAuth 2.0
-            consent screen. Only granted developer scopes are stored, encrypted with an application
-            encryption key on the server, and validated before every publishing job.
+            consent screen with CSRF state verification. Only the permissions approved for your
+            application (such as <code className="rounded bg-slate-100 px-1.5 py-0.5 text-sm">w_member_social</code>)
+            are stored, encrypted at rest with AES-256-GCM on the Express server, and verified prior
+            to every publish job.
           </p>
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-7">
           <h2 className="text-2xl font-bold text-slate-900">
-            Step 2: Configure separate brand voices and posting days
+            Step 2: Configure separate brand voices and non-overlapping weekly days
           </h2>
-          <p className="mt-3 text-base leading-relaxed text-slate-600">
-            Assign distinct content pillars, tone rules, hashtags, and weekly slots — for example,
-            Monday, Wednesday, and Friday for your personal profile, and Tuesday, Thursday, and
-            Saturday for your company page in your preferred timezone.
+          <p className="mt-3">
+            Define independent positioning, content pillars, hashtags, language rules, and target
+            publishing windows in Brand Settings. By default, personal posts schedule on Monday,
+            Wednesday, and Friday, while company page updates schedule on Tuesday, Thursday, and
+            Saturday in your preferred timezone.
           </p>
+          <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+            <Image
+              src="/images/calendar-workflow.png"
+              alt={`${site.name} split weekly content calendar separating personal and company slots`}
+              width={1200}
+              height={720}
+              className="h-auto w-full"
+            />
+          </div>
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-7">
           <h2 className="text-2xl font-bold text-slate-900">
-            Step 3: Review AI drafts and visual cards in Content Studio
+            Step 3: Review AI drafts, opening hooks, and visual cards (~30 min/week)
           </h2>
-          <p className="mt-3 text-base leading-relaxed text-slate-600">
-            Generate batches from public RSS topic ideas or a fresh brief, refine the opening hook,
-            attach a graphic card or multi-slide PDF carousel, and confirm the publish timestamp.
-            Duplicate-content checks compare drafts against your history so you never repeat yourself.
+          <p className="mt-3">
+            Pick ideas from the RSS research queue or enter your own engineering lesson inside
+            Content Studio. Gemini drafts a structured title, hook, body, and hashtags tailored to
+            that brand&apos;s guardrails; duplicate-similarity validation checks recent posts so hooks do
+            not repeat. You edit freely, optionally attach a rendered PNG graphic card or multi-page
+            PDF carousel, and approve the slot.
           </p>
+          <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+            <Image
+              src="/images/content-studio.png"
+              alt={`${site.name} Content Studio review panel for human editing and visual attachment`}
+              width={1200}
+              height={720}
+              className="h-auto w-full"
+            />
+          </div>
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-7">
           <h2 className="text-2xl font-bold text-slate-900">
-            Step 4: Automated worker delivery (or manual company staging)
+            Step 4: Automated worker delivery or manual company staging
           </h2>
-          <p className="mt-3 text-base leading-relaxed text-slate-600">
-            Scheduled workers check due PostgreSQL jobs, lock each row safely, verify scopes and
-            tokens, and publish via LinkedIn&apos;s Posts API with idempotency keys. Company pages without
-            approved API scopes stay organized in your copy-ready manual queue.
+          <p className="mt-3">
+            External scheduled workers wake the backend queue endpoint, claim due jobs safely with
+            database row locks and idempotency keys, and publish confirmed posts through
+            LinkedIn&apos;s Posts API. If company-page organization scopes are unapproved on your app,
+            company items stay queued in copy-ready manual mode with one-click Mark as Published
+            tracking.
           </p>
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-7">
           <h2 className="text-2xl font-bold text-slate-900">
-            What you control vs. what runs automatically
+            What stays human-controlled vs. what runs automatically?
           </h2>
           <div className="mt-4 grid gap-6 md:grid-cols-2">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">You always control</h3>
+              <h3 className="text-base font-semibold text-slate-900">What you always control</h3>
               <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-600">
-                <li>Brand positioning, voice boundaries, and allowed topics</li>
-                <li>Final copy approval, hook edits, and visual attachments</li>
-                <li>Schedule overrides, pauses, and account disconnection</li>
+                <li>Brand positioning, voice boundaries, and banned clichés</li>
+                <li>Final copy approval, factual checks, hook edits, and media cards</li>
+                <li>Weekly schedule adjustments, pauses, and account disconnection</li>
               </ul>
             </div>
             <div>
-              <h3 className="text-base font-semibold text-slate-900">Automated for you</h3>
+              <h3 className="text-base font-semibold text-slate-900">What runs automatically</h3>
               <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-600">
-                <li>Topic discovery from permitted tech feeds</li>
-                <li>Structured weekly batch drafting and format suggestions</li>
-                <li>Retry-safe official API publishing and failure notifications</li>
+                <li>Topic discovery from permitted public RSS &amp; tech feeds</li>
+                <li>Structured batch drafting and format rotation (text, image, carousel)</li>
+                <li>Idempotent API delivery, retry backoff, and activity logging</li>
               </ul>
             </div>
           </div>
@@ -118,14 +139,14 @@ export default function HowItWorksPage() {
       </div>
 
       <div className="mt-10 flex flex-wrap gap-4 text-sm font-semibold">
-        <Link href="/features" className="text-[#0a66c2] hover:underline">
+        <Link href="/features" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
           Review full feature set →
         </Link>
-        <Link href="/linkedin-safety" className="text-[#0a66c2] hover:underline">
+        <Link href="/linkedin-safety" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
           Read LinkedIn safety details →
         </Link>
-        <Link href="/pricing" className="text-[#0a66c2] hover:underline">
-          Check pricing plans →
+        <Link href="/pricing" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
+          Compare pricing plans →
         </Link>
       </div>
     </div>

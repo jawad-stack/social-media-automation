@@ -1,6 +1,6 @@
 import { getEnv } from '../../config/env.js';
 import { AUTH_COOKIE_NAME } from '../../middleware/auth.js';
-import { getAuthenticatedProfile, loginWithPassword } from './auth.service.js';
+import { loginWithPassword } from './auth.service.js';
 
 function getCookieOptions() {
   const env = getEnv();
@@ -34,14 +34,15 @@ export async function handleLogout(_req, res) {
   });
 }
 
-export async function handleMe(req, res, next) {
-  try {
-    const user = await getAuthenticatedProfile(req.user.id);
-    res.status(200).json({
-      success: true,
-      data: { user },
-    });
-  } catch (error) {
-    next(error);
-  }
+export async function handleMe(req, res) {
+  res.status(200).json({
+    success: true,
+    data: {
+      user: {
+        id: req.user.id,
+        email: req.user.email,
+        name: req.user.name,
+      },
+    },
+  });
 }

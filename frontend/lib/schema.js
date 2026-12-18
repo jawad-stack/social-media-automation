@@ -1,4 +1,17 @@
-import { site } from './site';
+import { founder, site } from './site';
+
+export const personSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  '@id': `${site.url}/#founder`,
+  name: founder.name,
+  jobTitle: founder.role,
+  description: founder.bio,
+  image: `${site.url}${founder.photo}`,
+  url: `${site.url}/about`,
+  sameAs: founder.sameAs,
+  worksFor: { '@id': `${site.url}/#organization` },
+};
 
 export const organizationSchema = {
   '@context': 'https://schema.org',
@@ -9,6 +22,7 @@ export const organizationSchema = {
   logo: `${site.url}/icon.png`,
   email: site.company.email,
   foundingDate: site.company.founded,
+  founder: { '@id': `${site.url}/#founder` },
   ...(site.sameAs.length > 0 ? { sameAs: site.sameAs } : {}),
 };
 
@@ -31,12 +45,15 @@ export const softwareSchema = {
   description: site.description,
   url: site.url,
   publisher: { '@id': `${site.url}/#organization` },
-  offers: {
-    '@type': 'Offer',
-    price: '0',
-    priceCurrency: 'USD',
-    description: 'Starter plan (free self-hosted & personal workspace)',
-  },
+  offers: [
+    {
+      '@type': 'Offer',
+      name: 'Starter Plan',
+      price: '0',
+      priceCurrency: 'USD',
+      description: 'Free Starter workspace for personal & company LinkedIn scheduling (bring your own Gemini API key)',
+    },
+  ],
 };
 
 export function faqSchema(items = []) {
@@ -67,7 +84,7 @@ export function breadcrumbSchema(crumbs = []) {
   };
 }
 
-export function articleSchema({ title, description, slug, published, updated, author }) {
+export function articleSchema({ title, description, slug, published, updated }) {
   return {
     '@context': 'https://schema.org',
     '@type': 'Article',
@@ -76,11 +93,7 @@ export function articleSchema({ title, description, slug, published, updated, au
     mainEntityOfPage: `${site.url}/blog/${slug}`,
     datePublished: published,
     dateModified: updated,
-    author: {
-      '@type': 'Person',
-      name: author?.name || site.company.founder.name,
-      ...(author?.url ? { url: author.url } : {}),
-    },
+    author: { '@id': `${site.url}/#founder` },
     publisher: { '@id': `${site.url}/#organization` },
     image: `${site.url}/blog/${slug}/opengraph-image`,
   };

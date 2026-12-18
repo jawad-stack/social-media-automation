@@ -1,18 +1,14 @@
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { ContactForm } from './ContactForm';
+import { pageMeta } from '@/lib/meta';
 import { site } from '@/lib/site';
 
-export const metadata = {
-  title: 'Contact',
-  description: `Get in touch with ${site.company.legalName} regarding ${site.name}, team setup, LinkedIn API safety, or support questions.`,
-  alternates: { canonical: '/contact' },
-  openGraph: {
-    url: '/contact',
-    title: `Contact | ${site.name}`,
-    description: `Get in touch with ${site.company.legalName} regarding ${site.name}, team setup, LinkedIn API safety, or support questions.`,
-  },
-};
+export const metadata = pageMeta({
+  path: '/contact',
+  title: `Contact ${site.name}`,
+  description: `Contact ${site.company.legalName} about ${site.name} support, billing questions, data deletion requests, partnerships, or security disclosures.`,
+});
 
 export default function ContactPage() {
   return (
@@ -25,54 +21,74 @@ export default function ContactPage() {
       />
 
       <header>
-        <h1 className="text-4xl font-bold tracking-tight text-slate-900">
-          Contact {site.company.legalName}
+        <p className="text-xs font-medium text-slate-500">Last updated: {site.lastUpdated}</p>
+        <h1 className="mt-2 text-4xl font-bold tracking-tight text-slate-900">
+          Contact {site.name} &amp; {site.company.legalName}
         </h1>
         <p className="mt-4 text-lg leading-relaxed text-slate-600">
-          Questions about onboarding, team plans, or self-hosted configuration? Send us a note
-          below or email{' '}
+          Send a message using the form below or email{' '}
           <a href={`mailto:${site.company.email}`} className="font-semibold text-[#0a66c2] hover:underline">
             {site.company.email}
           </a>
-          . We typically reply within 1–2 business days.
+          . Every inquiry is logged directly for founder review rather than routed into unmonitored
+          ticket queues.
         </p>
       </header>
 
       <div className="mt-10 grid gap-8 md:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-7 md:col-span-2">
-          <h2 className="mb-4 text-xl font-bold text-slate-900">Send a message</h2>
+          <h2 className="mb-4 text-xl font-bold text-slate-900">Send us a direct message</h2>
           <ContactForm />
         </div>
 
-        <aside className="space-y-5 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-700">
+        <aside className="space-y-6 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-700">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Direct email</h2>
-            <p className="mt-1">
-              <a href={`mailto:${site.company.email}`} className="text-[#0a66c2] hover:underline">
-                {site.company.email}
-              </a>
+            <h2 className="text-base font-semibold text-slate-900">Response times</h2>
+            <p className="mt-1.5 leading-relaxed text-slate-600">
+              {/* TODO (OWNER): Confirm official SLA window */}
+              We aim to respond to support, billing, and setup inquiries within 1 to 2 business
+              days (Monday–Friday, Asia/Karachi timezone).
             </p>
           </div>
+
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Company</h2>
-            <p className="mt-1">{site.company.legalName}</p>
+            <h2 className="text-base font-semibold text-slate-900">What to contact us about</h2>
+            <ul className="mt-2 list-disc space-y-1.5 pl-4 text-slate-600">
+              <li>Workspace onboarding &amp; OAuth setup help</li>
+              <li>Team pricing &amp; managed hosting inquiries</li>
+              <li>Account data export or deletion requests</li>
+              <li>Technical partnerships with {site.company.legalName}</li>
+              <li>
+                Security disclosures (or email{' '}
+                <a href={`mailto:${site.company.securityEmail}`} className="text-[#0a66c2] underline">
+                  {site.company.securityEmail}
+                </a>
+                )
+              </li>
+            </ul>
           </div>
+
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Helpful pages</h2>
-            <ul className="mt-2 space-y-1.5">
+            <h2 className="text-base font-semibold text-slate-900">Helpful references</h2>
+            <ul className="mt-2 flex flex-col">
               <li>
-                <Link href="/faq" className="text-[#0a66c2] hover:underline">
+                <Link href="/security" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
+                  Security &amp; Data overview
+                </Link>
+              </li>
+              <li>
+                <Link href="/status" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
+                  Service status
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
+                  Privacy Policy &amp; Cookies
+                </Link>
+              </li>
+              <li>
+                <Link href="/faq" className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline">
                   Frequently asked questions
-                </Link>
-              </li>
-              <li>
-                <Link href="/linkedin-safety" className="text-[#0a66c2] hover:underline">
-                  LinkedIn API safety
-                </Link>
-              </li>
-              <li>
-                <Link href="/pricing" className="text-[#0a66c2] hover:underline">
-                  Plan overview
                 </Link>
               </li>
             </ul>

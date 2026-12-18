@@ -1,24 +1,21 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
-import { organizationSchema } from '@/lib/schema';
-import { site } from '@/lib/site';
+import { organizationSchema, personSchema } from '@/lib/schema';
+import { founder, site } from '@/lib/site';
+import { pageMeta } from '@/lib/meta';
 
-export const metadata = {
-  title: `About ${site.company.legalName}`,
-  description: `Meet ${site.company.legalName}, the engineering team behind ${site.name}: why we built a calm, official-API AI assistant for LinkedIn publishing.`,
-  alternates: { canonical: '/about' },
-  openGraph: {
-    url: '/about',
-    title: `About ${site.company.legalName} | ${site.name}`,
-    description: `Meet ${site.company.legalName}, the engineering team behind ${site.name}: why we built a calm, official-API AI assistant for LinkedIn publishing.`,
-  },
-};
+export const metadata = pageMeta({
+  path: '/about',
+  title: `About ${site.name} & ${site.company.legalName}`,
+  description: `Meet ${founder.name} and ${site.company.legalName}, the engineers behind ${site.name}, our official-API publishing principles, and how to reach us.`,
+});
 
 export default function AboutPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
-      <JsonLd data={organizationSchema} />
+      <JsonLd data={[organizationSchema, personSchema]} />
       <MarketingBreadcrumbs
         crumbs={[
           { name: 'Home', path: '/' },
@@ -29,72 +26,124 @@ export default function AboutPage() {
       <header>
         <p className="text-xs font-medium text-slate-500">Last updated: {site.lastUpdated}</p>
         <h1 className="mt-2 text-4xl font-bold tracking-tight text-slate-900">
-          About {site.company.legalName}
+          About {site.name} and {site.company.legalName}
         </h1>
         <p className="mt-4 text-lg leading-relaxed text-slate-600">
-          {site.name} is an AI tool by {site.company.legalName} that helps founders, software
-          engineers, consultants, and B2B teams plan, write, schedule, and review LinkedIn posts
-          without shortcuts or synthetic hype.
+          {site.name} is an AI tool for LinkedIn built by {site.company.legalName} that helps
+          founders, senior engineers, consultants, and B2B teams plan, write, review, and schedule
+          posts through official APIs without shortcuts or synthetic hype.
         </p>
       </header>
 
-      <div className="mt-10 space-y-8">
+      <div className="mt-10 space-y-8 text-base leading-relaxed text-slate-700">
+        <section className="rounded-xl border border-slate-200 bg-white p-7">
+          <h2 className="text-2xl font-bold text-slate-900">Who builds {site.name}?</h2>
+          <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-start">
+            <Image
+              src={founder.photo}
+              alt={`${founder.name}, ${founder.role} at ${site.company.legalName}`}
+              width={96}
+              height={96}
+              className="h-24 w-24 shrink-0 rounded-2xl border border-slate-200 object-cover"
+            />
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">{founder.name}</h3>
+              <p className="text-sm font-medium text-[#0a66c2]">{founder.role}</p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{founder.bio}</p>
+              <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold">
+                {founder.sameAs.map((profileUrl) => (
+                  <a
+                    key={profileUrl}
+                    href={profileUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-11 items-center text-[#0a66c2] hover:underline"
+                  >
+                    Founder profile on LinkedIn →
+                  </a>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-7">
+          <h2 className="text-2xl font-bold text-slate-900">Why does {site.name} exist?</h2>
+          <p className="mt-3">
+            Busy engineers and technical founders rarely stop writing because they lack practical
+            experience. They stop posting consistently because topic ideation, adapting updates for
+            two different brand voices (personal profile versus company page), rendering clean
+            visual cards, and converting sprint notes into scheduled posts steals hours from deep
+            engineering work.
+          </p>
+          <p className="mt-3">
+            We built {site.name} first for our own daily workflows at {site.company.legalName}: a
+            single database-backed system that gathers updates from public RSS technology feeds,
+            drafts structured posts in distinct brand voices, builds matching graphic cards or PDF
+            carousels, and keeps human approval directly in front of every scheduled job.
+          </p>
+        </section>
+
         <section className="rounded-xl border border-slate-200 bg-white p-7">
           <h2 className="text-2xl font-bold text-slate-900">
-            Why did {site.company.legalName} build {site.name}?
+            How does it publish safely on LinkedIn?
           </h2>
-          <p className="mt-3 text-base leading-relaxed text-slate-600">
-            Busy engineers and founders rarely miss LinkedIn because they have nothing to say —
-            they miss weeks because topic ideation, formatting graphic cards, keeping personal and
-            company voices separate, and scheduling across timezones eat too much focus. We built{' '}
-            {site.name} as a modular, database-backed workspace that respects LinkedIn&apos;s official
-            APIs and keeps humans in final control of every post.
+          <p className="mt-3">
+            Every connection uses LinkedIn&apos;s official OAuth 2.0 developer authorization with CSRF
+            state validation and granted scope checks (such as{' '}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-sm">w_member_social</code>).
+            Access tokens remain encrypted at rest with AES-256-GCM on our Express backend. When
+            organization API permissions are unavailable, we disable automatic company posting and
+            provide a complete copy-ready manual queue rather than risking account restrictions.
+          </p>
+          <p className="mt-3">
+            Read the complete technical model on our{' '}
+            <Link href="/linkedin-safety" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
+              LinkedIn safety page
+            </Link>{' '}
+            and{' '}
+            <Link href="/security" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
+              Security &amp; Data overview
+            </Link>
+            .
           </p>
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-7">
-          <h2 className="text-2xl font-bold text-slate-900">Who leads {site.company.legalName}?</h2>
-          <p className="mt-3 text-base leading-relaxed text-slate-600">
-            {site.company.legalName} was founded in {site.company.founded} by{' '}
-            <strong>{site.company.founder.name}</strong> ({site.company.founder.role}), focused on
-            full-stack web software, workflow automation, custom business systems, and practical AI
-            engineering. Based in Pakistan ({site.company.country}), we build clean software tools
-            and digital systems for growing organizations.
+          <h2 className="text-2xl font-bold text-slate-900">What will we never build?</h2>
+          <p className="mt-3">
+            We refuse to ship Chrome session-cookie hijackers, headless scraping bots, automated
+            connection-request spammers, fake engagement pods, or synthetic review widgets.{' '}
+            {site.name} is an independent software tool and is not endorsed by or affiliated with
+            LinkedIn Corporation. Every feature is designed around long-term professional
+            credibility.
           </p>
-          <p className="mt-3 text-sm text-slate-600">
-            Connect with{' '}
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-7">
+          <h2 className="text-2xl font-bold text-slate-900">
+            Where is {site.company.legalName} based and how can you reach us?
+          </h2>
+          <p className="mt-3">
+            {site.company.legalName} was founded in {site.company.founded} and operates out of
+            Pakistan ({site.company.country}), building full-stack web applications, custom
+            business automation software, and AI-assisted productivity workflows for teams globally.
+          </p>
+          <p className="mt-3">
+            You can reach us directly at{' '}
             <a
-              href={site.company.founder.linkedinUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="font-semibold text-[#0a66c2] hover:underline"
+              href={`mailto:${site.company.email}`}
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
             >
-              {site.company.founder.name} on LinkedIn →
-            </a>
+              {site.company.email}
+            </a>{' '}
+            or submit an inquiry on our{' '}
+            <Link href="/contact" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
+              Contact page
+            </Link>
+            .
           </p>
         </section>
-
-        <section className="rounded-xl border border-slate-200 bg-white p-7">
-          <h2 className="text-2xl font-bold text-slate-900">Our engineering principles</h2>
-          <ul className="mt-3 list-disc space-y-2 pl-5 text-base text-slate-600">
-            <li>Official APIs only — zero scraping, browser extensions, or fake engagement.</li>
-            <li>Honest reporting — real published logs and authorized metrics, never fabricated numbers.</li>
-            <li>Brand separation — independent prompts, pillars, and calendars per destination.</li>
-            <li>Calm reliability — idempotent worker queues built for real-world deployment.</li>
-          </ul>
-        </section>
-      </div>
-
-      <div className="mt-10 flex flex-wrap gap-4 text-sm font-semibold">
-        <Link href="/features" className="text-[#0a66c2] hover:underline">
-          Explore product features →
-        </Link>
-        <Link href="/linkedin-safety" className="text-[#0a66c2] hover:underline">
-          Read LinkedIn safety architecture →
-        </Link>
-        <Link href="/contact" className="text-[#0a66c2] hover:underline">
-          Contact our team →
-        </Link>
       </div>
     </div>
   );
