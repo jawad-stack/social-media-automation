@@ -131,6 +131,38 @@ export default function PricingPage() {
           multi-brand approval workflows configured on your infrastructure, reach out via our
           Contact page for a transparent scoped estimate before committing anything.
         </p>
+        <h3 className="mt-5 text-base font-bold text-slate-900">
+          What is always free with zero sign-up required?
+        </h3>
+        <p className="mt-1.5">
+          Every public engineering guide in our Blog, every sourced tool comparison against Buffer,
+          Taplio, and AuthoredUp, our downloadable Weekly Content Calendar and Hook Formula CSV
+          templates, the browser-side LinkedIn Post Formatter &amp; See-More Preview, and the
+          rate-limited public LinkedIn Hook Generator (up to 20 AI hook requests per IP per day) are
+          open to everyone at no charge.
+        </p>
+        <p className="mt-2">
+          Organizations evaluating Starter against commercial subscriptions can also inspect our{' '}
+          <Link href="/compare/postcadence-vs-buffer" className="font-semibold text-[#0a66c2] underline">
+            PostCadence vs Buffer breakdown
+          </Link>
+          , read{' '}
+          <Link href="/compare/postcadence-vs-taplio" className="font-semibold text-[#0a66c2] underline">
+            PostCadence vs Taplio
+          </Link>
+          , or review our{' '}
+          <Link href="/security" className="font-semibold text-[#0a66c2] underline">
+            Security &amp; Data overview
+          </Link>{' '}
+          and{' '}
+          <Link href="/terms" className="font-semibold text-[#0a66c2] underline">
+            Terms of Service
+          </Link>{' '}
+          before connecting any OAuth account. Everything you schedule stays exportable in plain
+          Markdown or CSV without cancellation penalties or multi-month contracts. For custom team
+          setups covering multiple LinkedIn writers or agency clients, tell us your target weekly
+          cadence on our Contact page and we will respond with a straightforward implementation plan.
+        </p>
       </section>
 
       <div className="mt-8 flex flex-wrap gap-3">

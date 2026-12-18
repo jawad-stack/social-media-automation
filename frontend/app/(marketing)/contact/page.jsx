@@ -52,6 +52,21 @@ export default function ContactPage() {
               write from the email address associated with your workspace so we can verify
               ownership cleanly before clearing database records.
             </p>
+            <p className="mt-3">
+              Please avoid sending plaintext secrets, LinkedIn access tokens, database connection
+              strings, or Gemini API keys through email or public forms. Every submission sent via
+              the form above is validated server-side with strict schema limits and rate-limited by
+              IP address inside PostgreSQL so legitimate support messages never get lost in spam.
+              You can also check planned releases inside our{' '}
+              <Link href="/changelog" className="font-semibold text-[#0a66c2] underline">
+                Changelog
+              </Link>{' '}
+              or read common questions in the{' '}
+              <Link href="/faq" className="font-semibold text-[#0a66c2] underline">
+                FAQ
+              </Link>{' '}
+              while waiting for a reply.
+            </p>
           </div>
         </div>
 

@@ -195,14 +195,28 @@ export default function FeaturesPage() {
             For teams running multiple destinations, optional Meta Graph integration extends the
             exact same PNG graphic card and slide-image pipeline cleanly to connected Facebook Pages
             and Instagram Business accounts while preserving LinkedIn safety rules independently.
-            Explore our{' '}
+          </p>
+          <p className="mt-3 text-base leading-relaxed text-slate-600">
+            Unlike bulky multi-tenant growth suites built around cold DM sequences or viral
+            post templates, every module in {site.name} focuses on calm, predictable execution:
+            structured Gemini outputs validated with Zod before reaching your database, explicit
+            manual staging queues when organization API scopes are pending approval, AES-256-GCM
+            encrypted token storage at rest, and transparent analytics that never invent estimated
+            metrics when upstream API permissions are limited. Explore our{' '}
             <Link
               href="/pricing"
               className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
             >
               Starter &amp; Team pricing options
-            </Link>{' '}
-            or test your first headlines with the{' '}
+            </Link>
+            , read{' '}
+            <Link
+              href="/compare/postcadence-vs-taplio"
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
+            >
+              how {site.name} compares to Taplio
+            </Link>
+            , or inspect post formatting inside our{' '}
             <Link
               href="/tools/linkedin-post-formatter"
               className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
@@ -211,6 +225,12 @@ export default function FeaturesPage() {
             </Link>
             .
           </p>
+          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm text-slate-600">
+            <li>Supported formats: plain text updates, high-contrast PNG graphic cards, and structured 5–7 slide PDF carousels ready for document upload.</li>
+            <li>Supported languages: primary English drafting with optional Urdu or bilingual localization whenever explicitly configured per brand.</li>
+            <li>Supported safety checks: CSRF OAuth state verification, same-day schedule collision warnings, duplicate similarity checks, and permanent stops on 401/403 API errors.</li>
+            <li>Supported workspaces: separate voice rules, hashtags, target audiences, and publishing timezones per connected brand identity.</li>
+          </ul>
         </section>
       </div>
 

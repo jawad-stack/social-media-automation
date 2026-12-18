@@ -128,7 +128,9 @@ export default function AboutPage() {
           <p className="mt-3">
             {site.company.legalName} was founded in {site.company.founded} and operates out of
             Pakistan ({site.company.country}), building full-stack web applications, custom
-            business automation software, and AI-assisted productivity workflows for teams globally.
+            business automation software, school administration systems, and AI-assisted
+            productivity workflows for growing organizations globally. Our focus is building tools
+            we actively rely on in production rather than shipping synthetic demos.
           </p>
           <p className="mt-3">
             You can reach us directly at{' '}
@@ -153,17 +155,25 @@ export default function AboutPage() {
           <p className="mt-3">
             Every engineering guide and comparison published on this site is reviewed against
             live implementation code and linked primary sources before publication, carrying a visible
-            reviewer attribution and update date. Product updates are logged honestly inside our{' '}
+            reviewer attribution and update date. Competitors mentioned in our comparison pages are
+            evaluated fairly with explicit sources linking back to their public pricing and feature
+            documentation, alongside a clear &ldquo;checked on&rdquo; verification date and honest
+            scenarios where their tool is the better fit. Product updates are logged transparently
+            inside our{' '}
             <Link href="/changelog" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
               Changelog
             </Link>{' '}
-            and operational telemetry sits openly under{' '}
+            and operational health notes sit openly under{' '}
             <Link href="/status" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
               Service Status
             </Link>
-            . Explore how our drafting tools work firsthand in{' '}
+            . Explore how our drafting, scheduling, and visual card tools work firsthand in{' '}
             <Link href="/features" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
               Features
+            </Link>{' '}
+            or try the{' '}
+            <Link href="/tools/linkedin-hook-generator" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
+              free LinkedIn Hook Generator
             </Link>
             .
           </p>

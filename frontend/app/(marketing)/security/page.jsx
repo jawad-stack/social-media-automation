@@ -114,10 +114,31 @@ export default function SecurityPage() {
             write to diagnostic logs.
           </p>
           <p className="mt-3">
-            You can disconnect connected social accounts immediately inside your workspace to
-            clear stored OAuth tokens, or inspect recent platform updates in the{' '}
+            We also apply strict architectural separation between public content and authenticated
+            operator endpoints. Public Next.js marketing pages never load user session cookies or
+            call authenticated workspace routes, while `/app/*` is protected both on the edge by
+            instant server middleware redirects and on the backend by cryptographic JWT signature
+            verification on every request. Scheduled worker routes require a dedicated timing-safe
+            shared secret header (`x-worker-secret`) separate from user logins, and public forms use
+            IP rate limiting alongside strict Zod payload bounds to prevent database abuse. Security
+            headers including Content Security Policy, `X-Frame-Options: DENY`,
+            `X-Content-Type-Options: nosniff`, and strict referrer policies ship across public and
+            workspace responses.
+          </p>
+          <p className="mt-3">
+            In addition to token encryption, all background job execution endpoints validate a
+            dedicated shared worker secret header using constant-time comparison so unauthenticated
+            callers cannot trigger queue processing. Database connections run exclusively over
+            encrypted TLS channels on managed Neon PostgreSQL with strict least-privilege schema
+            access scoped only to backend API processes. You can disconnect connected social accounts
+            immediately inside your workspace to clear stored OAuth tokens, or inspect recent platform
+            updates in the{' '}
             <Link href="/changelog" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
               Changelog
+            </Link>{' '}
+            and operational health details under{' '}
+            <Link href="/status" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
+              Service Status
             </Link>
             . To report a security issue or request full account data erasure, email{' '}
             <a

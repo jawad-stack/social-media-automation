@@ -146,13 +146,27 @@ export default function HowItWorksPage() {
             Many creators start on affordable or free-tier hosting where Node processes sleep
             between requests. Instead of relying on fragile in-memory timers that wipe on every
             restart, {site.name} persists every due publishing slot inside PostgreSQL alongside
-            a unique idempotency key and lock timestamp. An external GitHub Actions cron workflow
-            triggers the protected worker endpoint on schedule, claims unlocked due posts, executes
-            official API publishing only when permissions verify cleanly, and stops permanently on
-            expired credentials so nothing ever double-posts.
+            builds due slots inside PostgreSQL alongside a unique idempotency key and lock
+            timestamp. An external GitHub Actions cron workflow triggers the protected worker
+            endpoint on schedule, claims unlocked due posts, executes official API publishing only
+            when permissions verify cleanly, and stops permanently on expired credentials so nothing
+            ever double-posts.
           </p>
           <p className="mt-3">
-            Ready to try the workflow yourself? Start with our{' '}
+            Once a post publishes, its confirmed LinkedIn post URN and external timestamp are saved
+            directly to PostgreSQL alongside structured audit logs. If a token nears expiration or
+            a LinkedIn scope is absent — such as unapproved company organization scopes — the system
+            surfaces a clear dashboard notification and preserves that post inside your copy-ready
+            manual queue with attached PNG or PDF downloads so you can publish natively in under a
+            minute and record completion cleanly.
+          </p>
+          <p className="mt-3">
+            Typical weekly maintenance takes around 30 minutes: five minutes triaging three RSS or
+            sprint topics, ten minutes editing structured drafts and hooks, ten minutes inspecting
+            rendered media cards and mobile truncation, and five minutes confirming non-overlapping
+            slots across Monday through Saturday. No open browser tabs or desktop reminders are
+            needed once posts enter the database queue; every run writes clear timestamps and errors
+            to Activity Logs for fast operator review. Ready to try it right now? Test ideas inside our{' '}
             <Link
               href="/tools/linkedin-hook-generator"
               className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
