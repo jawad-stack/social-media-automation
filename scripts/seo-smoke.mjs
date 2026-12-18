@@ -61,7 +61,11 @@ function countWords(html) {
 for (const path of PAGES) {
   const res = await get(path);
   const html = await res.text();
-  const title = (html.match(/<title[^>]*>([^<]*)/i) || [])[1] ?? '';
+  const rawTitle = (html.match(/<title[^>]*>([^<]*)/i) || [])[1] ?? '';
+  const title = rawTitle
+    .replace(/&amp;/g, '&')
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"');
 
   if (res.status !== 200) {
     fail.push(`${path} -> HTTP ${res.status}`);

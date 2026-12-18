@@ -10,7 +10,12 @@
     { "label": "Buffer Official Site", "url": "https://buffer.com" },
     { "label": "Buffer Official Pricing Page", "url": "https://buffer.com/pricing" }
   ],
-  "summary": "PostCadence is specialized around LinkedIn content operations — pairing RSS tech research, voice-separated personal and company AI drafting, PNG/PDF visual cards, and official scheduling. Buffer is a mature general-purpose social scheduler built to queue posts across many networks simultaneously.",
+  "summary": "PostCadence is built specifically around technical and B2B LinkedIn content operations — pairing permitted RSS technology research, voice-separated personal and company AI drafting, server-rendered PNG/PDF visual cards, and official scheduling. Buffer is a veteran general-purpose social scheduler designed to publish across many different social networks cleanly from one universal queue. Choosing between them depends on whether you want broad multi-network coverage or LinkedIn-first editorial guardrails and visual slide rendering.",
+  "deepDiveHeading": "How do PostCadence and Buffer compare for weekly LinkedIn operations?",
+  "deepDiveParagraphs": [
+    "Buffer has earned wide trust over the past decade by doing one thing reliably: giving individuals and marketing teams an uncluttered multi-network composer to queue text, image, and video updates across half a dozen social platforms. If your workflow splits equal energy across X, Pinterest, Mastodon, YouTube Shorts, and LinkedIn, consolidating everything into Buffer's channel queues simplifies cross-channel coordination immediately.",
+    "PostCadence approaches the problem from the opposite angle — treating LinkedIn personal profiles and company pages as distinct long-form B2B publishing channels rather than another cross-post target. Instead of typing cold drafts into a generic box, technical writers start from real RSS technology updates, enforce separated personal versus company brand prompts with anti-hype guards, check daily same-profile schedule collisions, render matching PNG graphic cards or 5-to-7-slide PDF carousels server-side, and schedule calmly onto PostgreSQL queues without paying per connected profile."
+  ],
   "rows": [
     {
       "dimension": "LinkedIn publishing method",
@@ -88,23 +93,23 @@
     "You want a quick free tier solely for basic cross-posting without running your own Gemini API key or self-hosted worker.",
     "Your team needs Buffer's multi-channel analytics reporting and Shopify/Zapier ecosystem integrations."
   ],
-  "migrationNotes": "To move your LinkedIn schedule from Buffer to PostCadence, review Buffer's active Sent/Queued list and export your upcoming post copy and media files. Configure your Personal and Company brands inside PostCadence so Monday/Wednesday/Friday and Tuesday/Thursday/Saturday cadences reflect your audience's working timezone. Authorize your personal LinkedIn account through OAuth 2.0, import pending drafts into Content Studio, regenerate or attach PDF carousels, and pause your Buffer LinkedIn queue slots once verified.",
+  "migrationNotes": "Moving your LinkedIn calendar from Buffer to PostCadence is straightforward and preserves full schedule control. Open your Buffer Sent and Queued tabs for LinkedIn, export or copy pending post captions alongside any external media attachments, and clear duplicate drafts before switching tools. Inside PostCadence Brand Settings, configure separate positioning prompts, pillars, hashtags, and non-overlapping weekday schedules (for example Monday, Wednesday, and Friday for your personal LinkedIn profile, and Tuesday, Thursday, and Saturday for your company page in your preferred audience timezone). Connect your personal LinkedIn profile via official OAuth 2.0 in Social Accounts, import upcoming text into Content Studio, generate optional PNG graphic cards or multi-slide PDF carousels where needed, and pause your Buffer LinkedIn queue slots once verified.",
   "faq": [
     {
       "q": "Does Buffer support LinkedIn PDF carousels?",
-      "a": "Buffer allows uploading PDF documents you build externally, whereas PostCadence can generate structured multi-slide PDF carousels and matching PNG cards directly inside Content Studio."
+      "a": "Buffer lets you upload PDF documents created in external tools like Canva or Figma, whereas PostCadence generates structured 5–7 slide PDF carousels and matching PNG graphic cards directly inside Content Studio from post bullets."
     },
     {
-      "q": "Can I use Buffer for Instagram or X while using PostCadence for LinkedIn?",
-      "a": "Yes. Many teams keep specialized tools for LinkedIn while maintaining a multi-network queue elsewhere, though PostCadence also supports optional Meta Facebook Page and Instagram Business publishing."
+      "q": "Can I use Buffer for non-LinkedIn networks while using PostCadence for LinkedIn?",
+      "a": "Yes. Many teams pair Buffer for broad cross-network updates with PostCadence for structured LinkedIn personal and company voices, though PostCadence also includes optional Facebook Page and Instagram Business support."
     },
     {
       "q": "Does PostCadence charge per connected social channel like Buffer?",
-      "a": "No. PostCadence's Starter tier covers personal and company brand workflows under one workspace rather than billing per channel."
+      "a": "No. PostCadence's Starter tier covers personal and company brand workflows under one workspace ($0/month with your own Gemini key) rather than billing per individual channel."
     },
     {
-      "q": "Where do I confirm Buffer's current per-channel pricing?",
-      "a": "Visit Buffer's official pricing page for up-to-date Essentials, Team, and Agency rates."
+      "q": "What happens if my LinkedIn app doesn't have organization publishing permissions yet?",
+      "a": "Unlike general schedulers that simply fail to post without org scopes, PostCadence keeps company page schedules working in copy-ready manual mode with one-click status tracking until official approval lands."
     }
   ]
 }

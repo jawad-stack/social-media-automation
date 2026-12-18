@@ -2,11 +2,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { pageMeta } from '@/lib/meta';
+import { fitTitle } from '@/lib/seo-title';
 import { site } from '@/lib/site';
 
 export const metadata = pageMeta({
   path: '/how-it-works',
-  title: `How ${site.name} Schedules LinkedIn Posts`,
+  title: fitTitle(`How ${site.name} Schedules LinkedIn Posts`),
   description:
     'Connect your LinkedIn profile via OAuth, configure brand guidelines, approve AI drafts in Content Studio, and publish on schedule in ~30 min/week.',
 });
@@ -135,6 +136,38 @@ export default function HowItWorksPage() {
               </ul>
             </div>
           </div>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-7">
+          <h2 className="text-2xl font-bold text-slate-900">
+            How do scheduled posts survive free-tier server restarts?
+          </h2>
+          <p className="mt-3">
+            Many creators start on affordable or free-tier hosting where Node processes sleep
+            between requests. Instead of relying on fragile in-memory timers that wipe on every
+            restart, {site.name} persists every due publishing slot inside PostgreSQL alongside
+            a unique idempotency key and lock timestamp. An external GitHub Actions cron workflow
+            triggers the protected worker endpoint on schedule, claims unlocked due posts, executes
+            official API publishing only when permissions verify cleanly, and stops permanently on
+            expired credentials so nothing ever double-posts.
+          </p>
+          <p className="mt-3">
+            Ready to try the workflow yourself? Start with our{' '}
+            <Link
+              href="/tools/linkedin-hook-generator"
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
+            >
+              free LinkedIn Hook Generator
+            </Link>{' '}
+            or check preview truncation in the{' '}
+            <Link
+              href="/tools/linkedin-post-formatter"
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
+            >
+              LinkedIn Post Formatter
+            </Link>
+            .
+          </p>
         </section>
       </div>
 

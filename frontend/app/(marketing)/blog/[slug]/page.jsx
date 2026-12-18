@@ -26,7 +26,7 @@ export async function generateMetadata({ params }) {
     path: `/blog/${slug}`,
     title: fitTitle(post.seoTitle || post.title),
     description: post.description,
-    image: `/blog/${slug}/opengraph-image`,
+    useRouteOgImage: true,
     type: 'article',
     publishedTime: post.publishedAt || post.published_at,
     modifiedTime: post.updatedAt || post.updated_at,

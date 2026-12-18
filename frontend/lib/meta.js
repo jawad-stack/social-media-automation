@@ -5,14 +5,21 @@ export function pageMeta({
   title,
   description,
   image = '/opengraph-image',
+  useRouteOgImage = false,
   type = 'website',
   publishedTime,
   modifiedTime,
 }) {
   const resolvedTitle =
     typeof title === 'string'
-      ? `${title} | ${site.name}`
-      : title?.absolute || `${site.name} – ${site.tagline}`;
+      ? title.toLowerCase().includes(site.name.toLowerCase())
+        ? title
+        : `${title} | ${site.name}`
+      : title?.absolute || `${site.name} - ${site.tagline}`;
+
+  const ogImages = useRouteOgImage
+    ? undefined
+    : [{ url: image, width: 1200, height: 630, alt: resolvedTitle }];
 
   return {
     title,
@@ -27,13 +34,13 @@ export function pageMeta({
       type,
       ...(publishedTime ? { publishedTime } : {}),
       ...(modifiedTime ? { modifiedTime } : {}),
-      images: [{ url: image, width: 1200, height: 630, alt: resolvedTitle }],
+      ...(ogImages ? { images: ogImages } : {}),
     },
     twitter: {
       card: 'summary_large_image',
       title: resolvedTitle,
       description,
-      images: [image],
+      ...(useRouteOgImage ? {} : { images: [image] }),
     },
   };
 }

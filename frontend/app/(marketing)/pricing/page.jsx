@@ -3,11 +3,12 @@ import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
 import { pageMeta } from '@/lib/meta';
 import { faqSchema } from '@/lib/schema';
+import { fitTitle } from '@/lib/seo-title';
 import { site } from '@/lib/site';
 
 export const metadata = pageMeta({
   path: '/pricing',
-  title: `${site.name} Pricing – Free Plan & Teams`,
+  title: fitTitle(`${site.name} Pricing - Free Plan & Teams`),
   description:
     'Start free on the Starter plan for personal profiles and company page staging. See exact included limits, bring-your-own-key setup, and billing FAQ.',
 });
@@ -116,11 +117,19 @@ export default function PricingPage() {
       </section>
 
       <section className="mt-8 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm leading-relaxed text-slate-700">
-        <h2 className="text-lg font-bold text-slate-900">Transparent infrastructure notes</h2>
+        <h2 className="text-lg font-bold text-slate-900">Transparent infrastructure &amp; cost philosophy</h2>
         <p className="mt-2">
           Starter works seamlessly on free-tier Postgres (Neon), Node hosting (Render), Next.js
           hosting (Vercel), and scheduled GitHub Actions worker triggers — keeping monthly platform
           overhead minimal while maintaining encrypted OAuth tokens and full database backups.
+        </p>
+        <p className="mt-3">
+          Because Starter uses your own Google Gemini API key from Google AI Studio, you never pay
+          an inflated seat markup just to run weekly topic research and draft generation. You keep
+          direct ownership of your workspace data, brand prompt templates, and generated media
+          buffers at every step. If your organization wants guided deployment, custom branding, or
+          multi-brand approval workflows configured on your infrastructure, reach out via our
+          Contact page for a transparent scoped estimate before committing anything.
         </p>
       </section>
 

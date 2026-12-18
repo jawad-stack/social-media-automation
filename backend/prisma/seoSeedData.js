@@ -710,9 +710,9 @@ Before connecting your personal profile or company page to *any* third-party pub
 
 Sustainable social automation respects both LinkedIn's technical boundaries and your readers' intelligence. When your publishing engine runs strictly through official OAuth 2.0 developer APIs, keeps access tokens encrypted server-side, honors missing organization permissions with transparent manual fallback, paces posts cleanly across separate weekdays, and protects human review before publishing, automation strengthens long-term account trust instead of putting years of professional network equity at risk.
 
-You never need Chrome session extensions, cookie hacks, or aggressive outreach scripts to show up reliably three times a week for your personal audience and three times a week for your company. Build clean operational habits, connect strictly through official APIs, and publish honest engineering and business value steadily over quarters.
+You never need Chrome session extensions, cookie hacks, or aggressive outreach scripts to show up reliably three times a week for your personal audience and three times a week for your company. Build clean operational habits, connect strictly through official APIs, keep private reasoning and sensitive tokens isolated behind authenticated endpoints, rotate your weekly mix across crisp text insights, visual graphic cards, and structured PDF carousels, and publish honest engineering and business value steadily over quarters.
 
-Review our complete [Security & Data Architecture](/security), inspect [how PostCadence works end to end](/how-it-works), or verify mobile post truncation cleanly in our [free LinkedIn Post Formatter](/tools/linkedin-post-formatter).`,
+Review our complete [Security & Data Architecture](/security), inspect [how PostCadence works end to end](/how-it-works), verify [our pricing & workspace limits](/pricing), or check mobile post truncation cleanly in our [free LinkedIn Post Formatter](/tools/linkedin-post-formatter).`,
   },
   {
     slug: 'linkedin-personal-profile-vs-company-page',

@@ -5,10 +5,11 @@ import { JsonLd } from '@/components/JsonLd';
 import { organizationSchema, personSchema } from '@/lib/schema';
 import { founder, site } from '@/lib/site';
 import { pageMeta } from '@/lib/meta';
+import { fitTitle } from '@/lib/seo-title';
 
 export const metadata = pageMeta({
   path: '/about',
-  title: `About ${site.name} & ${site.company.legalName}`,
+  title: fitTitle(`About ${site.name} & ${site.company.legalName}`),
   description: `Meet ${founder.name} and ${site.company.legalName}, the engineers behind ${site.name}, our official-API publishing principles, and how to reach us.`,
 });
 
@@ -140,6 +141,29 @@ export default function AboutPage() {
             or submit an inquiry on our{' '}
             <Link href="/contact" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
               Contact page
+            </Link>
+            .
+          </p>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-slate-50 p-7">
+          <h2 className="text-2xl font-bold text-slate-900">
+            How do we verify quality across articles and releases?
+          </h2>
+          <p className="mt-3">
+            Every engineering guide and comparison published on this site is reviewed against
+            live implementation code and linked primary sources before publication, carrying a visible
+            reviewer attribution and update date. Product updates are logged honestly inside our{' '}
+            <Link href="/changelog" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
+              Changelog
+            </Link>{' '}
+            and operational telemetry sits openly under{' '}
+            <Link href="/status" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
+              Service Status
+            </Link>
+            . Explore how our drafting tools work firsthand in{' '}
+            <Link href="/features" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
+              Features
             </Link>
             .
           </p>

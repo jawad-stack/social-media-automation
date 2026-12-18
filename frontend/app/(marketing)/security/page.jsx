@@ -98,20 +98,36 @@ export default function SecurityPage() {
 
         <section className="rounded-xl border border-slate-200 bg-white p-7">
           <h2 className="text-2xl font-bold text-slate-900">
-            Data retention, deletion &amp; vulnerability disclosure
+            Data retention, session security &amp; vulnerability disclosure
           </h2>
           <p className="mt-3">
+            Authenticated dashboard sessions use first-party <code className="rounded bg-slate-100 px-1 py-0.5 text-sm">HttpOnly</code>,{' '}
+            <code className="rounded bg-slate-100 px-1 py-0.5 text-sm">SameSite=Lax</code> JWT cookies
+            validated strictly in Express on every private API request. Public marketing pages,
+            blog guides, and free utilities run without requiring session cookies or hidden third-party
+            advertising trackers.
+          </p>
+          <p className="mt-3">
+            Backend API responses automatically include <code className="rounded bg-slate-100 px-1 py-0.5 text-sm">X-Robots-Tag: noindex, nofollow</code>,
+            strict CORS origin allowlists, request rate limiting across authentication and public
+            endpoints, and structured log redaction so secrets, OAuth tokens, and passwords never
+            write to diagnostic logs.
+          </p>
+          <p className="mt-3">
             You can disconnect connected social accounts immediately inside your workspace to
-            clear stored OAuth tokens. To report a security issue or request full account data
-            erasure, email{' '}
+            clear stored OAuth tokens, or inspect recent platform updates in the{' '}
+            <Link href="/changelog" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
+              Changelog
+            </Link>
+            . To report a security issue or request full account data erasure, email{' '}
             <a
               href={`mailto:${site.company.securityEmail}`}
-              className="font-semibold text-[#0a66c2] underline"
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
             >
               {site.company.securityEmail}
             </a>{' '}
-            or contact us through{' '}
-            <Link href="/contact" className="font-semibold text-[#0a66c2] underline">
+            or reach us via{' '}
+            <Link href="/contact" className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline">
               the Contact page
             </Link>
             .

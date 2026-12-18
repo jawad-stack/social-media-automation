@@ -2,11 +2,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { pageMeta } from '@/lib/meta';
+import { fitTitle } from '@/lib/seo-title';
 import { site } from '@/lib/site';
 
 export const metadata = pageMeta({
   path: '/features',
-  title: 'AI LinkedIn Post Writer & Scheduler Features',
+  title: fitTitle('AI LinkedIn Writer & Scheduler Features'),
   description:
     'Voice-separated AI drafting, RSS topic discovery, content calendar, PNG graphic cards, PDF carousels, and official OAuth queue scheduling.',
 });
@@ -174,6 +175,41 @@ export default function FeaturesPage() {
             >
               Inspect our official API safety model →
             </Link>
+          </p>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-slate-50 p-7">
+          <h2 className="text-2xl font-bold text-slate-900">
+            How do comment drafting and workspace audit logs keep teams aligned?
+          </h2>
+          <p className="mt-3 text-base leading-relaxed text-slate-600">
+            Consistent publishing also brings thoughtful technical questions in the comments. Our
+            Engagement Assistant generates calm, brand-aligned reply suggestions matched to the
+            original post context for one-click copying — without ever firing automated browser
+            comments or unsolicited direct messages. Every draft change, worker retry, token
+            validation check, and manual company publish is recorded inside searchable Activity
+            Logs with structured severity levels so founders can audit the entire publishing pipeline
+            in seconds.
+          </p>
+          <p className="mt-3 text-base leading-relaxed text-slate-600">
+            For teams running multiple destinations, optional Meta Graph integration extends the
+            exact same PNG graphic card and slide-image pipeline cleanly to connected Facebook Pages
+            and Instagram Business accounts while preserving LinkedIn safety rules independently.
+            Explore our{' '}
+            <Link
+              href="/pricing"
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
+            >
+              Starter &amp; Team pricing options
+            </Link>{' '}
+            or test your first headlines with the{' '}
+            <Link
+              href="/tools/linkedin-post-formatter"
+              className="inline-flex min-h-11 items-center font-semibold text-[#0a66c2] underline"
+            >
+              free LinkedIn Post Formatter
+            </Link>
+            .
           </p>
         </section>
       </div>

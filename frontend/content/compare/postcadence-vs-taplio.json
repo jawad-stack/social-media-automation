@@ -11,6 +11,11 @@
     { "label": "Taplio Pricing Page", "url": "https://taplio.com/pricing" }
   ],
   "summary": "PostCadence focuses on transparent, official-API LinkedIn drafting and dual-brand scheduling (personal profile plus company page calendar) built by Hawkative Solutions. Taplio is a commercial LinkedIn suite built around viral post discovery libraries, CRM extensions, and team subscription plans.",
+  "deepDiveHeading": "How do PostCadence and Taplio differ on account safety, AI guardrails, and daily workflow?",
+  "deepDiveParagraphs": [
+    "Founders evaluating PostCadence versus Taplio usually care about three practical engineering questions before granting OAuth permissions: how access tokens are stored, whether AI drafts stay grounded in real topics instead of cliché viral templates, and how company pages behave when elevated organization scopes are still pending review. PostCadence encrypts every OAuth token with AES-256-GCM at rest in PostgreSQL, verifies scopes cleanly prior to every worker invocation, and preserves a complete copy-ready manual staging calendar for company pages without resorting to headless browser workarounds.",
+    "On content ideation, Taplio shines when creators want quick browsing across a pre-indexed library of popular LinkedIn formats paired with AI rewrite shortcuts and CRM lead views. By contrast, PostCadence intentionally steers engineers and B2B founders away from trending feed mimicry — pulling structured source briefs from permitted technology RSS feeds, isolating personal versus company brand voices via strict negative exclusions, checking draft similarity against the past fifteen posts, and keeping human approval in front of every scheduled morning slot."
+  ],
   "rows": [
     {
       "dimension": "Publishing architecture",
@@ -95,7 +100,7 @@
     "You want a turnkey consumer SaaS bundle with pre-configured AI credits and do not want to manage a separate Gemini API key or self-hosted backend.",
     "Your team exclusively manages personal executive profiles rather than dual personal + company technical editorial calendars."
   ],
-  "migrationNotes": "Moving an existing content schedule from Taplio to PostCadence takes around 15 minutes. Export or copy your upcoming scheduled drafts into a CSV or text document, create your Personal and Company brand guidelines inside PostCadence Brand Settings (including banned phrases and preferred hashtags), connect your personal profile via LinkedIn OAuth 2.0 under Social Accounts, and schedule each queued item on alternating weekday morning slots. Disconnect your previous scheduler inside LinkedIn Privacy Settings under Permitted Services before activating workers so two platforms never fire overlapping posts.",
+  "migrationNotes": "Moving an existing content schedule from Taplio to PostCadence takes around 15 minutes and keeps your live profile uninterrupted. Export or copy your upcoming scheduled drafts, opening hooks, and recurring hashtags into a structured CSV or plain text document so nothing is lost during cutover. Inside PostCadence Brand Settings, configure separate positioning rules, tone instructions, forbidden phrases, and target weekly slots for your Personal LinkedIn profile and your Company Page so both voices remain completely distinct. Next, authorize your personal LinkedIn account through the official OAuth 2.0 flow inside Social Accounts, confirm granted scopes, and paste queued drafts into Content Studio — optionally rendering matching dark editorial PNG graphic cards or multi-slide PDF carousels cleanly before scheduling onto non-overlapping weekday mornings. Before activating your PostCadence queue worker, open LinkedIn Settings under Data privacy and Permitted services to pause any scheduled slots still sitting in Taplio so two platforms never trigger overlapping posts on the same morning.",
   "faq": [
     {
       "q": "Is PostCadence a direct drop-in replacement for Taplio?",
@@ -107,11 +112,11 @@
     },
     {
       "q": "Can I use PostCadence for a company page even without Community Management API approval?",
-      "a": "Yes. Company page items stay fully organized in your weekly calendar with one-click copy and Mark as Published confirmation so your schedule stays uninterrupted."
+      "a": "Yes. Company page items stay fully organized in your weekly calendar with one-click copy and Mark as Published confirmation so your schedule stays uninterrupted without risky workarounds."
     },
     {
-      "q": "Where can I check Taplio's latest pricing before deciding?",
-      "a": "Always verify live tier pricing and trial windows directly on Taplio's official pricing page, as subscription rates change periodically."
+      "q": "How does pricing differ for technical solo founders vs larger teams?",
+      "a": "PostCadence Starter is $0/month when using your own Google Gemini API key, making early weekly publishing predictable without monthly seat markups; verify Taplio's latest Starter, Standard, and Pro subscription pricing directly on Taplio's official pricing page."
     }
   ]
 }

@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { ContactForm } from './ContactForm';
 import { pageMeta } from '@/lib/meta';
+import { fitTitle } from '@/lib/seo-title';
 import { site } from '@/lib/site';
 
 export const metadata = pageMeta({
   path: '/contact',
-  title: `Contact ${site.name}`,
+  title: fitTitle(`Contact ${site.name}`),
   description: `Contact ${site.company.legalName} about ${site.name} support, billing questions, data deletion requests, partnerships, or security disclosures.`,
 });
 
@@ -39,6 +40,19 @@ export default function ContactPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-7 md:col-span-2">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Send us a direct message</h2>
           <ContactForm />
+          <div className="mt-8 border-t border-slate-100 pt-6 text-sm leading-relaxed text-slate-600">
+            <h3 className="text-base font-semibold text-slate-900">
+              Helpful details to include for faster support
+            </h3>
+            <p className="mt-2">
+              If you are writing about workspace deployment, OAuth callback redirects, or LinkedIn
+              developer app permissions, mention which hosting environment you use (for example
+              Vercel, Render, or self-hosted Docker) and whether the question applies to a personal
+              profile or a company page workflow. For account or OAuth token deletion requests,
+              write from the email address associated with your workspace so we can verify
+              ownership cleanly before clearing database records.
+            </p>
+          </div>
         </div>
 
         <aside className="space-y-6 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-700">

@@ -8,10 +8,10 @@ import { PostFormatterClient } from './PostFormatterClient';
 
 export const metadata = pageMeta({
   path: '/tools/linkedin-post-formatter',
-  title: 'LinkedIn Post Formatter & See-More Preview',
+  title: 'LinkedIn Post Formatter & Preview',
   description:
     'Format LinkedIn posts with clean bold/italic Unicode text, inspect mobile and desktop see-more folds, and check the 3,000-character limit free.',
-  image: '/tools/linkedin-post-formatter/opengraph-image',
+  useRouteOgImage: true,
 });
 
 const FORMATTER_FAQS = [

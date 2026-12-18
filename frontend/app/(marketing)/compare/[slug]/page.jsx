@@ -23,7 +23,7 @@ export async function generateMetadata({ params }) {
     path: `/compare/${slug}`,
     title: fitTitle(item.title),
     description: item.description,
-    image: `/compare/${slug}/opengraph-image`,
+    useRouteOgImage: true,
     modifiedTime: item.updatedAt,
   });
 }
@@ -138,6 +138,17 @@ export default async function ComparisonPage({ params }) {
           </ul>
         </section>
       </div>
+
+      {comparison.deepDiveParagraphs?.length > 0 && (
+        <section className="mt-10 rounded-xl border border-slate-200 bg-white p-7">
+          <h2 className="text-2xl font-bold text-slate-900">{comparison.deepDiveHeading}</h2>
+          <div className="mt-3 space-y-4 text-base leading-relaxed text-slate-700">
+            {comparison.deepDiveParagraphs.map((para) => (
+              <p key={para.slice(0, 32)}>{para}</p>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="mt-10 rounded-xl border border-slate-200 bg-white p-7">
         <h2 className="text-2xl font-bold text-slate-900">

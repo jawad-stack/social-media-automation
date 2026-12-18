@@ -10,7 +10,12 @@
     { "label": "AuthoredUp Official Site", "url": "https://authoredup.com" },
     { "label": "AuthoredUp Pricing Page", "url": "https://authoredup.com/pricing" }
   ],
-  "summary": "PostCadence automates RSS topic discovery, voice-separated AI drafting, PNG/PDF carousel rendering, and server-side scheduled publishing across personal and company brands. AuthoredUp is a focused LinkedIn post editor, snippet organizer, and in-browser feed previewer built for hands-on manual writers.",
+  "summary": "PostCadence automates permitted RSS topic discovery, voice-separated AI drafting, PNG graphic cards and PDF carousel rendering, and server-side scheduled publishing across personal profiles and company pages. AuthoredUp is a popular LinkedIn-focused post editor, snippet library, and Chrome browser extension built primarily for hands-on manual writers who want distraction-free drafting and feed formatting previews inside LinkedIn. Both tools respect your LinkedIn credibility — the main difference sits between end-to-end automated weekly batching versus a pure writing studio.",
+  "deepDiveHeading": "Which workflow wins for solo technical founders: pure editor or automated studio?",
+  "deepDiveParagraphs": [
+    "AuthoredUp became popular among serious LinkedIn writers because it keeps writing humane: no bloated outreach spam, strong keyboard formatting controls, readable hook/CTA snippet drawers, and accurate mobile feed previewing inside Chrome. For creators or executives who already keep two hours clear every week to draft every post manually from scratch and want lightweight personal post analytics overlays inside the browser, AuthoredUp stays remarkably focused.",
+    "PostCadence serves technical founders and B2B engineering leads who want the structural heavy lifting prepared asynchronously without trading away final voice control. Each week, permitted RSS feeds surface fresh software architecture and automation topics; voice-isolated Gemini prompts produce first drafts with anti-cliché validation; visual renderers build matching PNG graphic cards and PDF slide carousels automatically; and PostgreSQL row-locked workers handle official API scheduling on Monday through Saturday without requiring any browser extension over your live session."
+  ],
   "rows": [
     {
       "dimension": "Core workflow model",
@@ -88,23 +93,23 @@
     "You collaborate with ghostwriters or executives who specifically want AuthoredUp's native draft commenting and Unicode styling toolbar.",
     "You want a dedicated browser extension UX directly alongside LinkedIn's feed."
   ],
-  "migrationNotes": "To bring your AuthoredUp drafts into PostCadence, copy your saved draft snippets and hook templates into your brand's Content Studio or Brand Settings guidelines so Gemini matches your preferred openings. Use our free LinkedIn Post Formatter anytime you need quick mobile fold checks, connect your personal profile via LinkedIn OAuth 2.0, and map your Monday–Saturday personal and company days inside the calendar.",
+  "migrationNotes": "Transitioning drafts from AuthoredUp into PostCadence is clean and reversible because AuthoredUp focuses on manual writing rather than locking you into proprietary publishing infrastructure. Export or copy your saved draft snippets, opening hook formulas, and regular hashtag sets into Brand Settings guidelines inside PostCadence so Gemini mirrors your preferred structural style without introducing generic AI clichés. Use our free browser-based LinkedIn Post Formatter whenever you want instant mobile (~140 char) and desktop (~210 char) see-more truncation checks before approving slots, connect your personal LinkedIn profile via official OAuth 2.0 in Social Accounts, and map your Monday–Saturday personal and company days inside the weekly calendar.",
   "faq": [
     {
-      "q": "Can I replicate AuthoredUp's 'see more' fold preview without paying?",
-      "a": "Yes. Use PostCadence's free LinkedIn Post Formatter tool anytime without signing in to preview Unicode formatting and mobile/desktop truncation folds."
+      "q": "Can I replicate AuthoredUp's 'see more' fold preview without a subscription?",
+      "a": "Yes. Use PostCadence's free LinkedIn Post Formatter tool anytime without signing in to preview Unicode bold/italic styling and mobile or desktop truncation folds."
     },
     {
       "q": "Does PostCadence require installing a Chrome extension?",
-      "a": "No. Everything runs in the web workspace and Express backend via official OAuth 2.0 tokens, leaving your browser completely untouched."
+      "a": "No. Everything runs in the web workspace and Express backend via official OAuth 2.0 tokens, keeping your active LinkedIn browser session completely untouched."
     },
     {
       "q": "Who should pick AuthoredUp instead of PostCadence?",
-      "a": "Hands-on manual writers who do not want AI topic discovery or visual slide rendering and want deep in-browser editor extensions should pick AuthoredUp."
+      "a": "Hands-on manual writers who do not want AI topic discovery or visual slide rendering and want deep in-browser editor extensions, saved CTA libraries, and Chrome analytics overlays should pick AuthoredUp."
     },
     {
-      "q": "Where can I inspect AuthoredUp's current pricing?",
-      "a": "Review exact Individual and Team pricing on AuthoredUp's official pricing page."
+      "q": "Can you use AuthoredUp for occasional manual posts alongside PostCadence?",
+      "a": "Yes. Since PostCadence checks daily same-profile schedule collisions inside Content Studio, you stay warned before accidentally queueing an automated post on top of a manual publish day."
     }
   ]
 }

@@ -11,7 +11,7 @@ export const metadata = pageMeta({
   title: 'Free LinkedIn Hook Generator',
   description:
     'Generate 10 scroll-stopping opening lines for your next LinkedIn post. Free AI hook generator with no sign-up required.',
-  image: '/tools/linkedin-hook-generator/opengraph-image',
+  useRouteOgImage: true,
 });
 
 const TOOL_FAQS = [

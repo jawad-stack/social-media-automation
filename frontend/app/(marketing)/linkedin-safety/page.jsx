@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { MarketingBreadcrumbs } from '@/components/MarketingBreadcrumbs';
 import { pageMeta } from '@/lib/meta';
+import { fitTitle } from '@/lib/seo-title';
 import { site } from '@/lib/site';
 
 export const metadata = pageMeta({
   path: '/linkedin-safety',
-  title: `Is ${site.name} Safe for Your LinkedIn Account?`,
+  title: fitTitle(`Is ${site.name} Safe for Your LinkedIn Account?`),
   description:
     'How official LinkedIn OAuth 2.0 scopes, AES-256-GCM token encryption, idempotent job pacing, and human approval keep your account compliant.',
 });
