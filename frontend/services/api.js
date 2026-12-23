@@ -121,8 +121,14 @@ export const api = {
   listEngagements: () => apiRequest('/engagement'),
   suggestReply: (body) =>
     apiRequest('/engagement/suggest', { method: 'POST', body: JSON.stringify(body) }),
-  updateEngagementStatus: (id, status) =>
-    apiRequest(`/engagement/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  updateEngagementStatus: (id, statusOrBody) => {
+    const body =
+      typeof statusOrBody === 'string' ? { status: statusOrBody } : statusOrBody;
+    return apiRequest(`/engagement/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  },
 
   // Notifications & Logs
   listNotifications: () => apiRequest('/notifications'),

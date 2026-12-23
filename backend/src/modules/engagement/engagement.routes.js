@@ -11,6 +11,8 @@ import {
 const suggestSchema = z.object({
   brandId: z.string().optional(),
   contentId: z.string().optional(),
+  parentEngagementId: z.string().optional(),
+  previousSentReply: z.string().max(2500).optional(),
   customPostContext: z.string().max(3500).optional(),
   authorName: z.string().max(120).optional(),
   commentText: z.string().min(2).max(2000),
@@ -18,6 +20,7 @@ const suggestSchema = z.object({
 
 const statusSchema = z.object({
   status: z.enum(['PENDING_REVIEW', 'COPIED', 'REPLIED_MANUALLY', 'DISMISSED']),
+  chosenReply: z.string().max(2500).optional(),
 });
 
 export function createEngagementRouter() {
@@ -51,7 +54,10 @@ export function createEngagementRouter() {
 
   router.patch('/:id/status', validate({ body: statusSchema }), async (req, res, next) => {
     try {
-      const item = await updateEngagementStatus(req.user.id, req.params.id, req.body.status);
+      const item = await updateEngagementStatus(req.user.id, req.params.id, {
+        status: req.body.status,
+        chosenReply: req.body.chosenReply,
+      });
       res.status(200).json({ success: true, data: { item } });
     } catch (error) {
       next(error);

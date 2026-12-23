@@ -283,20 +283,28 @@ model CommentEngagement {
   id                String           @id @default(cuid())
   contentId         String?
   socialAccountId   String?
+  parentId          String?
+  threadId          String?
   externalCommentId String?          @unique
   authorName        String?
   commentText       String
+  customPostContext String?
   contextSummary    String?
   suggestedReply    String?
+  chosenReply       String?
   status            EngagementStatus @default(PENDING_REVIEW)
   capturedAt        DateTime         @default(now())
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  content       Content?       @relation(fields: [contentId], references: [id], onDelete: SetNull)
-  socialAccount SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  content       Content?            @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  socialAccount SocialAccount?      @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  parent        CommentEngagement?  @relation("CommentThread", fields: [parentId], references: [id], onDelete: SetNull)
+  replies       CommentEngagement[] @relation("CommentThread")
 
   @@index([status, capturedAt])
+  @@index([threadId, capturedAt])
+  @@index([parentId])
 }
 
 model ActivityLog {

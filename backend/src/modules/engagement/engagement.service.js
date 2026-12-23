@@ -4,12 +4,19 @@ import { generateCommentReplySuggestions } from '../ai/ai.service.js';
 import { getBrandById } from '../brands/brands.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 
+function pickFirstReplyOption(suggestedReply = '') {
+  return String(suggestedReply)
+    .split(/\n\n---\n\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)[0] || '';
+}
+
 /**
  * List saved comment engagement records and reply suggestions.
  */
 export async function listEngagements(
   userId,
-  { status, contentId, limit = 50 } = {},
+  { status, contentId, threadId, limit = 80 } = {},
   prisma = getPrisma()
 ) {
   return prisma.commentEngagement.findMany({
@@ -20,12 +27,15 @@ export async function listEngagements(
       ],
       ...(status ? { status } : {}),
       ...(contentId ? { contentId } : {}),
+      ...(threadId ? { threadId } : {}),
     },
     include: {
       content: {
         select: {
           id: true,
           title: true,
+          hook: true,
+          body: true,
           brand: { select: { id: true, name: true, slug: true } },
         },
       },
@@ -34,25 +44,95 @@ export async function listEngagements(
       },
     },
     orderBy: { capturedAt: 'desc' },
-    take: Math.min(Number(limit) || 50, 100),
+    take: Math.min(Number(limit) || 80, 100),
   });
 }
 
 /**
  * Generate a personalized, brand-aligned reply suggestion for a LinkedIn comment.
- * Works cleanly in manual workflow mode without scraping or auto-posting comments.
+ * Retains full post context and prior turns across multi-turn comment threads.
  */
 export async function suggestCommentReply(
   userId,
-  { brandId, contentId, customPostContext, authorName, commentText },
+  {
+    brandId,
+    contentId,
+    parentEngagementId,
+    previousSentReply,
+    customPostContext,
+    authorName,
+    commentText,
+  },
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
 
-  let content = null;
-  if (contentId) {
+  let parentEngagement = null;
+  let threadId = null;
+  let threadHistory = [];
+
+  if (parentEngagementId) {
+    parentEngagement = await prisma.commentEngagement.findFirst({
+      where: {
+        id: parentEngagementId,
+        OR: [{ content: { brand: { userId } } }, { socialAccount: { userId } }],
+      },
+      include: {
+        content: { include: { brand: true } },
+        socialAccount: true,
+      },
+    });
+
+    if (!parentEngagement) {
+      throw new NotFoundError('Parent comment thread not found', 'ENGAGEMENT_NOT_FOUND');
+    }
+
+    threadId = parentEngagement.threadId || parentEngagement.id;
+
+    // Persist if the user edited/confirmed what they actually replied on the previous turn
+    const trimmedPrev = previousSentReply?.trim();
+    if (trimmedPrev || !parentEngagement.threadId) {
+      await prisma.commentEngagement.update?.({
+        where: { id: parentEngagement.id },
+        data: {
+          threadId,
+          ...(trimmedPrev
+            ? {
+                chosenReply: trimmedPrev,
+                status:
+                  parentEngagement.status === 'PENDING_REVIEW'
+                    ? 'REPLIED_MANUALLY'
+                    : parentEngagement.status,
+              }
+            : {}),
+        },
+      });
+      if (trimmedPrev) {
+        parentEngagement.chosenReply = trimmedPrev;
+      }
+    }
+
+    const priorTurns =
+      (await prisma.commentEngagement.findMany?.({
+        where: {
+          OR: [{ id: threadId }, { threadId }],
+        },
+        orderBy: { capturedAt: 'asc' },
+      })) || [parentEngagement];
+
+    threadHistory = priorTurns.map((turn) => ({
+      authorName: turn.authorName,
+      commentText: turn.commentText,
+      replyText:
+        turn.chosenReply || pickFirstReplyOption(turn.suggestedReply),
+    }));
+  }
+
+  let content = parentEngagement?.content || null;
+  const resolvedContentId = contentId || parentEngagement?.contentId;
+  if (resolvedContentId && (!content || content.id !== resolvedContentId)) {
     content = await prisma.content.findFirst({
-      where: { id: contentId, brand: { userId } },
+      where: { id: resolvedContentId, brand: { userId } },
       include: { brand: true },
     });
     if (!content) {
@@ -60,34 +140,53 @@ export async function suggestCommentReply(
     }
   }
 
-  const resolvedBrandId = content?.brandId || brandId;
-  if (!resolvedBrandId) {
-    throw new BadRequestError('Either brandId or contentId must be provided');
+  let brand = content?.brand || null;
+  if (!brand) {
+    const resolvedBrandId = brandId;
+    if (resolvedBrandId) {
+      brand = await getBrandById(userId, resolvedBrandId, prisma);
+    } else if (parentEngagement?.socialAccountId) {
+      brand = await prisma.brand?.findFirst?.({
+        where: { userId, defaultAccountId: parentEngagement.socialAccountId },
+      });
+    }
   }
 
-  const brand = content?.brand || (await getBrandById(userId, resolvedBrandId, prisma));
+  if (!brand) {
+    throw new BadRequestError('Either brandId, contentId, or parentEngagementId must resolve a brand');
+  }
+
+  const effectiveCustomContext =
+    customPostContext?.trim() || parentEngagement?.customPostContext?.trim() || '';
+  const effectiveAuthorName = authorName?.trim() || parentEngagement?.authorName || null;
+
   const resolvedPostBody = content
     ? [content.hook, content.body].filter(Boolean).join('\n\n')
-    : customPostContext?.trim() || '';
+    : effectiveCustomContext;
 
   const aiResult = await generateCommentReplySuggestions(
     {
       brand,
       postTitle: content?.title || '',
       postBody: resolvedPostBody,
+      threadHistory,
       commentText,
-      authorName,
+      authorName: effectiveAuthorName,
     },
     deps
   );
 
   const primaryReply = aiResult.replies.join('\n\n---\n\n');
-  const created = await prisma.commentEngagement.create({
+  let created = await prisma.commentEngagement.create({
     data: {
       contentId: content?.id ?? null,
-      socialAccountId: content?.socialAccountId ?? brand.defaultAccountId,
-      authorName: authorName || null,
+      socialAccountId:
+        content?.socialAccountId ?? parentEngagement?.socialAccountId ?? brand.defaultAccountId,
+      parentId: parentEngagement?.id ?? null,
+      threadId: threadId ?? null,
+      authorName: effectiveAuthorName,
       commentText,
+      customPostContext: content ? null : effectiveCustomContext || null,
       contextSummary: aiResult.contextSummary,
       suggestedReply: primaryReply,
       status: 'PENDING_REVIEW',
@@ -103,13 +202,35 @@ export async function suggestCommentReply(
     },
   });
 
+  // Anchor root comments with threadId = id so follow-up grouping works seamlessly
+  if (!created.threadId && prisma.commentEngagement.update) {
+    created = await prisma.commentEngagement.update({
+      where: { id: created.id },
+      data: { threadId: created.id },
+      include: {
+        content: {
+          select: {
+            id: true,
+            title: true,
+            brand: { select: { id: true, name: true, slug: true } },
+          },
+        },
+      },
+    });
+  }
+
   await recordActivity(
     {
       userId,
-      action: 'ENGAGEMENT_REPLY_SUGGESTED',
+      action: parentEngagement ? 'ENGAGEMENT_FOLLOWUP_SUGGESTED' : 'ENGAGEMENT_REPLY_SUGGESTED',
       entityType: 'CommentEngagement',
       entityId: created.id,
-      metadata: { brandId: brand.id, contentId: content?.id ?? null },
+      metadata: {
+        brandId: brand.id,
+        contentId: content?.id ?? null,
+        threadId: created.threadId || threadId || created.id,
+        parentId: parentEngagement?.id ?? null,
+      },
     },
     prisma
   );
@@ -117,10 +238,21 @@ export async function suggestCommentReply(
   return {
     engagement: created,
     replyOptions: aiResult.replies,
+    threadHistoryLength: threadHistory.length,
   };
 }
 
-export async function updateEngagementStatus(userId, engagementId, status, prisma = getPrisma()) {
+export async function updateEngagementStatus(
+  userId,
+  engagementId,
+  statusOrPayload,
+  prisma = getPrisma()
+) {
+  const status =
+    typeof statusOrPayload === 'string' ? statusOrPayload : statusOrPayload?.status;
+  const chosenReply =
+    typeof statusOrPayload === 'object' ? statusOrPayload?.chosenReply?.trim() : undefined;
+
   const existing = await prisma.commentEngagement.findFirst({
     where: {
       id: engagementId,
@@ -134,7 +266,10 @@ export async function updateEngagementStatus(userId, engagementId, status, prism
 
   const updated = await prisma.commentEngagement.update({
     where: { id: engagementId },
-    data: { status },
+    data: {
+      status,
+      ...(chosenReply ? { chosenReply } : {}),
+    },
   });
 
   await recordActivity(
@@ -143,7 +278,7 @@ export async function updateEngagementStatus(userId, engagementId, status, prism
       action: 'ENGAGEMENT_STATUS_UPDATED',
       entityType: 'CommentEngagement',
       entityId: engagementId,
-      metadata: { status },
+      metadata: { status, hasChosenReply: Boolean(chosenReply) },
     },
     prisma
   );

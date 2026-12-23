@@ -226,6 +226,95 @@ test('suggestCommentReply passes selected content post body or customPostContext
   assert.match(capturedPrompts[1], /Next\.js App Router caching headers/);
 });
 
+test('suggestCommentReply retains original post context and prior turns on follow-up comments', async () => {
+  const capturedPrompts = [];
+  let updatedParent = null;
+  let createdFollowUp = null;
+
+  const parentTurn = {
+    id: 'eng-root',
+    contentId: null,
+    socialAccountId: 'acc-p',
+    parentId: null,
+    threadId: 'eng-root',
+    authorName: 'Sarah Khan',
+    commentText: 'How do you handle OAuth expiry in your scheduler?',
+    customPostContext: 'Original external LinkedIn post explaining AES-encrypted OAuth queues.',
+    suggestedReply: 'Option 1: We track tokenExpiresAt and alert 7 days before expiry.',
+    chosenReply: null,
+    status: 'PENDING_REVIEW',
+    content: null,
+    socialAccount: { id: 'acc-p', accountName: 'Personal' },
+  };
+
+  const mockPrisma = {
+    brand: {
+      findFirst: async () => ({
+        id: 'b-personal',
+        name: 'Personal LinkedIn',
+        brandType: 'PERSONAL',
+        description: 'Senior Software Engineer',
+        targetAudience: 'Engineers',
+        toneOfVoice: 'Direct and practical',
+        languagePreferences: 'English',
+        defaultAccountId: 'acc-p',
+      }),
+    },
+    commentEngagement: {
+      findFirst: async () => parentTurn,
+      findMany: async () => [parentTurn],
+      update: async ({ where, data }) => {
+        if (where.id === 'eng-root') {
+          updatedParent = { ...parentTurn, ...data };
+          return updatedParent;
+        }
+        return { ...createdFollowUp, ...data };
+      },
+      create: async ({ data }) => {
+        createdFollowUp = { id: 'eng-turn-2', ...data };
+        return createdFollowUp;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  const mockAiClient = {
+    models: {
+      generateContent: async (req) => {
+        capturedPrompts.push(req.contents);
+        return {
+          text: JSON.stringify({
+            contextSummary: 'Follow-up asking about refresh token support.',
+            replies: [
+              'LinkedIn refresh tokens are restricted to approved partners, so we surface an early reconnect prompt in the dashboard.',
+              'Good follow-up—for standard scopes we rely on proactive re-auth reminders rather than silent refresh.',
+            ],
+          }),
+        };
+      },
+    },
+  };
+
+  const res = await suggestCommentReply(
+    'u-1',
+    {
+      parentEngagementId: 'eng-root',
+      previousSentReply: 'We store tokenExpiresAt and notify operators 7 days ahead.',
+      commentText: 'Got it, do you auto-refresh tokens silently too?',
+    },
+    { prisma: mockPrisma, aiClient: mockAiClient }
+  );
+
+  assert.equal(res.threadHistoryLength, 1);
+  assert.equal(updatedParent.chosenReply, 'We store tokenExpiresAt and notify operators 7 days ahead.');
+  assert.equal(createdFollowUp.threadId, 'eng-root');
+  assert.equal(createdFollowUp.parentId, 'eng-root');
+  assert.match(capturedPrompts[0], /AES-encrypted OAuth queues/);
+  assert.match(capturedPrompts[0], /How do you handle OAuth expiry in your scheduler\?/);
+  assert.match(capturedPrompts[0], /We store tokenExpiresAt and notify operators 7 days ahead\./);
+  assert.match(capturedPrompts[0], /Got it, do you auto-refresh tokens silently too\?/);
+});
+
 test('getAnalyticsOverview never fabricates metrics and reports missing analytics API scopes', async () => {
   const mockPrisma = {
     socialAccount: {

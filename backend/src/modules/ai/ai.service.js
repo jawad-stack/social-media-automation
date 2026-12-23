@@ -268,7 +268,7 @@ export async function analyzeResearchedTopics({ brand, items }, deps = {}) {
  * Generate suggested reply options for a LinkedIn comment.
  */
 export async function generateCommentReplySuggestions(
-  { brand, postTitle, postBody, commentText, authorName },
+  { brand, postTitle, postBody, threadHistory, commentText, authorName },
   deps = {}
 ) {
   const systemInstruction = buildBrandSystemInstruction(brand);
@@ -276,6 +276,7 @@ export async function generateCommentReplySuggestions(
     brand,
     postTitle,
     postBody,
+    threadHistory,
     commentText,
     authorName,
   });

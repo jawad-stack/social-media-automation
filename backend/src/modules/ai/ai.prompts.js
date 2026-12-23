@@ -157,14 +157,39 @@ export function buildTopicAnalysisPrompt({ brand, items }) {
 /**
  * Build prompt for generating suggested LinkedIn comment replies.
  */
-export function buildCommentReplyPrompt({ brand, postTitle, postBody, commentText, authorName }) {
+export function buildCommentReplyPrompt({
+  brand,
+  postTitle,
+  postBody,
+  threadHistory = [],
+  commentText,
+  authorName,
+}) {
+  const formattedThread =
+    threadHistory.length > 0
+      ? [
+          'Previous comment thread history (oldest to newest):',
+          ...threadHistory.map((turn, idx) =>
+            [
+              `Turn ${idx + 1}:`,
+              `- ${turn.authorName || authorName || 'LinkedIn member'}: "${turn.commentText}"`,
+              turn.replyText ? `- Our reply: "${turn.replyText}"` : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
+          ),
+        ].join('\n\n')
+      : '';
+
   return [
     `Draft 2 concise, authentic LinkedIn reply options for "${brand.name}" to respond to a comment.`,
     postTitle ? `Original post title: ${postTitle}` : '',
     postBody ? `Original post context:\n${postBody.slice(0, 1500)}` : '',
-    `Commenter: ${authorName || 'LinkedIn member'}`,
-    `Comment: "${commentText}"`,
-    'Reply directly to the commenter in context of the original post above. Keep replies respectful, helpful, conversational, and free of pushy sales pitches or fabricated claims.',
+    formattedThread,
+    `Latest comment from ${authorName || 'LinkedIn member'}: "${commentText}"`,
+    threadHistory.length > 0
+      ? 'This is a follow-up in the conversation above. Retain context from the original post and earlier turns, avoid repeating points already stated in our earlier replies, and address the latest message directly.'
+      : 'Reply directly to the commenter in context of the original post above. Keep replies respectful, helpful, conversational, and free of pushy sales pitches or fabricated claims.',
   ]
     .filter(Boolean)
     .join('\n\n');
