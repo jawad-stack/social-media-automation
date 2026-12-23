@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   CalendarPlus,
@@ -10,6 +11,7 @@ import {
   FileText,
   Image as ImageIcon,
   Layers,
+  MessageSquareReply,
   RefreshCw,
   Save,
   Send,
@@ -617,6 +619,16 @@ function StudioInner() {
                 {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? 'Copied' : 'Copy Post'}
               </button>
+
+              {activePost && (
+                <Link
+                  href={`/app/engagement?contentId=${activePost.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-[#0a66c2] hover:bg-blue-50"
+                >
+                  <MessageSquareReply className="h-3.5 w-3.5" />
+                  Reply to Comment
+                </Link>
+              )}
 
               {activePost && activePost.status !== 'PUBLISHED' && (
                 <>

@@ -144,6 +144,88 @@ test('suggestCommentReply generates brand-aligned reply options without auto-pos
   assert.match(savedEngagement.suggestedReply, /Thank you for reaching out/);
 });
 
+test('suggestCommentReply passes selected content post body or customPostContext to Gemini prompt', async () => {
+  const capturedPrompts = [];
+  const mockPrisma = {
+    content: {
+      findFirst: async () => ({
+        id: 'c-42',
+        brandId: 'b-personal',
+        socialAccountId: 'acc-p',
+        title: 'Idempotent PostgreSQL Queues',
+        hook: 'Most background schedulers silently double-post.',
+        body: 'Adding lockedAt and idempotencyKey stops duplicate runs across restarts.',
+        brand: {
+          id: 'b-personal',
+          name: 'Personal LinkedIn',
+          brandType: 'PERSONAL',
+          description: 'Senior Software Engineer',
+          targetAudience: 'Engineers',
+          toneOfVoice: 'Direct and practical',
+          languagePreferences: 'English',
+          defaultAccountId: 'acc-p',
+        },
+      }),
+    },
+    brand: {
+      findFirst: async () => ({
+        id: 'b-personal',
+        name: 'Personal LinkedIn',
+        brandType: 'PERSONAL',
+        description: 'Senior Software Engineer',
+        targetAudience: 'Engineers',
+        toneOfVoice: 'Direct and practical',
+        languagePreferences: 'English',
+        defaultAccountId: 'acc-p',
+      }),
+    },
+    commentEngagement: {
+      create: async ({ data }) => ({ id: 'eng-2', ...data }),
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  const mockAiClient = {
+    models: {
+      generateContent: async (req) => {
+        capturedPrompts.push(req.contents);
+        return {
+          text: JSON.stringify({
+            contextSummary: 'Peer asking about row locking mechanics.',
+            replies: [
+              'Appreciate the comment! Using lockedAt inside a conditional update avoids two workers picking the same row.',
+              'Great point—let me know if you want to compare Postgres row locking vs Redis.',
+            ],
+          }),
+        };
+      },
+    },
+  };
+
+  await suggestCommentReply(
+    'u-1',
+    {
+      contentId: 'c-42',
+      authorName: 'Ali',
+      commentText: 'How do you clear stale locks if a worker crashes?',
+    },
+    { prisma: mockPrisma, aiClient: mockAiClient }
+  );
+  assert.match(capturedPrompts[0], /Idempotent PostgreSQL Queues/);
+  assert.match(capturedPrompts[0], /Adding lockedAt and idempotencyKey/);
+
+  await suggestCommentReply(
+    'u-1',
+    {
+      brandId: 'b-personal',
+      customPostContext: 'Manual post about Next.js App Router caching headers.',
+      commentText: 'Which Cache-Control header worked best for ISR?',
+    },
+    { prisma: mockPrisma, aiClient: mockAiClient }
+  );
+  assert.match(capturedPrompts[1], /Next\.js App Router caching headers/);
+});
+
 test('getAnalyticsOverview never fabricates metrics and reports missing analytics API scopes', async () => {
   const mockPrisma = {
     socialAccount: {

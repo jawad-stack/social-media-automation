@@ -268,11 +268,17 @@ export async function analyzeResearchedTopics({ brand, items }, deps = {}) {
  * Generate suggested reply options for a LinkedIn comment.
  */
 export async function generateCommentReplySuggestions(
-  { brand, postBody, commentText, authorName },
+  { brand, postTitle, postBody, commentText, authorName },
   deps = {}
 ) {
   const systemInstruction = buildBrandSystemInstruction(brand);
-  const prompt = buildCommentReplyPrompt({ brand, postBody, commentText, authorName });
+  const prompt = buildCommentReplyPrompt({
+    brand,
+    postTitle,
+    postBody,
+    commentText,
+    authorName,
+  });
 
   const { data, model } = await generateStructuredJson(
     {

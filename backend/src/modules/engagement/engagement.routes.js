@@ -11,6 +11,7 @@ import {
 const suggestSchema = z.object({
   brandId: z.string().optional(),
   contentId: z.string().optional(),
+  customPostContext: z.string().max(3500).optional(),
   authorName: z.string().max(120).optional(),
   commentText: z.string().min(2).max(2000),
 });

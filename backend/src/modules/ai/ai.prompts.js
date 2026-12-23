@@ -157,13 +157,14 @@ export function buildTopicAnalysisPrompt({ brand, items }) {
 /**
  * Build prompt for generating suggested LinkedIn comment replies.
  */
-export function buildCommentReplyPrompt({ brand, postBody, commentText, authorName }) {
+export function buildCommentReplyPrompt({ brand, postTitle, postBody, commentText, authorName }) {
   return [
     `Draft 2 concise, authentic LinkedIn reply options for "${brand.name}" to respond to a comment.`,
-    postBody ? `Original post context:\n${postBody.slice(0, 800)}` : '',
+    postTitle ? `Original post title: ${postTitle}` : '',
+    postBody ? `Original post context:\n${postBody.slice(0, 1500)}` : '',
     `Commenter: ${authorName || 'LinkedIn member'}`,
     `Comment: "${commentText}"`,
-    'Keep replies respectful, helpful, conversational, and free of pushy sales pitches or fabricated claims.',
+    'Reply directly to the commenter in context of the original post above. Keep replies respectful, helpful, conversational, and free of pushy sales pitches or fabricated claims.',
   ]
     .filter(Boolean)
     .join('\n\n');

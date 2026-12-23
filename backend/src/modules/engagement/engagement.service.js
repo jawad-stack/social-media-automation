@@ -44,7 +44,7 @@ export async function listEngagements(
  */
 export async function suggestCommentReply(
   userId,
-  { brandId, contentId, authorName, commentText },
+  { brandId, contentId, customPostContext, authorName, commentText },
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
@@ -66,10 +66,15 @@ export async function suggestCommentReply(
   }
 
   const brand = content?.brand || (await getBrandById(userId, resolvedBrandId, prisma));
+  const resolvedPostBody = content
+    ? [content.hook, content.body].filter(Boolean).join('\n\n')
+    : customPostContext?.trim() || '';
+
   const aiResult = await generateCommentReplySuggestions(
     {
       brand,
-      postBody: content?.body || '',
+      postTitle: content?.title || '',
+      postBody: resolvedPostBody,
       commentText,
       authorName,
     },
@@ -86,6 +91,15 @@ export async function suggestCommentReply(
       contextSummary: aiResult.contextSummary,
       suggestedReply: primaryReply,
       status: 'PENDING_REVIEW',
+    },
+    include: {
+      content: {
+        select: {
+          id: true,
+          title: true,
+          brand: { select: { id: true, name: true, slug: true } },
+        },
+      },
     },
   });
 
