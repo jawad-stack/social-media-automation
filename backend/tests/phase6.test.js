@@ -315,6 +315,94 @@ test('suggestCommentReply retains original post context and prior turns on follo
   assert.match(capturedPrompts[0], /Got it, do you auto-refresh tokens silently too\?/);
 });
 
+test('suggestCommentReply drafts outbound comments on another person post and retains thread on reply', async () => {
+  const capturedPrompts = [];
+  const savedTurns = [];
+
+  const mockPrisma = {
+    brand: {
+      findFirst: async () => ({
+        id: 'b-personal',
+        name: 'Personal LinkedIn',
+        brandType: 'PERSONAL',
+        description: 'Senior Software Engineer',
+        targetAudience: 'Engineers',
+        toneOfVoice: 'Direct, authentic, zero hype',
+        languagePreferences: 'English',
+        defaultAccountId: 'acc-p',
+      }),
+    },
+    commentEngagement: {
+      create: async ({ data }) => {
+        const created = { id: `eng-${savedTurns.length + 1}`, ...data };
+        savedTurns.push(created);
+        return created;
+      },
+      update: async ({ where, data }) => {
+        const target = savedTurns.find((t) => t.id === where.id);
+        if (target) Object.assign(target, data);
+        return target;
+      },
+      findFirst: async ({ where }) => savedTurns.find((t) => t.id === where.id) || null,
+      findMany: async () => [...savedTurns],
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  const mockAiClient = {
+    models: {
+      generateContent: async (req) => {
+        capturedPrompts.push(req.contents);
+        return {
+          text: JSON.stringify({
+            contextSummary: 'Author discussing Next.js App Router caching pitfalls.',
+            replies: [
+              'Splitting public marketing SSR routes from authenticated /app paths fixed our slowest cold route bottleneck too.',
+              'Good breakdown on revalidate timing—how are you handling stale-while-revalidate for dynamic blog posts?',
+            ],
+          }),
+        };
+      },
+    },
+  };
+
+  const outbound = await suggestCommentReply(
+    'u-1',
+    {
+      brandId: 'b-personal',
+      engagementType: 'OUTBOUND_COMMENT',
+      commentGoal: 'EXPERIENCE',
+      authorName: 'Bilal Ahmed',
+      externalPostUrl: 'https://www.linkedin.com/posts/bilal-nextjs-caching',
+      customPostContext:
+        'Next.js App Router becomes much faster once you stop blocking public pages behind client auth API calls.',
+    },
+    { prisma: mockPrisma, aiClient: mockAiClient }
+  );
+
+  assert.equal(outbound.engagement.engagementType, 'OUTBOUND_COMMENT');
+  assert.equal(outbound.engagement.externalPostUrl, 'https://www.linkedin.com/posts/bilal-nextjs-caching');
+  assert.match(capturedPrompts[0], /another person's LinkedIn post/);
+  assert.match(capturedPrompts[0], /Next\.js App Router becomes much faster/);
+
+  // Simulate post author replying back to our outbound comment
+  const followUp = await suggestCommentReply(
+    'u-1',
+    {
+      parentEngagementId: outbound.engagement.id,
+      previousSentReply:
+        'Splitting public marketing SSR routes from authenticated /app paths fixed our slowest cold route bottleneck too.',
+      commentText: 'Agreed! Did you move auth checks to Next middleware as well?',
+    },
+    { prisma: mockPrisma, aiClient: mockAiClient }
+  );
+
+  assert.equal(followUp.engagement.engagementType, 'OUTBOUND_COMMENT');
+  assert.equal(followUp.threadHistoryLength, 1);
+  assert.match(capturedPrompts[1], /Our initial comment on Bilal Ahmed's post/);
+  assert.match(capturedPrompts[1], /Did you move auth checks to Next middleware as well\?/);
+});
+
 test('getAnalyticsOverview never fabricates metrics and reports missing analytics API scopes', async () => {
   const mockPrisma = {
     socialAccount: {

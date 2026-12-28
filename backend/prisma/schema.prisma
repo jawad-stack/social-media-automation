@@ -285,7 +285,9 @@ model CommentEngagement {
   socialAccountId   String?
   parentId          String?
   threadId          String?
+  engagementType    String           @default("INBOUND_REPLY")
   externalCommentId String?          @unique
+  externalPostUrl   String?
   authorName        String?
   commentText       String
   customPostContext String?
@@ -305,6 +307,7 @@ model CommentEngagement {
   @@index([status, capturedAt])
   @@index([threadId, capturedAt])
   @@index([parentId])
+  @@index([engagementType, capturedAt])
 }
 
 model ActivityLog {

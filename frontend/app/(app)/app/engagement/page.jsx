@@ -11,8 +11,8 @@ function EngagementContent() {
 
   return (
     <DashboardShell
-      title="Comment Engagement Assistant"
-      subtitle="Select any post or paste external post text, paste the LinkedIn comment, and generate tailored replies"
+      title="Comment & Outbound Engagement Assistant"
+      subtitle="Reply to comments on your own posts or draft high-signal comments on other people's LinkedIn posts with full thread retention"
     >
       <EngagementAssistant initialContentId={contentId} showHistory maxHistoryItems={40} />
     </DashboardShell>

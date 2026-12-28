@@ -8,15 +8,39 @@ import {
   updateEngagementStatus,
 } from './engagement.service.js';
 
-const suggestSchema = z.object({
-  brandId: z.string().optional(),
-  contentId: z.string().optional(),
-  parentEngagementId: z.string().optional(),
-  previousSentReply: z.string().max(2500).optional(),
-  customPostContext: z.string().max(3500).optional(),
-  authorName: z.string().max(120).optional(),
-  commentText: z.string().min(2).max(2000),
-});
+const suggestSchema = z
+  .object({
+    brandId: z.string().optional(),
+    contentId: z.string().optional(),
+    parentEngagementId: z.string().optional(),
+    previousSentReply: z.string().max(2500).optional(),
+    engagementType: z.enum(['INBOUND_REPLY', 'OUTBOUND_COMMENT']).default('INBOUND_REPLY'),
+    commentGoal: z
+      .enum(['INSIGHT', 'EXPERIENCE', 'QUESTION', 'COUNTERPOINT', 'SUPPORT'])
+      .optional(),
+    externalPostUrl: z.string().url().optional().or(z.literal('')),
+    customPostContext: z.string().max(4000).optional(),
+    authorName: z.string().max(120).optional(),
+    commentText: z.string().max(2000).optional().default(''),
+  })
+  .superRefine((data, ctx) => {
+    const isFollowUp = Boolean(data.parentEngagementId);
+    if (!isFollowUp && data.engagementType === 'OUTBOUND_COMMENT') {
+      if (!data.customPostContext || data.customPostContext.trim().length < 10) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['customPostContext'],
+          message: 'Paste the other person’s LinkedIn post (at least 10 characters).',
+        });
+      }
+    } else if (!data.commentText || data.commentText.trim().length < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['commentText'],
+        message: 'Paste the comment or follow-up reply (at least 2 characters).',
+      });
+    }
+  });
 
 const statusSchema = z.object({
   status: z.enum(['PENDING_REVIEW', 'COPIED', 'REPLIED_MANUALLY', 'DISMISSED']),

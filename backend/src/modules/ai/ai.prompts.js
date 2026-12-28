@@ -154,39 +154,77 @@ export function buildTopicAnalysisPrompt({ brand, items }) {
   ].join('\n\n');
 }
 
+const OUTBOUND_GOAL_INSTRUCTIONS = {
+  INSIGHT: 'Add one concrete technical or business takeaway that extends the author’s point.',
+  EXPERIENCE: 'Share a brief, grounded real-world engineering or operational lesson related to the post.',
+  QUESTION: 'Ask one sharp, thoughtful follow-up question showing you read the post carefully.',
+  COUNTERPOINT: 'Offer a respectful, nuanced tradeoff or alternative constraint without sounding argumentative.',
+  SUPPORT: 'Reinforce the author’s core point by referencing a specific detail from their post.',
+};
+
 /**
- * Build prompt for generating suggested LinkedIn comment replies.
+ * Build prompt for generating suggested LinkedIn replies or outbound comments on another person's post.
  */
 export function buildCommentReplyPrompt({
   brand,
+  engagementType = 'INBOUND_REPLY',
+  commentGoal = 'INSIGHT',
   postTitle,
   postBody,
   threadHistory = [],
   commentText,
   authorName,
 }) {
+  const isOutbound = engagementType === 'OUTBOUND_COMMENT';
   const formattedThread =
     threadHistory.length > 0
       ? [
-          'Previous comment thread history (oldest to newest):',
-          ...threadHistory.map((turn, idx) =>
-            [
+          'Previous conversation history in this comment thread (oldest to newest):',
+          ...threadHistory.map((turn, idx) => {
+            if (turn.engagementType === 'OUTBOUND_COMMENT' && !turn.parentId) {
+              return [
+                `Turn ${idx + 1} (Initial outbound comment):`,
+                turn.replyText
+                  ? `- Our initial comment on ${turn.authorName || authorName || 'the author'}'s post: "${turn.replyText}"`
+                  : '',
+              ]
+                .filter(Boolean)
+                .join('\n');
+            }
+            return [
               `Turn ${idx + 1}:`,
               `- ${turn.authorName || authorName || 'LinkedIn member'}: "${turn.commentText}"`,
               turn.replyText ? `- Our reply: "${turn.replyText}"` : '',
             ]
               .filter(Boolean)
-              .join('\n')
-          ),
+              .join('\n');
+          }),
         ].join('\n\n')
       : '';
 
+  if (isOutbound && threadHistory.length === 0) {
+    const goalInstruction =
+      OUTBOUND_GOAL_INSTRUCTIONS[commentGoal] || OUTBOUND_GOAL_INSTRUCTIONS.INSIGHT;
+    return [
+      `Write 2 distinct, thoughtful LinkedIn comment options as "${brand.name}" to leave on another person's LinkedIn post.`,
+      authorName ? `Post author: ${authorName}` : '',
+      postBody ? `Other person's LinkedIn post:\n${postBody.slice(0, 2200)}` : '',
+      `Comment goal: ${goalInstruction}`,
+      commentText ? `Specific angle or existing thread note to address:\n"${commentText}"` : '',
+      'Strict rules:\n- Reference a specific idea, phrasing, or tradeoff from their post so it clearly sounds carefully read.\n- NEVER open with generic praise ("Great post!", "Thanks for sharing!", "Love this!", "So true!").\n- NEVER pitch services, drop links, or invent fake personal credentials.\n- Keep each option concise (2 to 4 natural sentences), conversational, and respectful.\n- Also return a short 1-sentence contextSummary summarizing what the author’s post is about.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
+
   return [
-    `Draft 2 concise, authentic LinkedIn reply options for "${brand.name}" to respond to a comment.`,
+    `Draft 2 concise, authentic LinkedIn reply options for "${brand.name}" to respond in this comment thread.`,
     postTitle ? `Original post title: ${postTitle}` : '',
-    postBody ? `Original post context:\n${postBody.slice(0, 1500)}` : '',
+    postBody
+      ? `${isOutbound ? "Original author's post context" : 'Original post context'}:\n${postBody.slice(0, 1800)}`
+      : '',
     formattedThread,
-    `Latest comment from ${authorName || 'LinkedIn member'}: "${commentText}"`,
+    `Latest ${isOutbound ? 'reply from' : 'comment from'} ${authorName || 'LinkedIn member'}: "${commentText}"`,
     threadHistory.length > 0
       ? 'This is a follow-up in the conversation above. Retain context from the original post and earlier turns, avoid repeating points already stated in our earlier replies, and address the latest message directly.'
       : 'Reply directly to the commenter in context of the original post above. Keep replies respectful, helpful, conversational, and free of pushy sales pitches or fabricated claims.',

@@ -5,18 +5,20 @@ import { getBrandById } from '../brands/brands.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 
 function pickFirstReplyOption(suggestedReply = '') {
-  return String(suggestedReply)
-    .split(/\n\n---\n\n/)
-    .map((s) => s.trim())
-    .filter(Boolean)[0] || '';
+  return (
+    String(suggestedReply)
+      .split(/\n\n---\n\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)[0] || ''
+  );
 }
 
 /**
- * List saved comment engagement records and reply suggestions.
+ * List saved comment engagement records and reply/comment suggestions.
  */
 export async function listEngagements(
   userId,
-  { status, contentId, threadId, limit = 80 } = {},
+  { status, contentId, threadId, engagementType, limit = 80 } = {},
   prisma = getPrisma()
 ) {
   return prisma.commentEngagement.findMany({
@@ -28,6 +30,7 @@ export async function listEngagements(
       ...(status ? { status } : {}),
       ...(contentId ? { contentId } : {}),
       ...(threadId ? { threadId } : {}),
+      ...(engagementType ? { engagementType } : {}),
     },
     include: {
       content: {
@@ -49,7 +52,7 @@ export async function listEngagements(
 }
 
 /**
- * Generate a personalized, brand-aligned reply suggestion for a LinkedIn comment.
+ * Generate a personalized, brand-aligned reply or outbound comment on another person's post.
  * Retains full post context and prior turns across multi-turn comment threads.
  */
 export async function suggestCommentReply(
@@ -59,9 +62,12 @@ export async function suggestCommentReply(
     contentId,
     parentEngagementId,
     previousSentReply,
+    engagementType = 'INBOUND_REPLY',
+    commentGoal = 'INSIGHT',
+    externalPostUrl,
     customPostContext,
     authorName,
-    commentText,
+    commentText = '',
   },
   deps = {}
 ) {
@@ -89,7 +95,6 @@ export async function suggestCommentReply(
 
     threadId = parentEngagement.threadId || parentEngagement.id;
 
-    // Persist if the user edited/confirmed what they actually replied on the previous turn
     const trimmedPrev = previousSentReply?.trim();
     if (trimmedPrev || !parentEngagement.threadId) {
       await prisma.commentEngagement.update?.({
@@ -121,12 +126,15 @@ export async function suggestCommentReply(
       })) || [parentEngagement];
 
     threadHistory = priorTurns.map((turn) => ({
+      parentId: turn.parentId || null,
+      engagementType: turn.engagementType || 'INBOUND_REPLY',
       authorName: turn.authorName,
       commentText: turn.commentText,
-      replyText:
-        turn.chosenReply || pickFirstReplyOption(turn.suggestedReply),
+      replyText: turn.chosenReply || pickFirstReplyOption(turn.suggestedReply),
     }));
   }
+
+  const effectiveType = parentEngagement?.engagementType || engagementType;
 
   let content = parentEngagement?.content || null;
   const resolvedContentId = contentId || parentEngagement?.contentId;
@@ -142,9 +150,8 @@ export async function suggestCommentReply(
 
   let brand = content?.brand || null;
   if (!brand) {
-    const resolvedBrandId = brandId;
-    if (resolvedBrandId) {
-      brand = await getBrandById(userId, resolvedBrandId, prisma);
+    if (brandId) {
+      brand = await getBrandById(userId, brandId, prisma);
     } else if (parentEngagement?.socialAccountId) {
       brand = await prisma.brand?.findFirst?.({
         where: { userId, defaultAccountId: parentEngagement.socialAccountId },
@@ -158,19 +165,34 @@ export async function suggestCommentReply(
 
   const effectiveCustomContext =
     customPostContext?.trim() || parentEngagement?.customPostContext?.trim() || '';
+  const effectiveExternalPostUrl =
+    externalPostUrl?.trim() || parentEngagement?.externalPostUrl || null;
   const effectiveAuthorName = authorName?.trim() || parentEngagement?.authorName || null;
+
+  if (!parentEngagement && effectiveType === 'OUTBOUND_COMMENT' && effectiveCustomContext.length < 10) {
+    throw new BadRequestError('Paste the other person’s post text to draft an outbound comment.');
+  }
 
   const resolvedPostBody = content
     ? [content.hook, content.body].filter(Boolean).join('\n\n')
     : effectiveCustomContext;
 
+  const trimmedCommentNote = commentText?.trim() || '';
+  const storedCommentText =
+    trimmedCommentNote ||
+    (effectiveType === 'OUTBOUND_COMMENT'
+      ? `Outbound comment (${commentGoal}) on ${effectiveAuthorName || "author's"} post`
+      : '');
+
   const aiResult = await generateCommentReplySuggestions(
     {
       brand,
+      engagementType: effectiveType,
+      commentGoal,
       postTitle: content?.title || '',
       postBody: resolvedPostBody,
       threadHistory,
-      commentText,
+      commentText: trimmedCommentNote,
       authorName: effectiveAuthorName,
     },
     deps
@@ -184,8 +206,10 @@ export async function suggestCommentReply(
         content?.socialAccountId ?? parentEngagement?.socialAccountId ?? brand.defaultAccountId,
       parentId: parentEngagement?.id ?? null,
       threadId: threadId ?? null,
+      engagementType: effectiveType,
+      externalPostUrl: effectiveExternalPostUrl,
       authorName: effectiveAuthorName,
-      commentText,
+      commentText: storedCommentText,
       customPostContext: content ? null : effectiveCustomContext || null,
       contextSummary: aiResult.contextSummary,
       suggestedReply: primaryReply,
@@ -202,7 +226,6 @@ export async function suggestCommentReply(
     },
   });
 
-  // Anchor root comments with threadId = id so follow-up grouping works seamlessly
   if (!created.threadId && prisma.commentEngagement.update) {
     created = await prisma.commentEngagement.update({
       where: { id: created.id },
@@ -222,11 +245,16 @@ export async function suggestCommentReply(
   await recordActivity(
     {
       userId,
-      action: parentEngagement ? 'ENGAGEMENT_FOLLOWUP_SUGGESTED' : 'ENGAGEMENT_REPLY_SUGGESTED',
+      action: parentEngagement
+        ? 'ENGAGEMENT_FOLLOWUP_SUGGESTED'
+        : effectiveType === 'OUTBOUND_COMMENT'
+        ? 'ENGAGEMENT_OUTBOUND_SUGGESTED'
+        : 'ENGAGEMENT_REPLY_SUGGESTED',
       entityType: 'CommentEngagement',
       entityId: created.id,
       metadata: {
         brandId: brand.id,
+        engagementType: effectiveType,
         contentId: content?.id ?? null,
         threadId: created.threadId || threadId || created.id,
         parentId: parentEngagement?.id ?? null,

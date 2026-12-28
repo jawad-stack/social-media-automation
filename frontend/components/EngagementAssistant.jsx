@@ -7,7 +7,9 @@ import {
   CheckCircle2,
   ClipboardCopy,
   CornerDownRight,
+  ExternalLink,
   FileText,
+  MessageSquarePlus,
   MessageSquareReply,
   RotateCcw,
   XCircle,
@@ -28,6 +30,19 @@ const CONTEXT_MODES = {
   BRAND_ONLY: 'BRAND_ONLY',
 };
 
+const ENGAGEMENT_MODES = {
+  INBOUND_REPLY: 'INBOUND_REPLY',
+  OUTBOUND_COMMENT: 'OUTBOUND_COMMENT',
+};
+
+const COMMENT_GOALS = [
+  { id: 'INSIGHT', label: 'Add Practical Insight' },
+  { id: 'EXPERIENCE', label: 'Share Real Experience' },
+  { id: 'QUESTION', label: 'Ask Thoughtful Question' },
+  { id: 'COUNTERPOINT', label: 'Nuanced Tradeoff' },
+  { id: 'SUPPORT', label: 'Supportive Takeaway' },
+];
+
 function parseSuggestedOptions(suggestedReply = '') {
   return String(suggestedReply)
     .split(/\n\n---\n\n/)
@@ -46,6 +61,10 @@ export default function EngagementAssistant({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [engagementType, setEngagementType] = useState(ENGAGEMENT_MODES.INBOUND_REPLY);
+  const [commentGoal, setCommentGoal] = useState('INSIGHT');
+  const [externalPostUrl, setExternalPostUrl] = useState('');
+
   const [contextMode, setContextMode] = useState(CONTEXT_MODES.POST);
   const [selectedBrandId, setSelectedBrandId] = useState('');
   const [selectedContentId, setSelectedContentId] = useState(initialContentId || '');
@@ -56,6 +75,7 @@ export default function EngagementAssistant({
 
   // Active follow-up thread state
   const [activeParentId, setActiveParentId] = useState('');
+  const [activeThreadType, setActiveThreadType] = useState(ENGAGEMENT_MODES.INBOUND_REPLY);
   const [previousSentReply, setPreviousSentReply] = useState('');
 
   const [latestEngagement, setLatestEngagement] = useState(null);
@@ -63,6 +83,7 @@ export default function EngagementAssistant({
   const [copiedKey, setCopiedKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [historyFilter, setHistoryFilter] = useState('ALL');
+  const [typeFilter, setTypeFilter] = useState('ALL');
 
   const loadData = useCallback(async () => {
     setError('');
@@ -84,6 +105,7 @@ export default function EngagementAssistant({
         if (matched) {
           setSelectedContentId(matched.id);
           setSelectedBrandId(matched.brandId);
+          setEngagementType(ENGAGEMENT_MODES.INBOUND_REPLY);
         }
       } else if (!selectedBrandId && loadedBrands.length > 0) {
         setSelectedBrandId(loadedBrands[0].id);
@@ -135,14 +157,16 @@ export default function EngagementAssistant({
       map.get(key).push(item);
     }
 
-    const threads = Array.from(map.entries()).map(([threadKey, turns]) => {
+    let threads = Array.from(map.entries()).map(([threadKey, turns]) => {
       const chronological = [...turns].sort(
         (a, b) => new Date(a.capturedAt).getTime() - new Date(b.capturedAt).getTime()
       );
       const latestTurn = chronological[chronological.length - 1];
+      const rootTurn = chronological[0];
       return {
         threadKey,
         turns: chronological,
+        rootTurn,
         latestTurn,
       };
     });
@@ -153,13 +177,17 @@ export default function EngagementAssistant({
         new Date(a.latestTurn.capturedAt).getTime()
     );
 
-    if (historyFilter === 'ALL') {
-      return threads.slice(0, maxHistoryItems);
+    if (typeFilter !== 'ALL') {
+      threads = threads.filter(
+        (t) => (t.rootTurn.engagementType || 'INBOUND_REPLY') === typeFilter
+      );
     }
-    return threads
-      .filter((t) => t.latestTurn.status === historyFilter)
-      .slice(0, maxHistoryItems);
-  }, [engagements, historyFilter, maxHistoryItems]);
+    if (historyFilter !== 'ALL') {
+      threads = threads.filter((t) => t.latestTurn.status === historyFilter);
+    }
+
+    return threads.slice(0, maxHistoryItems);
+  }, [engagements, historyFilter, typeFilter, maxHistoryItems]);
 
   const activeThreadTurns = useMemo(() => {
     if (!activeParentId) return [];
@@ -180,8 +208,12 @@ export default function EngagementAssistant({
   }
 
   function startFollowUp(turn) {
+    const turnType = turn.engagementType || ENGAGEMENT_MODES.INBOUND_REPLY;
     setActiveParentId(turn.id);
+    setActiveThreadType(turnType);
+    setEngagementType(turnType);
     setAuthorName(turn.authorName || '');
+    setExternalPostUrl(turn.externalPostUrl || '');
     setCommentText('');
     setReplyOptions([]);
     setLatestEngagement(null);
@@ -215,8 +247,15 @@ export default function EngagementAssistant({
 
   async function handleGenerate(e) {
     e.preventDefault();
-    if (!commentText.trim()) return;
-    if (!activeParentId && contextMode === CONTEXT_MODES.POST && !selectedContentId && !selectedBrandId) {
+    const isFollowUp = Boolean(activeParentId);
+    const effectiveMode = isFollowUp ? activeThreadType : engagementType;
+
+    if (!isFollowUp && effectiveMode === ENGAGEMENT_MODES.OUTBOUND_COMMENT) {
+      if (customPostContext.trim().length < 10) {
+        setError('Please paste the other person’s LinkedIn post (at least 10 characters).');
+        return;
+      }
+    } else if (!commentText.trim()) {
       return;
     }
 
@@ -225,12 +264,25 @@ export default function EngagementAssistant({
     try {
       const payload = {
         brandId: selectedBrandId || undefined,
+        engagementType: effectiveMode,
+        commentGoal: effectiveMode === ENGAGEMENT_MODES.OUTBOUND_COMMENT ? commentGoal : undefined,
+        externalPostUrl:
+          effectiveMode === ENGAGEMENT_MODES.OUTBOUND_COMMENT && externalPostUrl.trim()
+            ? externalPostUrl.trim()
+            : undefined,
         contentId:
-          contextMode === CONTEXT_MODES.POST && selectedContentId ? selectedContentId : undefined,
+          effectiveMode === ENGAGEMENT_MODES.INBOUND_REPLY &&
+          contextMode === CONTEXT_MODES.POST &&
+          selectedContentId
+            ? selectedContentId
+            : undefined,
         parentEngagementId: activeParentId || undefined,
-        previousSentReply: activeParentId && previousSentReply.trim() ? previousSentReply.trim() : undefined,
+        previousSentReply:
+          activeParentId && previousSentReply.trim() ? previousSentReply.trim() : undefined,
         customPostContext:
-          contextMode === CONTEXT_MODES.CUSTOM && customPostContext.trim()
+          (effectiveMode === ENGAGEMENT_MODES.OUTBOUND_COMMENT ||
+            contextMode === CONTEXT_MODES.CUSTOM) &&
+          customPostContext.trim()
             ? customPostContext.trim()
             : undefined,
         authorName: authorName.trim() || undefined,
@@ -240,14 +292,14 @@ export default function EngagementAssistant({
       setReplyOptions(res.replyOptions || []);
       setLatestEngagement(res.engagement || null);
       if (res.engagement?.id) {
-        // Keep thread active on the newest turn if they want to continue immediately after copying!
         setActiveParentId(res.engagement.id);
+        setActiveThreadType(effectiveMode);
         setPreviousSentReply((res.replyOptions || [])[0] || '');
       }
       setCommentText('');
       await loadData();
     } catch (err) {
-      setError(err.message || 'Could not draft comment replies.');
+      setError(err.message || 'Could not generate suggestions.');
     } finally {
       setBusy(false);
     }
@@ -283,16 +335,25 @@ export default function EngagementAssistant({
     }
   }
 
+  const isOutboundInitial =
+    !activeParentId && engagementType === ENGAGEMENT_MODES.OUTBOUND_COMMENT;
+
   return (
     <div className="space-y-6">
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <MessageSquareReply className="h-4 w-4 text-[#0a66c2]" />
+            {engagementType === ENGAGEMENT_MODES.OUTBOUND_COMMENT ? (
+              <MessageSquarePlus className="h-4 w-4 text-[#0a66c2]" />
+            ) : (
+              <MessageSquareReply className="h-4 w-4 text-[#0a66c2]" />
+            )}
             <h2 className="text-sm font-semibold text-slate-900">
               {activeParentId
                 ? 'Continue Comment Thread (Retaining Post & Prior Turns)'
-                : 'Draft Post-Aware LinkedIn Comment Replies'}
+                : engagementType === ENGAGEMENT_MODES.OUTBOUND_COMMENT
+                ? "Draft Comment on Someone Else's LinkedIn Post"
+                : 'Draft Post-Aware Reply to Comments on Your Posts'}
             </h2>
           </div>
           {!showHistory && (
@@ -300,16 +361,63 @@ export default function EngagementAssistant({
               href="/app/engagement"
               className="text-xs font-medium text-[#0a66c2] hover:underline"
             >
-              Open Full Comment Threads →
+              Open Full Engagement Workspace →
             </Link>
           )}
         </div>
 
         <p className="mb-4 text-xs text-slate-600">
-          LinkedIn prohibits automated comment bots. Select a saved post or paste your external
-          post once, paste their comment, and continue follow-up turns in the same thread so AI
-          remembers both the post and everything already discussed.
+          LinkedIn prohibits automated commenting bots. Draft authentic comments on other
+          people&apos;s posts or reply to comments on your own posts, copy in one click, and keep
+          every conversation thread saved with full context.
         </p>
+
+        {/* Primary Engagement Workflow Tabs */}
+        {!activeParentId && (
+          <div className="mb-5 grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEngagementType(ENGAGEMENT_MODES.INBOUND_REPLY);
+                setError('');
+              }}
+              className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition ${
+                engagementType === ENGAGEMENT_MODES.INBOUND_REPLY
+                  ? 'border-[#0a66c2] bg-blue-50/70 text-[#0a66c2]'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <MessageSquareReply className="h-4 w-4 shrink-0" />
+              <div>
+                <p className="text-xs font-semibold">Reply to Comments on My Posts</p>
+                <p className="text-[11px] opacity-80">
+                  Pick a saved post or paste yours, then reply to commenters
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEngagementType(ENGAGEMENT_MODES.OUTBOUND_COMMENT);
+                setError('');
+              }}
+              className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition ${
+                engagementType === ENGAGEMENT_MODES.OUTBOUND_COMMENT
+                  ? 'border-[#0a66c2] bg-blue-50/70 text-[#0a66c2]'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <MessageSquarePlus className="h-4 w-4 shrink-0" />
+              <div>
+                <p className="text-xs font-semibold">Comment on Someone Else&apos;s Post</p>
+                <p className="text-[11px] opacity-80">
+                  Paste their post, choose your angle, and draft high-signal comments
+                </p>
+              </div>
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
@@ -324,8 +432,12 @@ export default function EngagementAssistant({
               <div className="flex items-center gap-2 font-semibold text-[#0a66c2]">
                 <CornerDownRight className="h-4 w-4" />
                 <span>
-                  Continuing thread with {authorName || 'LinkedIn Member'} (
-                  {activeThreadTurns.length} previous turn{activeThreadTurns.length === 1 ? '' : 's'})
+                  Continuing{' '}
+                  {activeThreadType === ENGAGEMENT_MODES.OUTBOUND_COMMENT
+                    ? 'outbound post thread'
+                    : 'comment thread'}{' '}
+                  with {authorName || 'LinkedIn Member'} ({activeThreadTurns.length} previous turn
+                  {activeThreadTurns.length === 1 ? '' : 's'})
                 </span>
               </div>
               <button
@@ -334,7 +446,7 @@ export default function EngagementAssistant({
                 className="inline-flex items-center gap-1 rounded-md border border-blue-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
               >
                 <RotateCcw className="h-3 w-3" />
-                Start Fresh Comment
+                Start Fresh
               </button>
             </div>
 
@@ -343,18 +455,25 @@ export default function EngagementAssistant({
                 {activeThreadTurns.map((t, idx) => {
                   const shownReply =
                     t.chosenReply || parseSuggestedOptions(t.suggestedReply)[0] || '';
+                  const isOutboundRoot =
+                    t.engagementType === ENGAGEMENT_MODES.OUTBOUND_COMMENT && !t.parentId;
                   return (
                     <div
                       key={t.id}
                       className="rounded-lg border border-blue-100 bg-white p-2.5 text-[11px]"
                     >
                       <p className="font-semibold text-slate-800">
-                        Turn {idx + 1} · {t.authorName || 'Commenter'}:
+                        Turn {idx + 1} ·{' '}
+                        {isOutboundRoot
+                          ? `Outbound comment on ${t.authorName || "author's"} post`
+                          : t.authorName || 'Commenter'}
                       </p>
-                      <p className="mt-0.5 text-slate-700">&ldquo;{t.commentText}&rdquo;</p>
+                      {!isOutboundRoot && (
+                        <p className="mt-0.5 text-slate-700">&ldquo;{t.commentText}&rdquo;</p>
+                      )}
                       {shownReply && (
                         <p className="mt-1.5 border-t border-slate-100 pt-1 text-slate-600">
-                          <span className="font-medium text-emerald-700">Your reply:</span>{' '}
+                          <span className="font-medium text-emerald-700">Your comment/reply:</span>{' '}
                           {shownReply}
                         </p>
                       )}
@@ -366,13 +485,13 @@ export default function EngagementAssistant({
 
             <div className="mt-3">
               <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                What you actually replied on the previous turn (edit if you changed it on LinkedIn):
+                What you actually posted on the previous turn (edit if you tweaked it on LinkedIn):
               </label>
               <textarea
                 rows={2}
                 value={previousSentReply}
                 onChange={(e) => setPreviousSentReply(e.target.value)}
-                placeholder="Optional: paste the exact reply you sent on LinkedIn so the AI does not repeat it..."
+                placeholder="Optional: paste the exact comment/reply you sent on LinkedIn..."
                 className="w-full rounded-lg border border-blue-200 bg-white p-2 text-xs text-slate-800"
               />
             </div>
@@ -380,7 +499,8 @@ export default function EngagementAssistant({
         )}
 
         <form onSubmit={handleGenerate} className="space-y-4">
-          {!activeParentId && (
+          {/* Inbound Context Picker */}
+          {!activeParentId && engagementType === ENGAGEMENT_MODES.INBOUND_REPLY && (
             <>
               <div>
                 <span className="mb-1.5 block text-xs font-medium text-slate-700">Post Context</span>
@@ -455,27 +575,90 @@ export default function EngagementAssistant({
               {contextMode === CONTEXT_MODES.CUSTOM && (
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Paste Original Post Text (saved for future follow-ups in this thread)
+                    Paste Your Post Text (saved for future follow-ups in this thread)
                   </label>
                   <textarea
                     rows={4}
-                    maxLength={3500}
+                    maxLength={4000}
                     value={customPostContext}
                     onChange={(e) => setCustomPostContext(e.target.value)}
-                    placeholder="Paste the post content so the AI remembers it across this whole comment thread..."
+                    placeholder="Paste your LinkedIn post content so the AI remembers it across this whole comment thread..."
                     className="w-full rounded-lg border border-slate-300 p-2.5 text-xs"
                   />
                 </div>
               )}
+            </>
+          )}
+
+          {/* Outbound Mode Fields */}
+          {isOutboundInitial && (
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <div className="grid gap-3 md:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Post Author Name (optional)
+                  </label>
+                  <input
+                    value={authorName}
+                    onChange={(e) => setAuthorName(e.target.value)}
+                    placeholder="e.g., Bilal Ahmed or Engineering Lead"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    LinkedIn Post URL (optional, saved for quick return)
+                  </label>
+                  <input
+                    type="url"
+                    value={externalPostUrl}
+                    onChange={(e) => setExternalPostUrl(e.target.value)}
+                    placeholder="https://www.linkedin.com/posts/..."
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Paste Their LinkedIn Post
+                </label>
+                <textarea
+                  rows={5}
+                  required
+                  maxLength={4000}
+                  value={customPostContext}
+                  onChange={(e) => setCustomPostContext(e.target.value)}
+                  placeholder="Copy and paste the post you want to comment on. AI will reference specific details from it without sounding generic..."
+                  className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs"
+                />
+              </div>
 
               <div className="grid gap-3 md:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">Brand Voice</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Comment Goal / Angle
+                  </label>
+                  <select
+                    value={commentGoal}
+                    onChange={(e) => setCommentGoal(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {COMMENT_GOALS.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Brand Voice (Speaking As)
+                  </label>
                   <select
                     value={selectedBrandId}
                     onChange={(e) => setSelectedBrandId(e.target.value)}
-                    disabled={contextMode === CONTEXT_MODES.POST && Boolean(selectedPost)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs disabled:bg-slate-100"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                   >
                     {brands.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -484,33 +667,60 @@ export default function EngagementAssistant({
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Commenter Name (optional)
-                  </label>
-                  <input
-                    value={authorName}
-                    onChange={(e) => setAuthorName(e.target.value)}
-                    placeholder="e.g., Sarah Khan"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
               </div>
-            </>
+            </div>
+          )}
+
+          {/* Brand & Commenter Row (Inbound initial only) */}
+          {!activeParentId && engagementType === ENGAGEMENT_MODES.INBOUND_REPLY && (
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">Brand Voice</label>
+                <select
+                  value={selectedBrandId}
+                  onChange={(e) => setSelectedBrandId(e.target.value)}
+                  disabled={contextMode === CONTEXT_MODES.POST && Boolean(selectedPost)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs disabled:bg-slate-100"
+                >
+                  {brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Commenter Name (optional)
+                </label>
+                <input
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
+                  placeholder="e.g., Sarah Khan"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
           )}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">
-              {activeParentId ? 'Paste Their Latest Follow-Up Comment' : 'Paste LinkedIn Comment'}
+              {activeParentId
+                ? 'Paste Their Latest Follow-Up Reply'
+                : isOutboundInitial
+                ? 'Optional Note, Point to Highlight, or Existing Comment to Reply To'
+                : 'Paste LinkedIn Comment'}
             </label>
             <textarea
-              rows={3}
-              required
+              rows={isOutboundInitial ? 2 : 3}
+              required={!isOutboundInitial}
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder={
                 activeParentId
                   ? 'Paste what they replied back on LinkedIn...'
+                  : isOutboundInitial
+                  ? 'Optional: e.g. "Mention our lesson with PostgreSQL row locks" or paste an existing thread comment you want to join...'
                   : 'Paste the comment from LinkedIn to generate replies tailored to that post...'
               }
               className="w-full rounded-lg border border-slate-300 p-2.5 text-xs"
@@ -521,15 +731,22 @@ export default function EngagementAssistant({
             type="submit"
             disabled={
               busy ||
-              !commentText.trim() ||
-              (!activeParentId && contextMode === CONTEXT_MODES.POST && !selectedContentId && !selectedBrandId)
+              (isOutboundInitial
+                ? customPostContext.trim().length < 10
+                : !commentText.trim() ||
+                  (!activeParentId &&
+                    contextMode === CONTEXT_MODES.POST &&
+                    !selectedContentId &&
+                    !selectedBrandId))
             }
             className="rounded-lg bg-[#0a66c2] px-4 py-2 text-xs font-medium text-white hover:bg-[#004182] disabled:opacity-50"
           >
             {busy
-              ? 'Drafting Replies…'
+              ? 'Drafting…'
               : activeParentId
               ? 'Generate Follow-Up Replies'
+              : isOutboundInitial
+              ? 'Draft Outbound Comments'
               : 'Generate Reply Suggestions'}
           </button>
         </form>
@@ -537,7 +754,8 @@ export default function EngagementAssistant({
         {replyOptions.length > 0 && (
           <div className="mt-5 space-y-2.5 border-t border-slate-100 pt-4">
             <h3 className="text-xs font-semibold text-slate-800">
-              Suggested Replies {latestEngagement?.threadId ? '(Saved to Thread)' : ''}
+              {isOutboundInitial ? 'Suggested Comments' : 'Suggested Replies'}{' '}
+              {latestEngagement?.threadId ? '(Saved to Thread)' : ''}
             </h3>
             {replyOptions.map((reply, idx) => {
               const key = `new-${idx}`;
@@ -574,7 +792,7 @@ export default function EngagementAssistant({
                         className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1.5 font-medium text-white hover:bg-emerald-700"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Copy &amp; Mark Replied
+                        Copy &amp; Mark Posted
                       </button>
                     )}
                   </div>
@@ -589,38 +807,64 @@ export default function EngagementAssistant({
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900">
-              Saved Comment Threads ({groupedThreads.length})
+              Saved Engagement Threads ({groupedThreads.length})
             </h2>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { id: 'ALL', label: 'All' },
-                { id: 'PENDING_REVIEW', label: 'Pending' },
-                { id: 'COPIED', label: 'Copied' },
-                { id: 'REPLIED_MANUALLY', label: 'Replied' },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setHistoryFilter(f.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                    historyFilter === f.id
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { id: 'ALL', label: 'All Types' },
+                  { id: ENGAGEMENT_MODES.INBOUND_REPLY, label: 'My Posts' },
+                  { id: ENGAGEMENT_MODES.OUTBOUND_COMMENT, label: "Others' Posts" },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setTypeFilter(f.id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                      typeFilter === f.id
+                        ? 'bg-[#0a66c2] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { id: 'ALL', label: 'All Statuses' },
+                  { id: 'PENDING_REVIEW', label: 'Pending' },
+                  { id: 'COPIED', label: 'Copied' },
+                  { id: 'REPLIED_MANUALLY', label: 'Posted' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setHistoryFilter(f.id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                      historyFilter === f.id
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           {groupedThreads.length === 0 ? (
-            <p className="text-xs text-slate-500">No saved comment threads in this view yet.</p>
+            <p className="text-xs text-slate-500">No saved engagement threads in this view yet.</p>
           ) : (
             <div className="space-y-4">
-              {groupedThreads.map(({ threadKey, turns, latestTurn }) => {
+              {groupedThreads.map(({ threadKey, turns, rootTurn, latestTurn }) => {
                 const postTitle = turns.find((t) => t.content?.title)?.content?.title;
                 const externalPost = turns.find((t) => t.customPostContext)?.customPostContext;
+                const postUrl = turns.find((t) => t.externalPostUrl)?.externalPostUrl;
+                const isOutbound =
+                  (rootTurn.engagementType || 'INBOUND_REPLY') === ENGAGEMENT_MODES.OUTBOUND_COMMENT;
                 const badgeClass =
                   STATUS_STYLES[latestTurn.status] ||
                   'bg-slate-100 text-slate-600 border-slate-200';
@@ -632,24 +876,48 @@ export default function EngagementAssistant({
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
                       <div>
-                        <p className="font-semibold text-slate-900">
-                          {latestTurn.authorName || 'LinkedIn Member'}
-                          {postTitle ? (
-                            <span className="ml-2 font-normal text-[#0a66c2]">
-                              on &ldquo;{postTitle}&rdquo;
-                            </span>
-                          ) : externalPost ? (
-                            <span className="ml-2 font-normal text-slate-500">
-                              (External LinkedIn post saved)
-                            </span>
-                          ) : null}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-slate-400">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                              isOutbound
+                                ? 'bg-indigo-50 text-indigo-700'
+                                : 'bg-sky-50 text-sky-700'
+                            }`}
+                          >
+                            {isOutbound ? "Other Person's Post" : 'My Post'}
+                          </span>
+                          <p className="font-semibold text-slate-900">
+                            {latestTurn.authorName || 'LinkedIn Member'}
+                            {postTitle ? (
+                              <span className="ml-2 font-normal text-[#0a66c2]">
+                                on &ldquo;{postTitle}&rdquo;
+                              </span>
+                            ) : externalPost ? (
+                              <span className="ml-2 font-normal text-slate-500">
+                                — {externalPost.slice(0, 75)}
+                                {externalPost.length > 75 ? '…' : ''}
+                              </span>
+                            ) : null}
+                          </p>
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">
                           {turns.length} turn{turns.length === 1 ? '' : 's'} · Latest{' '}
                           {formatDateTime(latestTurn.capturedAt)}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {postUrl && (
+                          <a
+                            href={postUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            Open Post
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}
                         >
@@ -670,6 +938,9 @@ export default function EngagementAssistant({
                       {turns.map((turn, turnIdx) => {
                         const options = parseSuggestedOptions(turn.suggestedReply);
                         const isLatest = turn.id === latestTurn.id;
+                        const isOutboundRoot =
+                          (turn.engagementType || 'INBOUND_REPLY') ===
+                            ENGAGEMENT_MODES.OUTBOUND_COMMENT && !turn.parentId;
 
                         return (
                           <div
@@ -678,12 +949,17 @@ export default function EngagementAssistant({
                           >
                             <div className="flex items-center justify-between text-[11px] text-slate-400">
                               <span className="font-semibold text-slate-700">
-                                Turn {turnIdx + 1} · {turn.authorName || 'Commenter'}
+                                Turn {turnIdx + 1} ·{' '}
+                                {isOutboundRoot
+                                  ? `Initial comment on ${turn.authorName || "author's"} post`
+                                  : turn.authorName || 'Commenter'}
                               </span>
                               <span>{formatDateTime(turn.capturedAt)}</span>
                             </div>
 
-                            <p className="mt-1.5 text-slate-800">&ldquo;{turn.commentText}&rdquo;</p>
+                            {!isOutboundRoot && (
+                              <p className="mt-1.5 text-slate-800">&ldquo;{turn.commentText}&rdquo;</p>
+                            )}
                             {turn.contextSummary && (
                               <p className="mt-1 text-[11px] text-slate-500">
                                 {turn.contextSummary}
@@ -693,7 +969,7 @@ export default function EngagementAssistant({
                             {turn.chosenReply ? (
                               <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/60 p-2 text-[11px] text-slate-800">
                                 <span className="font-semibold text-emerald-700">
-                                  Sent / Chosen Reply:{' '}
+                                  Posted / Chosen:{' '}
                                 </span>
                                 {turn.chosenReply}
                               </div>
@@ -741,7 +1017,7 @@ export default function EngagementAssistant({
                                     className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
                                   >
                                     <CheckCircle2 className="h-3 w-3" />
-                                    Mark Replied
+                                    Mark Posted
                                   </button>
                                   <button
                                     type="button"
