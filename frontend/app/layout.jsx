@@ -1,6 +1,7 @@
 import { Inter } from 'next/font/google';
 import { site } from '@/lib/site';
 import { CookieConsentBanner } from '@/components/CookieConsent';
+import { PwaRegistrar } from '@/components/PwaManager';
 import './globals.css';
 
 const inter = Inter({ subsets: ['latin'], display: 'swap' });
@@ -13,6 +14,15 @@ export const metadata = {
   },
   description: site.description,
   applicationName: site.name,
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: site.name,
+  },
+  formatDetection: {
+    telephone: false,
+  },
   openGraph: {
     type: 'website',
     siteName: site.name,
@@ -40,6 +50,7 @@ export const metadata = {
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
   themeColor: '#0A66C2',
 };
 
@@ -47,6 +58,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body className={`${inter.className} min-h-screen bg-slate-50 text-slate-900 antialiased`}>
+        <PwaRegistrar />
         {children}
         <CookieConsentBanner />
       </body>

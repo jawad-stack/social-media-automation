@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { PwaInstallBanner, PwaSidebarInstallButton } from '@/components/PwaManager';
 import { api } from '@/services/api';
 
 const NAV_ITEMS = [
@@ -104,6 +105,7 @@ export default function DashboardShell({ title, subtitle, actions, children }) {
       </div>
 
       <div className="border-t border-slate-200 p-4">
+        <PwaSidebarInstallButton />
         <div className="mb-3">
           <p className="truncate text-sm font-medium text-slate-900">{user.name || 'Owner'}</p>
           <p className="truncate text-xs text-slate-500">{user.email}</p>
@@ -162,7 +164,10 @@ export default function DashboardShell({ title, subtitle, actions, children }) {
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+          <PwaInstallBanner />
+          {children}
+        </main>
       </div>
     </div>
   );

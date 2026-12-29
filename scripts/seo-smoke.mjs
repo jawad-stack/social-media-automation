@@ -146,6 +146,33 @@ if (/^Host:/im.test(robotsTxt)) {
   fail.push('robots.txt still includes Host: directive');
 }
 
+const manifestRes = await get('/manifest.webmanifest');
+if (manifestRes.status !== 200) {
+  fail.push(`/manifest.webmanifest -> HTTP ${manifestRes.status}`);
+} else {
+  const manifest = await manifestRes.json().catch(() => null);
+  if (!manifest?.short_name || !Array.isArray(manifest?.icons) || manifest.icons.length < 2) {
+    fail.push('/manifest.webmanifest missing required PWA fields/icons');
+  } else {
+    for (const icon of manifest.icons) {
+      const iconRes = await get(icon.src);
+      if (iconRes.status !== 200) {
+        fail.push(`PWA icon ${icon.src} returned HTTP ${iconRes.status}`);
+      }
+    }
+  }
+}
+
+const swRes = await get('/sw.js');
+if (swRes.status !== 200) {
+  fail.push(`/sw.js -> HTTP ${swRes.status}`);
+}
+
+const offlineRes = await get('/offline');
+if (offlineRes.status !== 200 || !/noindex/i.test(offlineRes.headers.get('x-robots-tag') ?? '')) {
+  fail.push(`/offline expected 200 + noindex, got ${offlineRes.status}`);
+}
+
 if (warn.length > 0) {
   console.warn('Warnings:\n - ' + warn.join('\n - '));
 }

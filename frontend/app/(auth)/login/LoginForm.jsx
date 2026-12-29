@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Bot, Lock, Mail } from 'lucide-react';
 import { api } from '@/services/api';
+import { PwaInstallBanner } from '@/components/PwaManager';
 import { site } from '@/lib/site';
 
 function LoginFormInner() {
@@ -32,7 +33,9 @@ function LoginFormInner() {
   }
 
   return (
-    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+    <div className="w-full max-w-md">
+      <PwaInstallBanner />
+      <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
       <div className="mb-6 flex items-center gap-3">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0a66c2] text-white">
           <Bot className="h-6 w-6" aria-hidden="true" />
@@ -111,6 +114,7 @@ function LoginFormInner() {
         <Link href="/" className="font-medium text-[#0a66c2] hover:underline">
           ← Back to {site.name} homepage
         </Link>
+      </div>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 const SESSION_COOKIE = 'la_session';
-const NOINDEX_PREFIXES = ['/app', '/login', '/api'];
+const NOINDEX_PREFIXES = ['/app', '/login', '/api', '/offline'];
 
 export function middleware(req) {
   const { pathname, search } = req.nextUrl;
@@ -53,6 +53,6 @@ export function middleware(req) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|opengraph-image|robots.txt|sitemap.xml|llms.txt).*)',
+    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|pwa-192.png|pwa-512.png|pwa-maskable-512.png|manifest.webmanifest|sw.js|opengraph-image|robots.txt|sitemap.xml|llms.txt).*)',
   ],
 };
