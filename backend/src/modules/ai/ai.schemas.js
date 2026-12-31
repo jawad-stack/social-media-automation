@@ -190,12 +190,35 @@ export const VIDEO_RESPONSE_SCHEMA = {
           headline: { type: 'STRING' },
           highlightPhrase: { type: 'STRING' },
           keyPoint: { type: 'STRING' },
+          visualTheme: {
+            type: 'STRING',
+            description:
+              'Scene stage illustration preset: CODE_TERMINAL, NEURAL_NETWORK, ARCHITECTURE_FLOW, GROWTH_METRICS, AUTOMATION_PIPELINE, or SPOTLIGHT_CARD',
+          },
+          visualAccent: {
+            type: 'STRING',
+            description: 'Accent color token: CYAN, EMERALD, VIOLET, or AMBER',
+          },
+          visualCodeOrStat: {
+            type: 'STRING',
+            description:
+              'Short crisp visual stage focal snippet (max 65 chars), e.g., "lockJob() -> publish() -> log" or "+3x faster CI"',
+          },
           voiceover: {
             type: 'STRING',
             description: 'Natural 1-2 sentence spoken narration (15 to 26 words)',
           },
         },
-        required: ['badge', 'headline', 'highlightPhrase', 'keyPoint', 'voiceover'],
+        required: [
+          'badge',
+          'headline',
+          'highlightPhrase',
+          'keyPoint',
+          'visualTheme',
+          'visualAccent',
+          'visualCodeOrStat',
+          'voiceover',
+        ],
       },
     },
     outroCta: { type: 'STRING', description: 'Closing call-to-action headline on final frame' },

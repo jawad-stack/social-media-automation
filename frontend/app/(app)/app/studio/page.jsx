@@ -75,6 +75,54 @@ function StudioInner() {
     loadStudio().catch((err) => setBanner({ type: 'error', text: err.message }));
   }, []);
 
+  const isVideoRendering =
+    activePost?.mediaAsset?.assetType === 'SHORT_VIDEO_MP4' &&
+    activePost?.mediaAsset?.slideData?.renderStatus === 'RENDERING';
+
+  useEffect(() => {
+    if (!isVideoRendering || !activePost?.id) return undefined;
+    let cancelled = false;
+    let attempts = 0;
+
+    const timer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const res = await api.getContent(activePost.id);
+        if (cancelled || !res?.item) return;
+        const status = res.item.mediaAsset?.slideData?.renderStatus;
+        if (status === 'READY') {
+          clearInterval(timer);
+          loadPostIntoEditor(res.item);
+          setBanner({
+            type: 'success',
+            text: 'Your free AI Motion Video Reel (MP4 + voiceover) is ready!',
+          });
+          loadStudio().catch(() => {});
+        } else if (status === 'FAILED') {
+          clearInterval(timer);
+          loadPostIntoEditor(res.item);
+          setBanner({
+            type: 'error',
+            text: res.item.mediaAsset?.slideData?.renderError || 'Video rendering failed. Please try generating again.',
+          });
+        } else if (attempts >= 40) {
+          clearInterval(timer);
+          setBanner({
+            type: 'error',
+            text: 'Video rendering took longer than expected. Refresh Recent Drafts in a few seconds.',
+          });
+        }
+      } catch {
+        // Keep polling briefly on transient network hiccups
+      }
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isVideoRendering, activePost?.id]);
+
   const selectedBrand = brands.find((b) => b.id === selectedBrandId);
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
   const effectivePlatform = selectedAccount?.platform || activePost?.targetPlatform || 'LINKEDIN';
@@ -136,11 +184,14 @@ function StudioInner() {
           language,
           socialAccountId: selectedAccountId || undefined,
           enableTts,
+          async: true,
         });
         loadPostIntoEditor(res.item);
         setBanner({
           type: 'success',
-          text: 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
+          text: res.rendering
+            ? 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background (takes ~8-12s)...'
+            : 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
         });
       } else {
         const res = await api.generateContent({
@@ -194,11 +245,14 @@ function StudioInner() {
           language,
           socialAccountId: selectedAccountId || undefined,
           enableTts,
+          async: true,
         });
         loadPostIntoEditor(res.item);
         setBanner({
           type: 'success',
-          text: 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
+          text: res.rendering
+            ? 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background (takes ~8-12s)...'
+            : 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
         });
       } else {
         const res = await api.createContent({
@@ -318,11 +372,14 @@ function StudioInner() {
           language,
           socialAccountId: selectedAccountId || undefined,
           enableTts,
+          async: true,
         });
         loadPostIntoEditor(res.item);
         setBanner({
           type: 'success',
-          text: 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
+          text: res.rendering
+            ? 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background (takes ~8-12s)...'
+            : 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
         });
       } else {
           throw err;
@@ -600,41 +657,69 @@ function StudioInner() {
                     {asset.externalUrn ? 'Uploaded to LinkedIn' : 'Will upload automatically on publish'}
                   </p>
                 </div>
-                <a
-                  href={api.mediaFileUrl(activePost.id, true)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Download{' '}
-                  {asset.assetType === 'CAROUSEL_PDF'
-                    ? 'PDF'
-                    : asset.assetType === 'SHORT_VIDEO_MP4'
-                      ? 'MP4 Video'
-                      : 'Image'}
-                </a>
+                {asset.slideData?.renderStatus !== 'RENDERING' && asset.sizeBytes > 0 && (
+                  <a
+                    href={api.mediaFileUrl(activePost.id, true)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download{' '}
+                    {asset.assetType === 'CAROUSEL_PDF'
+                      ? 'PDF'
+                      : asset.assetType === 'SHORT_VIDEO_MP4'
+                        ? 'MP4 Video'
+                        : 'Image'}
+                  </a>
+                )}
               </div>
 
               {asset.assetType === 'SHORT_VIDEO_MP4' ? (
                 <div className="space-y-4">
-                  <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-950 p-2">
-                    <video
-                      key={`${activePost.id}-${mediaVersion}`}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      src={`${api.mediaFileUrl(activePost.id)}?v=${mediaVersion}`}
-                      className="mx-auto max-h-[420px] rounded-lg"
-                    />
-                  </div>
+                  {asset.slideData?.renderStatus === 'RENDERING' || !asset.sizeBytes ? (
+                    <div className="flex flex-col items-center justify-center rounded-lg border border-blue-200 bg-slate-950 px-6 py-12 text-center text-white">
+                      <div className="mb-3 h-7 w-7 animate-spin rounded-full border-2 border-sky-400 border-t-transparent" />
+                      <p className="text-sm font-semibold text-sky-300">
+                        Rendering Motion AI Video + Voiceover...
+                      </p>
+                      <p className="mt-1 max-w-md text-xs text-slate-400">
+                        Building animated camera zoom, code/architecture stage graphics, and AI voiceover cleanly in the background. Preview will load automatically in ~10 seconds.
+                      </p>
+                    </div>
+                  ) : asset.slideData?.renderStatus === 'FAILED' ? (
+                    <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-700">
+                      <p className="font-semibold">Video Rendering Failed</p>
+                      <p className="mt-1">
+                        {asset.slideData.renderError || 'Unable to render MP4 video. Please regenerate.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-950 p-2">
+                      <video
+                        key={`${activePost.id}-${mediaVersion}`}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        src={`${api.mediaFileUrl(activePost.id)}?v=${mediaVersion}`}
+                        className="mx-auto max-h-[420px] rounded-lg"
+                      />
+                    </div>
+                  )}
                   {asset.slideData?.scenes && (
                     <div className="grid gap-2 sm:grid-cols-3">
                       {asset.slideData.scenes.map((scene, idx) => (
                         <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                          <span className="text-[10px] font-semibold uppercase text-[#0a66c2]">
-                            {scene.badge || `Scene ${idx + 1}`}
-                          </span>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-semibold uppercase text-[#0a66c2]">
+                              {scene.badge || `Scene ${idx + 1}`}
+                            </span>
+                            {scene.visualTheme && (
+                              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-medium text-slate-700">
+                                {scene.visualTheme.replace(/_/g, ' ')}
+                              </span>
+                            )}
+                          </div>
                           <p className="mt-1 text-xs font-semibold text-slate-900">{scene.headline}</p>
                           <p className="mt-1 text-[11px] text-slate-600">{scene.keyPoint}</p>
                           <p className="mt-1.5 text-[10px] italic text-slate-500">

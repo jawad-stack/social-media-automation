@@ -36,6 +36,7 @@ const videoSchema = z.object({
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
   enableTts: z.boolean().optional().default(true),
+  async: z.boolean().optional().default(false),
 });
 
 const uploadSchema = z.object({

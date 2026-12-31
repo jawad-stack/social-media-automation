@@ -1,5 +1,6 @@
 import { getPrisma } from '../../config/prisma.js';
-import { BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors.js';
+import { AppError, BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors.js';
+import { logger } from '../../utils/logger.js';
 import { computeContentHash } from '../../utils/textSimilarity.js';
 import { generateBrandCarousel, generateBrandGraphicCard, generateBrandVideoScript } from '../ai/ai.service.js';
 import { getBrandById } from '../brands/brands.service.js';
@@ -220,10 +221,21 @@ export async function generateGraphicCardPost(
 /**
  * Generate a 100% free vertical 9:16 AI Short Video / Reel (script + voiceover + H.264/AAC MP4)
  * and persist Content (VIDEO) + MediaAsset (SHORT_VIDEO_MP4).
+ * When `async: true`, returns immediately (HTTP 202) after creating storyboard + placeholder asset
+ * and finishes FFmpeg/TTS rendering in the background to prevent reverse-proxy timeouts.
  */
 export async function generateShortVideoPost(
   userId,
-  { brandId, pillar, topic, sceneCount = 3, language = 'EN', socialAccountId, enableTts = true },
+  {
+    brandId,
+    pillar,
+    topic,
+    sceneCount = 3,
+    language = 'EN',
+    socialAccountId,
+    enableTts = true,
+    async: isAsync = false,
+  },
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
@@ -243,10 +255,136 @@ export async function generateShortVideoPost(
     deps
   );
 
+  const brandDisplayName = brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name;
+  const slideDataBase = {
+    eyebrow: video.eyebrow,
+    videoTitle: video.videoTitle,
+    highlightPhrase: video.highlightPhrase,
+    subtitle: video.subtitle,
+    hookVoiceover: video.hookVoiceover,
+    scenes: video.scenes,
+    outroCta: video.outroCta,
+    outroVoiceover: video.outroVoiceover,
+    sceneCount: (video.scenes?.length || sceneCount) + 2,
+  };
+
+  if (isAsync) {
+    const created = await prisma.$transaction(async (tx) => {
+      const content = await tx.content.create({
+        data: {
+          brandId: brand.id,
+          socialAccountId: targetAccountId,
+          targetPlatform,
+          title: video.title,
+          hook: video.hook,
+          body: video.body,
+          hashtags: video.hashtags,
+          contentPillar: video.contentPillar,
+          contentType: 'VIDEO',
+          language,
+          status: 'DRAFT',
+          aiGenerated: true,
+          aiModel: model,
+          aiReasoning: video.reasoning,
+          contentHash: computeContentHash(video.body),
+        },
+      });
+
+      const asset = await tx.mediaAsset.create({
+        data: {
+          contentId: content.id,
+          assetType: 'SHORT_VIDEO_MP4',
+          title: video.videoTitle,
+          fileName: slugifyFileName(video.videoTitle, 'mp4'),
+          mimeType: 'video/mp4',
+          sizeBytes: 0,
+          slideData: {
+            ...slideDataBase,
+            renderStatus: 'RENDERING',
+          },
+          binaryData: Buffer.alloc(0),
+        },
+      });
+
+      return { content, asset };
+    });
+
+    const backgroundRenderPromise = (async () => {
+      try {
+        const rendered = await renderShortVideoMp4Buffer(
+          {
+            videoScript: video,
+            brandName: brandDisplayName,
+            authorSubtitle: brand.description,
+            brandType: brand.brandType,
+            enableTts,
+          },
+          deps
+        );
+
+        await prisma.mediaAsset.update({
+          where: { id: created.asset.id },
+          data: {
+            binaryData: rendered.buffer,
+            sizeBytes: rendered.buffer.length,
+            slideData: {
+              ...slideDataBase,
+              sceneCount: rendered.sceneCount,
+              estimatedDurationSec: rendered.estimatedDurationSec,
+              renderStatus: 'READY',
+            },
+          },
+        });
+
+        await recordActivity(
+          {
+            userId,
+            action: 'AI_VIDEO_GENERATED',
+            entityType: 'Content',
+            entityId: created.content.id,
+            metadata: {
+              brandId: brand.id,
+              sceneCount: rendered.sceneCount,
+              sizeBytes: rendered.buffer.length,
+              async: true,
+            },
+          },
+          prisma
+        );
+      } catch (err) {
+        logger.error('Async video render failed', {
+          contentId: created.content.id,
+          error: err.message,
+        });
+        await prisma.mediaAsset
+          .update({
+            where: { id: created.asset.id },
+            data: {
+              slideData: {
+                ...slideDataBase,
+                renderStatus: 'FAILED',
+                renderError: err.message || 'Video rendering failed',
+              },
+            },
+          })
+          .catch(() => {});
+      }
+    })();
+
+    return {
+      rendering: true,
+      renderPromise: deps.returnRenderPromise ? backgroundRenderPromise : undefined,
+      item: {
+        ...sanitizeContentForClient(created.content),
+        mediaAsset: sanitizeAssetMetadata(created.asset),
+      },
+    };
+  }
+
   const rendered = await renderShortVideoMp4Buffer(
     {
       videoScript: video,
-      brandName: brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name,
+      brandName: brandDisplayName,
       authorSubtitle: brand.description,
       brandType: brand.brandType,
       enableTts,
@@ -286,15 +424,10 @@ export async function generateShortVideoPost(
         mimeType: 'video/mp4',
         sizeBytes: mp4Buffer.length,
         slideData: {
-          eyebrow: video.eyebrow,
-          videoTitle: video.videoTitle,
-          highlightPhrase: video.highlightPhrase,
-          subtitle: video.subtitle,
-          hookVoiceover: video.hookVoiceover,
-          scenes: video.scenes,
-          outroCta: video.outroCta,
-          outroVoiceover: video.outroVoiceover,
+          ...slideDataBase,
           sceneCount: rendered.sceneCount,
+          estimatedDurationSec: rendered.estimatedDurationSec,
+          renderStatus: 'READY',
         },
         binaryData: mp4Buffer,
       },
@@ -319,6 +452,7 @@ export async function generateShortVideoPost(
   );
 
   return {
+    rendering: false,
     item: {
       ...sanitizeContentForClient(created.content),
       mediaAsset: sanitizeAssetMetadata(created.asset),
@@ -421,6 +555,17 @@ export async function getMediaAssetFile(userId, contentId, prisma = getPrisma())
     throw new NotFoundError('No media asset attached to this content', 'MEDIA_NOT_FOUND');
   }
 
+  if (asset.slideData?.renderStatus === 'RENDERING' || (asset.sizeBytes === 0 && asset.assetType === 'SHORT_VIDEO_MP4')) {
+    throw new AppError('Video is still rendering. Please wait a few seconds.', 409, 'VIDEO_STILL_RENDERING');
+  }
+  if (asset.slideData?.renderStatus === 'FAILED') {
+    throw new AppError(
+      asset.slideData.renderError || 'Video rendering failed. Please regenerate.',
+      422,
+      'VIDEO_RENDER_FAILED'
+    );
+  }
+
   return asset;
 }
 
@@ -446,6 +591,13 @@ export async function getSignedPublicMediaFile(
 
   if (!asset) {
     throw new NotFoundError('Media asset not found', 'MEDIA_NOT_FOUND');
+  }
+
+  if (
+    asset.assetType === 'SHORT_VIDEO_MP4' &&
+    (asset.slideData?.renderStatus === 'RENDERING' || !asset.binaryData || asset.binaryData.length === 0)
+  ) {
+    throw new AppError('Video is still rendering and not ready for ingestion yet', 409, 'VIDEO_STILL_RENDERING');
   }
 
   if (asset.assetType === 'CAROUSEL_PDF' && asset.slideData?.slides) {

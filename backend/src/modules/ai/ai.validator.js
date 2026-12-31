@@ -115,6 +115,22 @@ export const generatedVideoSchema = z.object({
         headline: z.string().trim().min(5).max(90),
         highlightPhrase: z.string().trim().max(40).optional().default(''),
         keyPoint: z.string().trim().min(10).max(220),
+        visualTheme: z
+          .enum([
+            'CODE_TERMINAL',
+            'NEURAL_NETWORK',
+            'ARCHITECTURE_FLOW',
+            'GROWTH_METRICS',
+            'AUTOMATION_PIPELINE',
+            'SPOTLIGHT_CARD',
+          ])
+          .optional()
+          .default('ARCHITECTURE_FLOW'),
+        visualAccent: z
+          .enum(['CYAN', 'EMERALD', 'VIOLET', 'AMBER'])
+          .optional()
+          .default('CYAN'),
+        visualCodeOrStat: z.string().trim().max(90).optional().default(''),
         voiceover: z.string().trim().min(12).max(300),
       })
     )

@@ -22,7 +22,9 @@ const { encryptSecret } = await import('../src/utils/crypto.js');
 const { renderVideoSceneFramePng, renderShortVideoMp4Buffer } = await import(
   '../src/modules/media/video.renderer.js'
 );
-const { generateShortVideoPost } = await import('../src/modules/media/media.service.js');
+const { generateShortVideoPost, getMediaAssetFile } = await import(
+  '../src/modules/media/media.service.js'
+);
 const { createMetaClient } = await import('../src/modules/meta/meta.client.js');
 const { publishContentToMetaAccount } = await import('../src/modules/meta/meta.service.js');
 const { createLinkedInClient } = await import('../src/modules/linkedin/linkedin.client.js');
@@ -59,6 +61,9 @@ test('renderShortVideoMp4Buffer renders a real H.264/AAC MP4 using ffmpeg-static
           headline: 'Use atomic locks',
           highlightPhrase: 'atomic',
           keyPoint: 'Only one worker should claim a due job.',
+          visualTheme: 'CODE_TERMINAL',
+          visualAccent: 'CYAN',
+          visualCodeOrStat: 'db.claimNext(jobId)',
           voiceover: 'Use atomic locks so workers never double-post.',
         },
         {
@@ -66,6 +71,9 @@ test('renderShortVideoMp4Buffer renders a real H.264/AAC MP4 using ffmpeg-static
           headline: 'Store external IDs',
           highlightPhrase: 'external IDs',
           keyPoint: 'Verify externalPostId before making an API call.',
+          visualTheme: 'ARCHITECTURE_FLOW',
+          visualAccent: 'EMERALD',
+          visualCodeOrStat: 'Queue -> Lock -> Publish',
           voiceover: 'Store external IDs for full idempotency.',
         },
       ],
@@ -291,4 +299,119 @@ test('Video generate and auto-schedule routes enforce authentication', async () 
     .patch('/api/accounts/acc-1/auto-schedule')
     .send({ autoScheduleEnabled: false });
   assert.equal(aRes.statusCode, 401);
+});
+
+test('generateShortVideoPost async mode returns RENDERING immediately and resolves cleanly', async () => {
+  let assetRecord = null;
+  const mockPrisma = {
+    brand: {
+      findFirst: async () => ({
+        id: 'b-1',
+        userId: 'u-1',
+        name: 'Personal LinkedIn',
+        description: 'Senior Software Engineer',
+        brandType: 'PERSONAL',
+        defaultAccountId: 'acc-ig',
+        toneOfVoice: 'Authentic',
+        targetAudience: 'Engineers',
+        contentPillars: ['Backend'],
+        topics: ['Node.js'],
+        hashtags: ['#NodeJS'],
+      }),
+    },
+    socialAccount: {
+      findFirst: async () => ({ id: 'acc-ig', platform: 'INSTAGRAM' }),
+    },
+    content: {
+      create: async ({ data }) => ({ id: 'cnt-async-1', ...data }),
+    },
+    mediaAsset: {
+      create: async ({ data }) => {
+        assetRecord = { id: 'med-async-1', ...data };
+        return assetRecord;
+      },
+      update: async ({ data }) => {
+        assetRecord = { ...assetRecord, ...data };
+        return assetRecord;
+      },
+      findFirst: async () => ({ ...assetRecord }),
+    },
+    activityLog: { create: async () => ({}) },
+    $transaction: async (fn) => fn(mockPrisma),
+  };
+
+  const fakeAiClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          title: 'Async Queue Pattern',
+          hook: 'Background video rendering avoids proxy timeouts.',
+          body: 'Long media renders should return 202 Accepted cleanly and let workers persist the finished asset asynchronously.',
+          hashtags: ['#NodeJS', '#Architecture'],
+          contentPillar: 'Backend',
+          eyebrow: 'ARCHITECTURE',
+          videoTitle: 'Never Block HTTP on Media',
+          highlightPhrase: 'Media',
+          subtitle: 'Return 202 Accepted and poll cleanly.',
+          hookVoiceover: 'Never block reverse proxies on slow renders.',
+          scenes: [
+            {
+              badge: 'STEP 01',
+              headline: 'Return 202 immediately',
+              highlightPhrase: '202',
+              keyPoint: 'Persist the storyboard first and enqueue background encoding.',
+              visualTheme: 'AUTOMATION_PIPELINE',
+              visualAccent: 'CYAN',
+              visualCodeOrStat: 'POST -> 202 -> Poll',
+              voiceover: 'Persist the storyboard first and return 202 immediately.',
+            },
+            {
+              badge: 'STEP 02',
+              headline: 'Poll asset status',
+              highlightPhrase: 'Poll',
+              keyPoint: 'Render cleanly in memory and notify client on READY.',
+              visualTheme: 'GROWTH_METRICS',
+              visualAccent: 'EMERALD',
+              visualCodeOrStat: '0 proxy timeouts',
+              voiceover: 'Poll status safely until rendering finishes cleanly.',
+            },
+          ],
+          outroCta: 'Follow for architecture patterns',
+          outroVoiceover: 'Follow for more architecture patterns.',
+          reasoning: 'Async render test.',
+        }),
+      }),
+    },
+  };
+
+  const res = await generateShortVideoPost(
+    'u-1',
+    { brandId: 'b-1', socialAccountId: 'acc-ig', sceneCount: 2, enableTts: false, async: true },
+    {
+      prisma: mockPrisma,
+      aiClient: fakeAiClient,
+      returnRenderPromise: true,
+      execFileAsync: async (_bin, args) => {
+        const outFile = args[args.length - 1];
+        const fs = await import('node:fs/promises');
+        await fs.writeFile(outFile, Buffer.from('00000018ftypmp42asyncmock', 'utf8'));
+      },
+    }
+  );
+
+  assert.equal(res.rendering, true);
+  assert.equal(res.item.mediaAsset.slideData.renderStatus, 'RENDERING');
+  assert.equal(res.item.mediaAsset.sizeBytes, 0);
+
+  await assert.rejects(() => getMediaAssetFile('u-1', 'cnt-async-1', mockPrisma), {
+    code: 'VIDEO_STILL_RENDERING',
+    statusCode: 409,
+  });
+
+  await res.renderPromise;
+
+  assert.equal(assetRecord.slideData.renderStatus, 'READY');
+  assert.ok(assetRecord.sizeBytes > 10);
+  const readyAsset = await getMediaAssetFile('u-1', 'cnt-async-1', mockPrisma);
+  assert.equal(readyAsset.slideData.renderStatus, 'READY');
 });

@@ -40,7 +40,7 @@ function sendBinaryWithRange(req, res, { buffer, mimeType, fileName, disposition
 export async function handleGenerateVideo(req, res, next) {
   try {
     const result = await generateShortVideoPost(req.user.id, req.body);
-    res.status(201).json({ success: true, data: result });
+    res.status(result?.rendering ? 202 : 201).json({ success: true, data: result });
   } catch (error) {
     next(error);
   }
