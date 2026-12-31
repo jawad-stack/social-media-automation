@@ -112,11 +112,12 @@ export const generatedVideoSchema = z.object({
     .array(
       z.object({
         badge: z.string().trim().min(2).max(32),
-        headline: z.string().trim().min(5).max(90),
+        headline: z.string().trim().min(3).max(90),
         highlightPhrase: z.string().trim().max(40).optional().default(''),
-        keyPoint: z.string().trim().min(10).max(220),
+        keyPoint: z.string().trim().min(4).max(220),
         visualTheme: z
           .enum([
+            'PROBLEM_CHAOS',
             'CODE_TERMINAL',
             'NEURAL_NETWORK',
             'ARCHITECTURE_FLOW',
@@ -131,11 +132,11 @@ export const generatedVideoSchema = z.object({
           .optional()
           .default('CYAN'),
         visualCodeOrStat: z.string().trim().max(90).optional().default(''),
-        voiceover: z.string().trim().min(12).max(300),
+        voiceover: z.string().trim().min(10).max(300),
       })
     )
     .min(1)
-    .max(6),
+    .max(10),
   outroCta: z.string().trim().min(5).max(90),
   outroVoiceover: z.string().trim().min(6).max(220),
   reasoning: z.string().trim().min(5).max(800),

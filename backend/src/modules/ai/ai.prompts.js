@@ -276,22 +276,42 @@ export function buildGraphicCardPrompt({ brand, pillar, topic, language = 'EN' }
 /**
  * Build prompt for generating a 20-30s vertical 9:16 AI Short Video / Reel script + social caption.
  */
-export function buildVideoScriptPrompt({ brand, pillar, topic, sceneCount = 3, language = 'EN' }) {
-  const insightSteps = Math.max(1, Number(sceneCount) - 2);
+export function buildVideoScriptPrompt({
+  brand,
+  pillar,
+  topic,
+  sceneCount,
+  targetDurationSec = 45,
+  language = 'EN',
+}) {
+  const effectiveDuration = Number(targetDurationSec) || 45;
+  const insightSteps = sceneCount
+    ? Math.max(1, Number(sceneCount) - 2)
+    : Math.max(3, Math.min(9, Math.round(effectiveDuration / 5.6) - 1));
+  const targetMin = Math.max(15, effectiveDuration - 10);
+  const targetMax = Math.min(70, effectiveDuration + 10);
+
   return [
-    `Create a crisp 20-30 second vertical Short Video / Reel storyboard (${sceneCount} total scenes: 1 opening hook + ${insightSteps} insight step(s) + 1 closing CTA) and accompanying post caption for "${brand.name}".`,
+    `Create an engaging ${targetMin}-${targetMax} second animated storytelling Short Video / Reel (NOT a slide deck — dynamic fast-cut visual animations + relatable human voiceover) and accompanying social caption for "${brand.name}".`,
     pillar ? `Content pillar: ${pillar}.` : `Choose from pillars: ${(brand.contentPillars || []).join(', ')}.`,
-    topic ? `Focus topic: ${topic}.` : `Choose a practical topic from: ${(brand.topics || []).join(', ')}.`,
+    topic ? `Focus topic: ${topic}.` : `Choose a relatable real-world problem/lesson from: ${(brand.topics || []).join(', ')}.`,
     resolveLanguageDirective(language),
-    'Storyboard & voiceover rules:',
-    '- eyebrow: short 2-3 word uppercase category kicker (e.g., "PRODUCTION ENGINEERING" or "BUSINESS AUTOMATION").',
-    '- videoTitle: bold vertical hook headline (<= 58 chars).',
-    '- highlightPhrase: 1-3 exact consecutive words inside videoTitle to highlight in cyan.',
-    '- subtitle: concise 1-2 line context on screen (<= 115 chars).',
-    '- hookVoiceover: conversational spoken opening sentence matching Scene 1 (10-18 words).',
-    `- scenes: provide exactly ${insightSteps} punchy middle insight scene(s), each with badge ("STEP 01", ...), on-screen headline (<= 68 chars), 1-2 word highlightPhrase from headline, practical keyPoint (<= 160 chars), visualTheme (pick varied visuals per scene: CODE_TERMINAL, NEURAL_NETWORK, ARCHITECTURE_FLOW, GROWTH_METRICS, AUTOMATION_PIPELINE, SPOTLIGHT_CARD), visualAccent (CYAN, EMERALD, VIOLET, or AMBER), visualCodeOrStat (short code line, flow chain, or clear technical diagram caption <= 65 chars — NO fake metrics), and natural spoken voiceover (15-24 words).`,
-    '- outroCta: concise closing line (e.g., "Follow for practical engineering notes" <= 65 chars) + outroVoiceover (8-15 words).',
-    '- Do NOT use emojis inside video screen text or spoken narration. Never invent metrics or fake case studies.',
+    'Animated Storytelling Rules (critical for retention):',
+    '- Think like a top tech/creator Short: DO NOT write presentation slide paragraphs. Let the spoken narration + visual animation tell a relatable story.',
+    '- eyebrow: short 2-word uppercase hook kicker (e.g., "REAL TALK" or "DEV WORKFLOW").',
+    '- videoTitle: curiosity-triggering 3-6 word visual hook (<= 48 chars).',
+    '- highlightPhrase: 1-2 exact words in videoTitle to glow neon.',
+    '- subtitle: punchy micro-subhead (<= 65 chars).',
+    '- hookVoiceover: conversational, relatable opening hook that makes viewers nod immediately (10-15 words).',
+    `- scenes: provide exactly ${insightSteps} fast visual animation beats (~4-5s per beat so the total video lasts ~${effectiveDuration}s):`,
+    '  * Start the first beat showing the relatable pain/problem with visualTheme="PROBLEM_CHAOS" if fitting, then flow through varied animations (CODE_TERMINAL, AUTOMATION_PIPELINE, GROWTH_METRICS, NEURAL_NETWORK, ARCHITECTURE_FLOW). Never repeat the same visualTheme back-to-back.',
+    '  * badge: short 1-2 word beat tag (no "STEP 01" slide clichés — use story cues like "THE PAIN", "WHAT BREAKS", "THE FIX", "LIVE FLOW", "PAYOFF").',
+    '  * headline: ultra-short 2-4 word visual label (<= 38 chars).',
+    '  * keyPoint: concise 4-8 word anchor phrase (<= 58 chars) supporting the animation.',
+    '  * visualCodeOrStat: concrete snippet inside the animation (error log, code line, workflow chain, or real "Before vs After" label — NEVER fabricate client metrics or revenue numbers).',
+    '  * voiceover: conversational spoken sentence (12-18 words) continuing the story smoothly.',
+    '- outroCta: warm natural close (<= 45 chars) + outroVoiceover (8-12 words).',
+    '- No emojis inside screen labels or narration. No generic hustle clichés.',
     '- Write a natural accompanying caption (`body`) ready for LinkedIn, Facebook Reels, and Instagram Reels.',
   ].join('\n\n');
 }

@@ -231,7 +231,8 @@ export async function generateShortVideoPost(
     brandId,
     pillar,
     topic,
-    sceneCount = 3,
+    targetDurationSec = 45,
+    sceneCount,
     language = 'EN',
     socialAccountId,
     enableTts = true,
@@ -252,18 +253,20 @@ export async function generateShortVideoPost(
   }
 
   const { video, model } = await generateBrandVideoScript(
-    { brand, pillar, topic, sceneCount, language },
+    { brand, pillar, topic, sceneCount, targetDurationSec, language },
     deps
   );
 
   const brandDisplayName = brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name;
-  const maxMiddleScenes = sceneCount >= 3 ? sceneCount - 2 : 1;
+  const maxMiddleScenes = sceneCount ? (sceneCount >= 3 ? sceneCount - 2 : 1) : 10;
   const normalizedScenes = (video.scenes || []).slice(0, maxMiddleScenes);
-  const exactTotalScenes = sceneCount === 2 ? 1 + normalizedScenes.length : normalizedScenes.length + 2;
+  const exactTotalScenes =
+    sceneCount === 2 ? 1 + normalizedScenes.length : normalizedScenes.length + 2;
   const scopedVideo = {
     ...video,
     scenes: normalizedScenes,
-    targetSceneCount: exactTotalScenes,
+    targetSceneCount: sceneCount ? exactTotalScenes : undefined,
+    targetDurationSec,
   };
   const slideDataBase = {
     eyebrow: video.eyebrow,
@@ -275,7 +278,9 @@ export async function generateShortVideoPost(
     outroCta: video.outroCta,
     outroVoiceover: video.outroVoiceover,
     enableTts,
-    targetSceneCount: exactTotalScenes,
+    targetDurationSec,
+    estimatedDurationSec: targetDurationSec,
+    ...(sceneCount ? { targetSceneCount: exactTotalScenes } : {}),
     sceneCount: exactTotalScenes,
   };
 
@@ -743,6 +748,7 @@ export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
     brandName,
     brandSubtitle: content.brand.description,
     brandType: content.brand.brandType,
+    targetDurationSec: slideData.targetDurationSec || 45,
     enableTts: slideData.enableTts !== false,
   };
 }

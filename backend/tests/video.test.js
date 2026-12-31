@@ -507,3 +507,14 @@ test('Remotion GitHub Actions dispatch, payload retrieval, callback completion, 
   const unauthCb = await request(app).post('/api/jobs/video-callback/cnt-rem-1').send(mp4Buf);
   assert.equal(unauthCb.statusCode, 401);
 });
+
+test('buildVideoScriptPrompt defaults to 35-55s animated storytelling beats when sceneCount is omitted', async () => {
+  const { buildVideoScriptPrompt } = await import('../src/modules/ai/ai.prompts.js');
+  const prompt = buildVideoScriptPrompt({
+    brand: { name: 'Personal LinkedIn', contentPillars: ['AI'], topics: ['Node.js'] },
+    targetDurationSec: 45,
+  });
+  assert.ok(prompt.includes('35-55 second animated storytelling'));
+  assert.ok(prompt.includes('PROBLEM_CHAOS'));
+  assert.ok(prompt.includes('exactly 7 fast visual animation beats'));
+});

@@ -186,14 +186,23 @@ export const VIDEO_RESPONSE_SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
-          badge: { type: 'STRING' },
-          headline: { type: 'STRING' },
+          badge: {
+            type: 'STRING',
+            description: 'Short 1-2 word visual cue tag (e.g., "THE PROBLEM", "UNDER THE HOOD", "LIVE RESULT")',
+          },
+          headline: {
+            type: 'STRING',
+            description: 'Short punchy 2-5 word kinetic visual label (max 42 chars) - NOT a slide sentence',
+          },
           highlightPhrase: { type: 'STRING' },
-          keyPoint: { type: 'STRING' },
+          keyPoint: {
+            type: 'STRING',
+            description: 'Micro visual caption/sub-label (max 58 chars) to anchor the animation',
+          },
           visualTheme: {
             type: 'STRING',
             description:
-              'Scene stage illustration preset: CODE_TERMINAL, NEURAL_NETWORK, ARCHITECTURE_FLOW, GROWTH_METRICS, AUTOMATION_PIPELINE, or SPOTLIGHT_CARD',
+              'Relatable animated motion preset: PROBLEM_CHAOS (errors/chaos/frustration), CODE_TERMINAL (live typing before/after diff), NEURAL_NETWORK (glowing data nodes), ARCHITECTURE_FLOW (connected stack pipeline), GROWTH_METRICS (live comparison bars & racing curve), AUTOMATION_PIPELINE (animated workflow belt), or SPOTLIGHT_CARD (orbiting visual pills)',
           },
           visualAccent: {
             type: 'STRING',
@@ -202,11 +211,11 @@ export const VIDEO_RESPONSE_SCHEMA = {
           visualCodeOrStat: {
             type: 'STRING',
             description:
-              'Short crisp visual stage focal snippet (max 65 chars), e.g., "lockJob() -> publish() -> log" or "+3x faster CI"',
+              'Concrete visual payload shown inside the animation (e.g. code snippet, "Manual: 4h vs AI: 12s", error log line, or "Webhook -> AI -> Ship", max 65 chars)',
           },
           voiceover: {
             type: 'STRING',
-            description: 'Natural 1-2 sentence spoken narration (15 to 26 words)',
+            description: 'Natural conversational spoken beat (12 to 20 words, relatable human storytelling)',
           },
         },
         required: [

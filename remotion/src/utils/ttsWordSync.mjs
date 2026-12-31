@@ -2,7 +2,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
-const DEFAULT_VOICE = 'en-US-AndrewMultilingualNeural';
+const VOICE_CANDIDATES = [
+  'en-US-BrianNeural',
+  'en-US-AndrewNeural',
+  'en-US-GuyNeural',
+  'en-US-ChristopherNeural',
+];
 const TTS_CONN_TIMEOUT_MS = 12000;
 const TTS_SYNTH_TIMEOUT_MS = 25000;
 const MAX_TTS_ATTEMPTS = 4;
@@ -32,8 +37,10 @@ export function buildFallbackWordTimings(text = '', totalDurationMs = 3600) {
 
 async function synthesizeOneSegmentWithRetry(text, segIndex, destDir, voice) {
   let lastError = null;
+  const fallbackPool = voice ? [voice, ...VOICE_CANDIDATES] : VOICE_CANDIDATES;
 
   for (let attempt = 1; attempt <= MAX_TTS_ATTEMPTS; attempt += 1) {
+    const activeVoice = fallbackPool[(attempt - 1) % fallbackPool.length];
     const tts = new MsEdgeTTS({
       connectionTimeoutMs: TTS_CONN_TIMEOUT_MS,
       synthesisTimeoutMs: TTS_SYNTH_TIMEOUT_MS,
@@ -42,7 +49,7 @@ async function synthesizeOneSegmentWithRetry(text, segIndex, destDir, voice) {
     await fs.mkdir(segTempDir, { recursive: true });
 
     try {
-      await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
+      await tts.setMetadata(activeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
         wordBoundaryEnabled: true,
       });
 
@@ -113,7 +120,7 @@ async function synthesizeOneSegmentWithRetry(text, segIndex, destDir, voice) {
 export async function synthesizeNarrationWithWordTimings(
   segments = [],
   destDir,
-  { voice = DEFAULT_VOICE, enableTts = true } = {}
+  { voice = VOICE_CANDIDATES[0], enableTts = true } = {}
 ) {
   if (!enableTts) {
     return segments.map((seg) => ({
@@ -123,26 +130,33 @@ export async function synthesizeNarrationWithWordTimings(
     }));
   }
 
-  return Promise.all(
-    segments.map(async (seg, idx) => {
+  // Run with bounded concurrency=2 to avoid Microsoft Edge burst throttling on 45-60s scripts
+  const results = new Array(segments.length);
+  let nextIdx = 0;
+  const workerCount = Math.min(2, segments.length);
+
+  async function worker() {
+    while (nextIdx < segments.length) {
+      const idx = nextIdx;
+      nextIdx += 1;
+      const seg = segments[idx];
       const text = sanitizeSpeechText(seg.voiceover || '');
       const fallbackSec = seg.fallbackDurationSec || 3.4;
+
       if (!text) {
-        return {
-          audioFile: null,
-          durationSec: fallbackSec,
-          wordTimings: [],
-        };
+        results[idx] = { audioFile: null, durationSec: fallbackSec, wordTimings: [] };
+        continue;
       }
 
       const synthesized = await synthesizeOneSegmentWithRetry(text, idx, destDir, voice);
-      if (synthesized) return synthesized;
-
-      return {
+      results[idx] = synthesized || {
         audioFile: null,
         durationSec: fallbackSec,
         wordTimings: buildFallbackWordTimings(text, fallbackSec * 1000),
       };
-    })
-  );
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
 }

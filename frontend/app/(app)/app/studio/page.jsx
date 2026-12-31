@@ -36,7 +36,7 @@ function StudioInner() {
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [formatMode, setFormatMode] = useState('TEXT');
   const [slideCount, setSlideCount] = useState(5);
-  const [sceneCount, setSceneCount] = useState(3);
+  const [targetDurationSec, setTargetDurationSec] = useState(45);
   const [enableTts, setEnableTts] = useState(true);
   const [pillar, setPillar] = useState('');
   const [topic, setTopic] = useState('');
@@ -105,7 +105,7 @@ function StudioInner() {
             type: 'error',
             text: res.item.mediaAsset?.slideData?.renderError || 'Video rendering failed. Please try generating again.',
           });
-        } else if (attempts >= 90) {
+        } else if (attempts >= 120) {
           clearInterval(timer);
           setBanner({
             type: 'error',
@@ -180,7 +180,7 @@ function StudioInner() {
           brandId: selectedBrandId,
           pillar: pillar || undefined,
           topic: topic || undefined,
-          sceneCount: Number(sceneCount) || 3,
+          targetDurationSec: Number(targetDurationSec) || 45,
           language,
           socialAccountId: selectedAccountId || undefined,
           enableTts,
@@ -243,7 +243,7 @@ function StudioInner() {
           brandId: selectedBrandId,
           pillar: pillar || undefined,
           topic: topic || undefined,
-          sceneCount: Number(sceneCount) || 3,
+          targetDurationSec: Number(targetDurationSec) || 45,
           language,
           socialAccountId: selectedAccountId || undefined,
           enableTts,
@@ -372,7 +372,7 @@ function StudioInner() {
           brandId: selectedBrandId,
           pillar: pillar || undefined,
           topic: topic || undefined,
-          sceneCount: Number(sceneCount) || 3,
+          targetDurationSec: Number(targetDurationSec) || 45,
           language,
           socialAccountId: selectedAccountId || undefined,
           enableTts,
@@ -580,16 +580,19 @@ function StudioInner() {
 
                 {formatMode === 'VIDEO' && (
                   <div className="flex items-end gap-2">
-                    <div className="w-24">
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Total Scenes</label>
-                      <input
-                        type="number"
-                        min={3}
-                        max={6}
-                        value={sceneCount}
-                        onChange={(e) => setSceneCount(e.target.value)}
+                    <div className="w-44">
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Estimated Length
+                      </label>
+                      <select
+                        value={targetDurationSec}
+                        onChange={(e) => setTargetDurationSec(Number(e.target.value))}
                         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                      />
+                      >
+                        <option value={25}>20–30 sec (Quick Reel)</option>
+                        <option value={45}>35–55 sec (Default)</option>
+                        <option value={58}>50–65 sec (Deep Story)</option>
+                      </select>
                     </div>
                     <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-700">
                       <input
@@ -716,27 +719,18 @@ function StudioInner() {
                       />
                     </div>
                   )}
-                  {asset.slideData?.scenes && (
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      {asset.slideData.scenes.map((scene, idx) => (
-                        <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[10px] font-semibold uppercase text-[#0a66c2]">
-                              {scene.badge || `Scene ${idx + 1}`}
-                            </span>
-                            {scene.visualTheme && (
-                              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-medium text-slate-700">
-                                {scene.visualTheme.replace(/_/g, ' ')}
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 text-xs font-semibold text-slate-900">{scene.headline}</p>
-                          <p className="mt-1 text-[11px] text-slate-600">{scene.keyPoint}</p>
-                          <p className="mt-1.5 text-[10px] italic text-slate-500">
-                            Voice: &ldquo;{scene.voiceover}&rdquo;
-                          </p>
-                        </div>
-                      ))}
+                  {asset.slideData && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
+                      <span className="rounded-full bg-blue-100 px-2.5 py-0.5 font-semibold text-[#0a66c2]">
+                        Estimated Length:{' '}
+                        {asset.slideData.estimatedDurationSec || asset.slideData.targetDurationSec || 45}s
+                      </span>
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">
+                        Animated Storytelling Mode
+                      </span>
+                      <span className="text-slate-500">
+                        Includes kinetic animations, word-synced captions, synth beat &amp; SFX.
+                      </span>
                     </div>
                   )}
                 </div>

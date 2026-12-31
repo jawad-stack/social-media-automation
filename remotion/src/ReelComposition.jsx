@@ -11,94 +11,60 @@ const ACCENT_HEX = {
   AMBER: '#FBBF24',
 };
 
-function TopHud({ brandName, brandSubtitle, activeIndex, totalSteps, activeAccent }) {
+function CreatorWatermark({ brandName, brandSubtitle }) {
   return (
     <div
       style={{
         position: 'absolute',
-        top: 36,
-        left: 34,
-        right: 34,
+        top: 30,
+        left: 32,
+        right: 32,
         display: 'flex',
-        flexDirection: 'column',
-        gap: 14,
+        alignItems: 'center',
+        justifyContent: 'space-between',
         zIndex: 45,
       }}
     >
-      {/* Segmented progress bar */}
-      <div style={{ display: 'flex', gap: 6 }}>
-        {Array.from({ length: totalSteps }).map((_, i) => (
-          <div
-            key={i}
-            style={{
-              flex: 1,
-              height: 5,
-              borderRadius: 999,
-              backgroundColor: i <= activeIndex ? activeAccent : 'rgba(148, 163, 184, 0.25)',
-              boxShadow: i === activeIndex ? `0 0 10px ${activeAccent}` : 'none',
-            }}
-          />
-        ))}
-      </div>
-
-      {/* Brand author header pill */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          padding: '6px 14px 6px 8px',
+          borderRadius: 999,
+          backgroundColor: 'rgba(15, 23, 42, 0.72)',
+          border: '1px solid rgba(148, 163, 184, 0.2)',
+        }}
+      >
         <div
           style={{
+            width: 28,
+            height: 28,
+            borderRadius: 999,
+            backgroundColor: '#10B98128',
+            border: '1.5px solid #10B981',
             display: 'flex',
             alignItems: 'center',
-            gap: 10,
-            padding: '6px 14px 6px 8px',
-            borderRadius: 999,
-            backgroundColor: 'rgba(15, 23, 42, 0.85)',
-            border: '1px solid rgba(148, 163, 184, 0.22)',
-          }}
-        >
-          <div
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 999,
-              backgroundColor: '#10B98128',
-              border: '1.5px solid #10B981',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 12,
-              fontWeight: 800,
-              color: '#F8FAFC',
-            }}
-          >
-            {(brandName || 'JI')
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((p) => p[0])
-              .join('')
-              .toUpperCase()}
-          </div>
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 800, color: '#F8FAFC', lineHeight: 1.1 }}>
-              {brandName}
-            </div>
-            <div style={{ fontSize: 11, color: '#94A3B8', lineHeight: 1.1 }}>
-              {String(brandSubtitle || '').slice(0, 34)}
-            </div>
-          </div>
-        </div>
-
-        <div
-          style={{
-            fontSize: 13,
+            justifyContent: 'center',
+            fontSize: 12,
             fontWeight: 800,
-            color: activeAccent,
-            fontFamily: 'monospace',
-            padding: '6px 12px',
-            borderRadius: 999,
-            backgroundColor: 'rgba(15, 23, 42, 0.85)',
-            border: `1px solid ${activeAccent}44`,
+            color: '#F8FAFC',
           }}
         >
-          {String(activeIndex + 1).padStart(2, '0')} / {String(totalSteps).padStart(2, '0')}
+          {(brandName || 'JI')
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => p[0])
+            .join('')
+            .toUpperCase()}
+        </div>
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 800, color: '#F8FAFC', lineHeight: 1.1 }}>
+            {brandName}
+          </div>
+          <div style={{ fontSize: 11, color: '#94A3B8', lineHeight: 1.1 }}>
+            {String(brandSubtitle || '').slice(0, 34)}
+          </div>
         </div>
       </div>
     </div>
@@ -132,15 +98,9 @@ export const ReelComposition = ({
           <Sequence key={idx} from={from} durationInFrames={durationInFrames}>
             <AnimatedBackdrop accent={seg.visualAccent || 'CYAN'} />
 
-            <TopHud
-              brandName={brandName}
-              brandSubtitle={brandSubtitle}
-              activeIndex={idx}
-              totalSteps={segments.length}
-              activeAccent={accentHex}
-            />
+            <CreatorWatermark brandName={brandName} brandSubtitle={brandSubtitle} />
 
-            <SceneStage segment={seg} />
+            <SceneStage segment={seg} brandName={brandName} />
 
             <KaraokeCaptions wordTimings={seg.wordTimings} accentColor={accentHex} />
 
@@ -150,7 +110,7 @@ export const ReelComposition = ({
             {/* Crisp transition & pop SFX */}
             {idx > 0 && audioAssets.whooshUrl && <Audio src={audioAssets.whooshUrl} volume={0.35} />}
             {audioAssets.popUrl && (
-              <Sequence from={6} durationInFrames={15}>
+              <Sequence from={5} durationInFrames={15}>
                 <Audio src={audioAssets.popUrl} volume={0.22} />
               </Sequence>
             )}

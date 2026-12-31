@@ -8,136 +8,276 @@ const ACCENT_COLORS = {
   AMBER: '#FBBF24',
 };
 
-function CodeTerminalVisual({ snippet, accent, frame, fps }) {
-  const clean = snippet || 'await worker.lockAndPublish(jobId);';
-  const lines = [
-    'import { queue, lock } from "./engine";',
-    clean,
-    'return { status: "VERIFIED_OK", ms: 42 };',
+function ProblemChaosVisual({ snippet, frame, fps }) {
+  const shakeX = frame < 36 ? Math.sin(frame * 2.1) * 4.5 : Math.sin(frame * 0.4) * 1.2;
+  const alerts = [
+    { code: 'ERR_TIMEOUT', text: snippet || 'Manual bottleneck blocking workflow', color: '#EF4444', delay: 2 },
+    { code: '502 BAD GATEWAY', text: 'Dropped task under load · retry loop', color: '#F97316', delay: 10 },
+    { code: 'DEADLINE MISSED', text: '2h+ lost daily on repetitive setup', color: '#F59E0B', delay: 18 },
   ];
-  const fullText = lines.join('\n');
-  const charsShown = Math.min(fullText.length, Math.floor(frame * 1.9));
-  const typed = fullText.slice(0, charsShown);
-  const showPass = charsShown >= fullText.length - 4;
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        borderRadius: 24,
+        background: 'linear-gradient(160deg, rgba(69,10,10,0.85), rgba(15,23,42,0.92))',
+        border: '2px solid rgba(239, 68, 68, 0.6)',
+        boxShadow: '0 24px 64px rgba(239, 68, 68, 0.25)',
+        padding: 22,
+        transform: `translateX(${shakeX}px)`,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div
+            style={{
+              width: 14,
+              height: 14,
+              borderRadius: 99,
+              backgroundColor: '#EF4444',
+              opacity: frame % 12 < 6 ? 1 : 0.35,
+              boxShadow: '0 0 14px #EF4444',
+            }}
+          />
+          <span style={{ fontSize: 13, fontWeight: 900, color: '#FCA5A5', letterSpacing: 1.8 }}>
+            SYSTEM BOTTLENECK DETECTED
+          </span>
+        </div>
+        <span style={{ fontSize: 12, fontWeight: 800, color: '#EF4444', fontFamily: 'monospace' }}>
+          CRITICAL
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {alerts.map((al, i) => {
+          const pop = spring({
+            frame: Math.max(0, frame - al.delay),
+            fps,
+            config: { damping: 11, stiffness: 210, mass: 0.5 },
+          });
+          return (
+            <div
+              key={al.code}
+              style={{
+                borderRadius: 16,
+                backgroundColor: 'rgba(10, 15, 29, 0.9)',
+                border: `1.5px solid ${al.color}77`,
+                padding: '13px 16px',
+                transform: `scale(${pop}) translateY(${(1 - pop) * 18}px)`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 900, color: al.color, fontFamily: 'monospace' }}>
+                  ✕ {al.code}
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#F8FAFC', marginTop: 3 }}>
+                  {i === 0 ? al.text : al.text}
+                </div>
+              </div>
+              <div
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 99,
+                  backgroundColor: `${al.color}25`,
+                  border: `1.5px solid ${al.color}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 15,
+                  fontWeight: 900,
+                  color: al.color,
+                  flexShrink: 0,
+                }}
+              >
+                !
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function CodeTerminalVisual({ snippet, accent, frame, fps }) {
+  const cleanLine = snippet || 'await queue.claimAtomicAndPublish(jobId);';
+  const oldLine = '- await worker.processUnprotected(job);  // fragile';
+  const newLines = `+ ${cleanLine}\n+ return { ok: true, idempotent: true };`;
+  const charsShown = Math.min(newLines.length, Math.floor(frame * 2.8));
+  const typed = newLines.slice(0, charsShown);
+  const showPass = charsShown >= newLines.length - 4;
   const passPop = showPass
-    ? spring({ frame: Math.max(0, frame - 36), fps, config: { damping: 12, stiffness: 200 } })
+    ? spring({ frame: Math.max(0, frame - 28), fps, config: { damping: 12, stiffness: 210 } })
     : 0;
 
   return (
     <div
       style={{
         width: '100%',
-        borderRadius: 20,
-        backgroundColor: 'rgba(10, 15, 29, 0.94)',
+        borderRadius: 24,
+        backgroundColor: 'rgba(10, 15, 29, 0.95)',
         border: `2px solid ${accent}66`,
-        boxShadow: `0 24px 60px rgba(0,0,0,0.65), 0 0 32px ${accent}25`,
-        padding: 20,
+        boxShadow: `0 26px 68px rgba(0,0,0,0.72), 0 0 38px ${accent}28`,
+        padding: 22,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
         <div style={{ display: 'flex', gap: 8 }}>
-          <span style={{ width: 11, height: 11, borderRadius: 99, backgroundColor: '#EF4444' }} />
-          <span style={{ width: 11, height: 11, borderRadius: 99, backgroundColor: '#F59E0B' }} />
-          <span style={{ width: 11, height: 11, borderRadius: 99, backgroundColor: '#10B981' }} />
+          <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#EF4444' }} />
+          <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#F59E0B' }} />
+          <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#10B981' }} />
         </div>
         <span style={{ fontSize: 12, color: '#94A3B8', fontFamily: 'monospace', fontWeight: 700 }}>
-          autopilot-runtime.mjs
+          live-diff.mjs
         </span>
       </div>
 
-      <pre
+      <div
         style={{
-          margin: 0,
+          borderRadius: 12,
+          padding: '10px 14px',
+          backgroundColor: 'rgba(239, 68, 68, 0.14)',
+          borderLeft: '4px solid #EF4444',
           fontFamily: '"DejaVu Sans Mono", monospace',
-          fontSize: 18,
-          lineHeight: 1.55,
-          color: '#E2E8F0',
-          whiteSpace: 'pre-wrap',
-          minHeight: 112,
+          fontSize: 15,
+          color: '#FCA5A5',
+          marginBottom: 12,
+          textDecoration: frame > 14 ? 'line-through' : 'none',
+          opacity: frame > 18 ? 0.55 : 1,
         }}
       >
-        <span style={{ color: accent }}>{typed}</span>
-        <span style={{ opacity: frame % 16 < 8 ? 1 : 0, color: '#FACC15' }}>|</span>
-      </pre>
+        {oldLine}
+      </div>
 
       <div
         style={{
-          marginTop: 12,
+          borderRadius: 12,
+          padding: '14px 16px',
+          backgroundColor: 'rgba(16, 185, 129, 0.11)',
+          borderLeft: '4px solid #10B981',
+          minHeight: 96,
+        }}
+      >
+        <pre
+          style={{
+            margin: 0,
+            fontFamily: '"DejaVu Sans Mono", monospace',
+            fontSize: 17,
+            lineHeight: 1.55,
+            color: '#6EE7B7',
+            whiteSpace: 'pre-wrap',
+          }}
+        >
+          {typed}
+          <span style={{ opacity: frame % 14 < 7 ? 1 : 0, color: '#FACC15' }}>|</span>
+        </pre>
+      </div>
+
+      <div
+        style={{
+          marginTop: 16,
           display: 'inline-flex',
           alignItems: 'center',
           gap: 8,
-          padding: '6px 14px',
+          padding: '8px 16px',
           borderRadius: 999,
-          backgroundColor: 'rgba(16, 185, 129, 0.18)',
-          border: '1px solid #10B981',
+          backgroundColor: 'rgba(16, 185, 129, 0.2)',
+          border: '1.5px solid #10B981',
           color: '#34D399',
           fontSize: 13,
-          fontWeight: 800,
+          fontWeight: 900,
           transform: `scale(${passPop})`,
         }}
       >
-        ● EXECUTION VERIFIED
+        ✓ DEPLOYED & VERIFIED
       </div>
     </div>
   );
 }
 
 function NeuralNetworkVisual({ snippet, accent, frame, fps }) {
-  const pulse = 1 + Math.sin(frame / 8) * 0.08;
-  const dashOffset = -(frame * 3.2);
-  const dotProgress = (frame % 45) / 45;
-  const dotX = 95 + dotProgress * 410;
-  const dotY = 120 + Math.sin(dotProgress * Math.PI) * -48;
+  const pulse = 1 + Math.sin(frame / 7) * 0.1;
+  const dashOffset = -(frame * 3.8);
+  const p1 = (frame % 40) / 40;
+  const p2 = ((frame + 20) % 40) / 40;
 
   return (
     <div
       style={{
         width: '100%',
-        borderRadius: 20,
-        backgroundColor: 'rgba(10, 15, 29, 0.9)',
+        borderRadius: 24,
+        backgroundColor: 'rgba(10, 15, 29, 0.92)',
         border: `2px solid ${accent}55`,
-        padding: 16,
+        boxShadow: `0 24px 60px rgba(0,0,0,0.6), 0 0 36px ${accent}20`,
+        padding: 20,
       }}
     >
-      <svg viewBox="0 0 600 220" width="100%" height="190">
+      <svg viewBox="0 0 600 280" width="100%" height="240">
         <path
-          d="M 95 120 Q 220 35 300 110 T 505 110"
+          d="M 90 80 Q 210 40 300 140 T 510 85"
           fill="none"
           stroke={accent}
           strokeWidth="4"
           strokeDasharray="10 8"
           strokeDashoffset={dashOffset}
-          opacity="0.7"
+          opacity="0.75"
         />
         <path
-          d="M 95 120 Q 220 195 300 110 T 505 110"
+          d="M 90 205 Q 210 235 300 140 T 510 195"
           fill="none"
           stroke="#10B981"
-          strokeWidth="3"
-          strokeDasharray="8 8"
+          strokeWidth="4"
+          strokeDasharray="10 8"
           strokeDashoffset={-dashOffset}
-          opacity="0.6"
+          opacity="0.75"
         />
-        <circle cx={dotX} cy={dotY} r="9" fill="#FACC15" />
+        <circle
+          cx={90 + p1 * 420}
+          cy={80 + Math.sin(p1 * Math.PI) * 55}
+          r="9"
+          fill="#FACC15"
+        />
+        <circle
+          cx={90 + p2 * 420}
+          cy={205 - Math.sin(p2 * Math.PI) * 55}
+          r="9"
+          fill="#38BDF8"
+        />
         {[
-          { x: 95, y: 120, label: 'TRIGGER', c: accent },
-          { x: 300, y: 110, label: 'AI CORE', c: '#FACC15' },
-          { x: 505, y: 110, label: 'RESULT', c: '#10B981' },
+          { x: 90, y: 80, label: 'EVENT', c: accent },
+          { x: 90, y: 205, label: 'CONTEXT', c: '#A78BFA' },
+          { x: 300, y: 140, label: 'AI CORE', c: '#FACC15', main: true },
+          { x: 510, y: 85, label: 'OUTPUT', c: '#10B981' },
+          { x: 510, y: 195, label: 'SYNC', c: '#38BDF8' },
         ].map((n, i) => {
           const pop = spring({
-            frame: Math.max(0, frame - i * 8),
+            frame: Math.max(0, frame - i * 5),
             fps,
-            config: { damping: 12, stiffness: 180 },
+            config: { damping: 12, stiffness: 190 },
           });
           return (
-            <g key={n.label} transform={`translate(${n.x}, ${n.y}) scale(${pop * (i === 1 ? pulse : 1)})`}>
-              <circle r="34" fill="#0F172A" stroke={n.c} strokeWidth="4" />
+            <g
+              key={n.label}
+              transform={`translate(${n.x}, ${n.y}) scale(${pop * (n.main ? pulse : 1)})`}
+            >
+              <circle
+                r={n.main ? 44 : 32}
+                fill="#0F172A"
+                stroke={n.c}
+                strokeWidth={n.main ? 5 : 3.5}
+              />
               <text
                 y="5"
                 textAnchor="middle"
                 fill="#F8FAFC"
-                fontSize="13"
-                fontWeight="800"
+                fontSize={n.main ? 14 : 11}
+                fontWeight="900"
                 fontFamily="sans-serif"
               >
                 {n.label}
@@ -148,71 +288,91 @@ function NeuralNetworkVisual({ snippet, accent, frame, fps }) {
       </svg>
       <div
         style={{
+          marginTop: 6,
           textAlign: 'center',
           fontSize: 15,
-          fontWeight: 700,
+          fontWeight: 800,
           color: accent,
           fontFamily: 'monospace',
         }}
       >
-        {snippet || 'Real-Time Agent Graph Execution'}
+        {snippet || 'Real-Time Intelligence Routing'}
       </div>
     </div>
   );
 }
 
 function MetricsCounterVisual({ snippet, accent, frame, fps }) {
-  const count = Math.round(interpolate(frame, [0, 35], [12, 96], { extrapolateRight: 'clamp' }));
-  const bars = [
-    { label: 'MANUAL', h: 42, color: '#475569' },
-    { label: 'SCRIPT', h: 68, color: '#0284C7' },
-    { label: 'QUEUE', h: 98, color: accent },
-    { label: 'AUTOPILOT', h: 138, color: '#10B981' },
-  ];
+  const manualPct = Math.round(interpolate(frame, [0, 50], [8, 28], { extrapolateRight: 'clamp' }));
+  const autoPct = Math.round(interpolate(frame, [4, 38], [15, 100], { extrapolateRight: 'clamp' }));
+  const pop = spring({ frame, fps, config: { damping: 14, stiffness: 170 } });
 
   return (
     <div
       style={{
         width: '100%',
-        borderRadius: 20,
-        backgroundColor: 'rgba(10, 15, 29, 0.92)',
+        borderRadius: 24,
+        backgroundColor: 'rgba(10, 15, 29, 0.94)',
         border: `2px solid ${accent}55`,
-        padding: 20,
+        padding: 22,
+        transform: `scale(${pop})`,
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
-        <span style={{ fontSize: 13, fontWeight: 800, color: '#94A3B8', letterSpacing: 1.5 }}>
-          THROUGHPUT EFFICIENCY
-        </span>
-        <span style={{ fontSize: 32, fontWeight: 900, color: '#10B981', fontFamily: 'sans-serif' }}>
-          {count}%
-        </span>
+      <div style={{ fontSize: 12, fontWeight: 900, color: '#94A3B8', letterSpacing: 1.8, marginBottom: 16 }}>
+        LIVE WORKFLOW COMPARISON
       </div>
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', height: 150, gap: 14 }}>
-        {bars.map((bar, idx) => {
-          const grow = spring({
-            frame: Math.max(0, frame - idx * 6),
-            fps,
-            config: { damping: 14, stiffness: 160 },
-          });
-          return (
-            <div key={bar.label} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-              <div
-                style={{
-                  width: '100%',
-                  height: Math.round(bar.h * grow),
-                  borderRadius: '10px 10px 4px 4px',
-                  background: `linear-gradient(180deg, ${bar.color}, ${bar.color}55)`,
-                  boxShadow: idx === 3 ? `0 0 24px ${bar.color}66` : 'none',
-                }}
-              />
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#CBD5E1' }}>{bar.label}</span>
-            </div>
-          );
-        })}
+
+      {/* BEFORE (Slow) */}
+      <div style={{ marginBottom: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+          <span style={{ fontSize: 14, fontWeight: 800, color: '#FCA5A5' }}>BEFORE · Manual Effort</span>
+          <span style={{ fontSize: 14, fontWeight: 900, color: '#EF4444' }}>{manualPct}%</span>
+        </div>
+        <div style={{ height: 18, borderRadius: 99, backgroundColor: '#1E293B', overflow: 'hidden' }}>
+          <div
+            style={{
+              height: '100%',
+              width: `${manualPct}%`,
+              borderRadius: 99,
+              background: 'linear-gradient(90deg, #991B1B, #EF4444)',
+            }}
+          />
+        </div>
       </div>
+
+      {/* AFTER (Fast) */}
+      <div style={{ marginBottom: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+          <span style={{ fontSize: 14, fontWeight: 800, color: '#6EE7B7' }}>AFTER · Automated System</span>
+          <span style={{ fontSize: 15, fontWeight: 900, color: '#10B981' }}>{autoPct}%</span>
+        </div>
+        <div style={{ height: 22, borderRadius: 99, backgroundColor: '#1E293B', overflow: 'hidden' }}>
+          <div
+            style={{
+              height: '100%',
+              width: `${autoPct}%`,
+              borderRadius: 99,
+              background: `linear-gradient(90deg, #059669, ${accent}, #34D399)`,
+              boxShadow: '0 0 18px rgba(16, 185, 129, 0.55)',
+            }}
+          />
+        </div>
+      </div>
+
+      <svg viewBox="0 0 500 90" width="100%" height="78">
+        <polyline
+          points="10,78 120,66 230,52 340,28 488,10"
+          fill="none"
+          stroke="#10B981"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray="600"
+          strokeDashoffset={interpolate(frame, [0, 36], [600, 0], { extrapolateRight: 'clamp' })}
+        />
+      </svg>
+
       {snippet && (
-        <div style={{ marginTop: 12, textAlign: 'center', fontSize: 14, color: accent, fontWeight: 700 }}>
+        <div style={{ marginTop: 8, textAlign: 'center', fontSize: 15, color: accent, fontWeight: 800 }}>
           {snippet}
         </div>
       )}
@@ -221,22 +381,22 @@ function MetricsCounterVisual({ snippet, accent, frame, fps }) {
 }
 
 function AutomationGridVisual({ snippet, accent, frame, fps }) {
-  const nodes = ['INGEST', 'SCORE', 'DRAFT', 'LOCK', 'VERIFY', 'SHIP'];
+  const nodes = ['TRIGGER', 'ENRICH', 'GENERATE', 'VALIDATE', 'SCHEDULE', 'PUBLISH'];
   return (
     <div
       style={{
         width: '100%',
-        borderRadius: 20,
-        backgroundColor: 'rgba(10, 15, 29, 0.92)',
+        borderRadius: 24,
+        backgroundColor: 'rgba(10, 15, 29, 0.94)',
         border: `2px solid ${accent}55`,
-        padding: 18,
+        padding: 20,
       }}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
         {nodes.map((label, idx) => {
-          const activated = frame >= idx * 8 + 6;
+          const activated = frame >= idx * 7 + 6;
           const pop = spring({
-            frame: Math.max(0, frame - idx * 6),
+            frame: Math.max(0, frame - idx * 5),
             fps,
             config: { damping: 12, stiffness: 200 },
           });
@@ -244,105 +404,176 @@ function AutomationGridVisual({ snippet, accent, frame, fps }) {
             <div
               key={label}
               style={{
-                borderRadius: 12,
-                padding: '14px 10px',
+                borderRadius: 16,
+                padding: '16px 14px',
                 backgroundColor: activated ? 'rgba(16, 185, 129, 0.16)' : 'rgba(30, 41, 59, 0.65)',
-                border: `1.5px solid ${activated ? '#10B981' : '#334155'}`,
+                border: `2px solid ${activated ? '#10B981' : '#334155'}`,
                 transform: `scale(${pop})`,
-                textAlign: 'center',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
               }}
             >
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#F8FAFC' }}>{label}</div>
-              <div
+              <span style={{ fontSize: 13, fontWeight: 900, color: '#F8FAFC' }}>{label}</span>
+              <span
                 style={{
-                  marginTop: 6,
-                  fontSize: 11,
-                  fontWeight: 700,
+                  fontSize: 12,
+                  fontWeight: 900,
                   color: activated ? '#34D399' : '#FBBF24',
                 }}
               >
-                {activated ? 'DONE ✓' : 'WAIT...'}
-              </div>
+                {activated ? '✓ READY' : '...'}
+              </span>
             </div>
           );
         })}
       </div>
-      <div style={{ marginTop: 12, textAlign: 'center', fontSize: 14, fontWeight: 700, color: accent }}>
-        {snippet || 'Parallel Autonomous Execution'}
+      <div style={{ marginTop: 14, textAlign: 'center', fontSize: 15, fontWeight: 800, color: accent }}>
+        {snippet || 'Autonomous Pipeline Running'}
       </div>
     </div>
   );
 }
 
 function PipelineFlowVisual({ snippet, accent, frame, fps }) {
-  const steps = ['INPUT', 'ENGINE', 'PUBLISHED'];
+  const layers = [
+    { tag: 'SOURCE', name: 'Event & Context Ingest', color: accent },
+    { tag: 'LOGIC', name: snippet || 'Smart Processing Engine', color: '#FACC15' },
+    { tag: 'OUTPUT', name: 'Verified Live Delivery', color: '#10B981' },
+  ];
+
   return (
-    <div
-      style={{
-        width: '100%',
-        borderRadius: 20,
-        backgroundColor: 'rgba(10, 15, 29, 0.92)',
-        border: `2px solid ${accent}55`,
-        padding: 20,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        {steps.map((step, i) => {
-          const pop = spring({
-            frame: Math.max(0, frame - i * 10),
-            fps,
-            config: { damping: 12, stiffness: 200 },
-          });
-          return (
-            <React.Fragment key={step}>
-              <div
-                style={{
-                  flex: 1,
-                  padding: '22px 10px',
-                  borderRadius: 16,
-                  backgroundColor: i === 1 ? `${accent}24` : 'rgba(15, 23, 42, 0.9)',
-                  border: `2px solid ${i === 2 ? '#10B981' : accent}`,
-                  textAlign: 'center',
-                  transform: `scale(${pop})`,
-                }}
-              >
-                <div style={{ fontSize: 14, fontWeight: 900, color: '#F8FAFC' }}>{step}</div>
+    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {layers.map((layer, i) => {
+        const pop = spring({
+          frame: Math.max(0, frame - i * 8),
+          fps,
+          config: { damping: 12, stiffness: 195 },
+        });
+        return (
+          <div
+            key={layer.tag}
+            style={{
+              borderRadius: 20,
+              backgroundColor: 'rgba(10, 15, 29, 0.94)',
+              border: `2px solid ${layer.color}88`,
+              boxShadow: `0 14px 36px rgba(0,0,0,0.5), 0 0 24px ${layer.color}18`,
+              padding: '18px 20px',
+              transform: `scale(${pop}) translateY(${(1 - pop) * 24}px)`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 900, color: layer.color, letterSpacing: 1.8 }}>
+                {layer.tag}
               </div>
-              {i < 2 && (
-                <div style={{ fontSize: 22, fontWeight: 900, color: accent }}>→</div>
-              )}
-            </React.Fragment>
-          );
-        })}
-      </div>
-      <div style={{ marginTop: 14, textAlign: 'center', fontSize: 15, fontWeight: 700, color: '#E2E8F0' }}>
-        {snippet || 'Deterministic End-to-End Flow'}
-      </div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: '#F8FAFC', marginTop: 4 }}>
+                {layer.name}
+              </div>
+            </div>
+            <div
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 12,
+                backgroundColor: `${layer.color}22`,
+                border: `1.5px solid ${layer.color}`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 18,
+                fontWeight: 900,
+                color: layer.color,
+              }}
+            >
+              {i === 2 ? '✓' : '↓'}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function SpotlightHeroVisual({ snippet, accent, frame, isOutro }) {
-  const pills = isOutro
-    ? ['FOLLOW', 'SAVE POST', 'SHARE']
-    : ['AI AGENTS', 'NEXT.JS', 'NODE.JS', 'AUTOMATION'];
+function SpotlightHeroVisual({ snippet, accent, frame, isOutro, brandName }) {
+  const pulse = 1 + Math.sin(frame / 10) * 0.04;
+  if (isOutro) {
+    return (
+      <div
+        style={{
+          width: '100%',
+          borderRadius: 26,
+          background: 'linear-gradient(155deg, rgba(16,185,129,0.16), rgba(15,23,42,0.95))',
+          border: '2px solid rgba(16, 185, 129, 0.55)',
+          padding: '30px 24px',
+          textAlign: 'center',
+        }}
+      >
+        <div
+          style={{
+            margin: '0 auto 14px',
+            width: 72,
+            height: 72,
+            borderRadius: 999,
+            backgroundColor: '#10B98128',
+            border: '3px solid #10B981',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 26,
+            fontWeight: 900,
+            color: '#F8FAFC',
+            transform: `scale(${pulse})`,
+            boxShadow: '0 0 28px rgba(16,185,129,0.45)',
+          }}
+        >
+          {(brandName || 'JI')
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => p[0])
+            .join('')
+            .toUpperCase()}
+        </div>
+        <div style={{ fontSize: 22, fontWeight: 900, color: '#F8FAFC' }}>{brandName}</div>
+        <div
+          style={{
+            marginTop: 18,
+            display: 'inline-block',
+            padding: '12px 28px',
+            borderRadius: 999,
+            backgroundColor: '#10B981',
+            color: '#022C22',
+            fontSize: 15,
+            fontWeight: 900,
+            letterSpacing: 1.2,
+          }}
+        >
+          SAVE & FOLLOW FOR MORE
+        </div>
+      </div>
+    );
+  }
+
+  const pills = ['LIVE WORKFLOW', 'ZERO FLUFF', 'REAL SYSTEMS'];
   return (
-    <div style={{ width: '100%', textAlign: 'center', padding: '10px 4px' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
+    <div style={{ width: '100%', textAlign: 'center', padding: '14px 4px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
         {pills.map((pill, i) => {
-          const floatY = Math.sin((frame + i * 14) / 14) * 5;
+          const floatY = Math.sin((frame + i * 12) / 11) * 7;
           return (
             <span
               key={pill}
               style={{
-                padding: '9px 16px',
+                padding: '10px 18px',
                 borderRadius: 999,
-                backgroundColor: i === 0 ? `${accent}26` : 'rgba(15, 23, 42, 0.85)',
-                border: `1.5px solid ${i === 0 ? accent : '#334155'}`,
+                backgroundColor: i === 0 ? `${accent}26` : 'rgba(15, 23, 42, 0.88)',
+                border: `2px solid ${i === 0 ? accent : '#334155'}`,
                 color: i === 0 ? accent : '#E2E8F0',
                 fontSize: 13,
-                fontWeight: 800,
-                letterSpacing: 1,
+                fontWeight: 900,
+                letterSpacing: 1.2,
                 transform: `translateY(${floatY}px)`,
               }}
             >
@@ -354,11 +585,11 @@ function SpotlightHeroVisual({ snippet, accent, frame, isOutro }) {
       {snippet && (
         <div
           style={{
-            marginTop: 16,
-            fontSize: 15,
-            fontWeight: 700,
+            marginTop: 18,
+            fontSize: 14,
+            fontWeight: 800,
             color: '#94A3B8',
-            letterSpacing: 1.2,
+            letterSpacing: 1.6,
             textTransform: 'uppercase',
           }}
         >
@@ -369,7 +600,10 @@ function SpotlightHeroVisual({ snippet, accent, frame, isOutro }) {
   );
 }
 
-export const SceneStage = ({ segment }) => {
+/**
+ * Full-canvas animated motion stage designed to feel like a living video story rather than static slides.
+ */
+export const SceneStage = ({ segment, brandName = 'Jawad Iqbal' }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -377,19 +611,21 @@ export const SceneStage = ({ segment }) => {
   const enter = spring({
     frame,
     fps,
-    config: { damping: 14, stiffness: 185, mass: 0.7 },
+    config: { damping: 13, stiffness: 195, mass: 0.65 },
   });
 
-  const scale = interpolate(enter, [0, 1], [0.88, 1]);
-  const translateY = interpolate(enter, [0, 1], [54, 0]);
-  const tiltX = Math.sin(frame / 28) * 2.2;
-  const tiltY = Math.cos(frame / 34) * 3.0;
+  const scale = interpolate(enter, [0, 1], [0.9, 1]);
+  const translateY = interpolate(enter, [0, 1], [44, 0]);
+  const tiltX = Math.sin(frame / 28) * 1.8;
+  const tiltY = Math.cos(frame / 34) * 2.5;
 
   const words = String(segment.headline || '').split(/\s+/);
   const hlLower = String(segment.highlightPhrase || '').toLowerCase();
 
   const renderVisualModule = () => {
     switch (segment.visualTheme) {
+      case 'PROBLEM_CHAOS':
+        return <ProblemChaosVisual snippet={segment.visualCodeOrStat} frame={frame} fps={fps} />;
       case 'CODE_TERMINAL':
         return <CodeTerminalVisual snippet={segment.visualCodeOrStat} accent={accent} frame={frame} fps={fps} />;
       case 'NEURAL_NETWORK':
@@ -407,6 +643,7 @@ export const SceneStage = ({ segment }) => {
             accent={accent}
             frame={frame}
             isOutro={segment.frameType === 'outro'}
+            brandName={brandName}
           />
         );
     }
@@ -416,9 +653,9 @@ export const SceneStage = ({ segment }) => {
     <div
       style={{
         position: 'absolute',
-        left: 34,
-        right: 34,
-        top: 132,
+        left: 32,
+        right: 32,
+        top: 108,
         transform: `perspective(950px) rotateX(${tiltX}deg) rotateY(${tiltY}deg) translateY(${translateY}px) scale(${scale})`,
         transformStyle: 'preserve-3d',
         display: 'flex',
@@ -426,30 +663,21 @@ export const SceneStage = ({ segment }) => {
         gap: 18,
       }}
     >
-      {/* Glassmorphic Header & Headline Card */}
-      <div
-        style={{
-          borderRadius: 24,
-          backgroundColor: 'rgba(11, 18, 34, 0.86)',
-          backdropFilter: 'blur(12px)',
-          border: `1.5px solid ${accent}44`,
-          padding: '24px 26px',
-          boxShadow: '0 22px 60px rgba(0,0,0,0.6)',
-        }}
-      >
+      {/* Minimal Kinetic Headline (No presentation slide card/paragraph) */}
+      <div style={{ textAlign: 'center', padding: '0 8px' }}>
         <div
           style={{
             display: 'inline-block',
-            padding: '5px 12px',
+            padding: '5px 14px',
             borderRadius: 999,
-            backgroundColor: `${accent}20`,
-            border: `1px solid ${accent}66`,
+            backgroundColor: `${accent}22`,
+            border: `1px solid ${accent}77`,
             color: accent,
-            fontSize: 13,
-            fontWeight: 800,
+            fontSize: 12,
+            fontWeight: 900,
             letterSpacing: 1.8,
             textTransform: 'uppercase',
-            marginBottom: 12,
+            marginBottom: 10,
           }}
         >
           {segment.badge}
@@ -459,10 +687,11 @@ export const SceneStage = ({ segment }) => {
           style={{
             margin: 0,
             fontFamily: 'Inter, "DejaVu Sans", Arial, sans-serif',
-            fontSize: segment.frameType === 'cover' ? 44 : 38,
+            fontSize: segment.frameType === 'cover' ? 46 : 38,
             fontWeight: 900,
-            lineHeight: 1.15,
+            lineHeight: 1.12,
             color: '#F8FAFC',
+            textShadow: '0 6px 24px rgba(0,0,0,0.85)',
           }}
         >
           {words.map((word, idx) => {
@@ -477,38 +706,37 @@ export const SceneStage = ({ segment }) => {
         </h1>
 
         {segment.keyPoint && (
-          <p
+          <div
             style={{
-              margin: '12px 0 0',
-              fontSize: 20,
-              lineHeight: 1.4,
+              marginTop: 8,
+              fontSize: 17,
+              fontWeight: 600,
               color: '#CBD5E1',
-              fontFamily: 'Inter, "DejaVu Sans", Arial, sans-serif',
-              fontWeight: 500,
+              textShadow: '0 2px 10px rgba(0,0,0,0.9)',
             }}
           >
             {segment.keyPoint}
-          </p>
+          </div>
         )}
       </div>
 
-      {/* Dynamic Animated Motion Graphic Module */}
+      {/* Main Relatable Animated Scene Visual */}
       {renderVisualModule()}
 
-      {/* Dynamic Rhythm Audio Waveform Bar */}
+      {/* Dynamic Rhythm Audio Waveform */}
       <div
         style={{
-          marginTop: 6,
+          marginTop: 2,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 6,
-          height: 36,
+          height: 30,
         }}
       >
         {Array.from({ length: 18 }).map((_, i) => {
-          const wave = Math.abs(Math.sin(frame / 4.2 + i * 0.65));
-          const h = Math.round(8 + wave * 24);
+          const wave = Math.abs(Math.sin(frame / 4.0 + i * 0.65));
+          const h = Math.round(6 + wave * 22);
           return (
             <div
               key={i}

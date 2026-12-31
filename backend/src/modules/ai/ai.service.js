@@ -370,11 +370,18 @@ export async function generateBrandGraphicCard(
  * Generate structured storyboard + voiceover narration + social caption for a vertical Short Video / Reel.
  */
 export async function generateBrandVideoScript(
-  { brand, pillar, topic, sceneCount = 3, language = 'EN' },
+  { brand, pillar, topic, sceneCount, targetDurationSec = 45, language = 'EN' },
   deps = {}
 ) {
   const systemInstruction = buildBrandSystemInstruction(brand);
-  const prompt = buildVideoScriptPrompt({ brand, pillar, topic, sceneCount, language });
+  const prompt = buildVideoScriptPrompt({
+    brand,
+    pillar,
+    topic,
+    sceneCount,
+    targetDurationSec,
+    language,
+  });
 
   const { data, model } = await generateStructuredJson(
     {

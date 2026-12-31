@@ -20,7 +20,7 @@ const OUTPUT_WIDTH = 432;
 const OUTPUT_HEIGHT = 768;
 const STAGE_RENDER_WIDTH = 540;
 const VIDEO_FPS = 15;
-const DEFAULT_VOICE = 'en-US-AndrewMultilingualNeural';
+const DEFAULT_VOICE = 'en-US-BrianNeural';
 const DEFAULT_SILENT_DURATION_SEC = 4.2;
 const TTS_SEGMENT_TIMEOUT_MS = 8500;
 const FFMPEG_SEGMENT_TIMEOUT_MS = 90000;
@@ -425,8 +425,14 @@ async function synthesizeTtsBatch(lines, destDir, voice = DEFAULT_VOICE) {
         const tts = new MsEdgeTTS({ connectionTimeoutMs: 12000, synthesisTimeoutMs: 25000 });
         const segDir = path.join(destDir, `tts_${idx}_${attempt}`);
         await fs.mkdir(segDir, { recursive: true });
+        const activeVoice =
+          attempt === 1
+            ? voice
+            : attempt === 2
+              ? 'en-US-AndrewNeural'
+              : 'en-US-GuyNeural';
         try {
-          await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+          await tts.setMetadata(activeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
           const { audioFilePath } = await tts.toFile(segDir, text);
           const buf = await fs.readFile(audioFilePath);
           if (buf.length < 500) {
