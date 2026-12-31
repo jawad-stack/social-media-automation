@@ -60,8 +60,8 @@ export function createApp(deps = {}) {
   app.use(cookieParser());
   app.use(requestLogger);
 
-  // Serve TikTok Developer domain & URL-prefix verification file across root, /api/, /api/media/, /api/tiktok/, etc.
-  app.get(/(?:^|\/)(tiktok([A-Za-z0-9_-]+)\.txt)$/, (req, res) => {
+  // Serve TikTok Developer domain & URL-prefix verification file across root, /api/, /api/media/, /api/tiktok/, etc. (with or without trailing slash)
+  app.get(/(?:^|\/)(tiktok([A-Za-z0-9_-]+)\.txt)\/?$/, (req, res) => {
     const requestedToken = req.params[1];
     const configured = String(env.TIKTOK_SITE_VERIFICATION || '')
       .split(',')

@@ -198,11 +198,13 @@ test('TikTok verification routes serve text/plain across root, /api/, /api/media
   ];
   for (const token of tokens) {
     for (const prefix of ['', '/api', '/api/media', '/api/tiktok']) {
-      const path = `${prefix}/tiktok${token}.txt`;
-      const res = await request(app).get(path);
-      assert.equal(res.statusCode, 200, `Expected 200 for ${path}`);
-      assert.match(res.headers['content-type'] || '', /text\/plain/);
-      assert.equal(res.text, `tiktok-developers-site-verification=${token}`);
+      for (const suffix of ['', '/']) {
+        const path = `${prefix}/tiktok${token}.txt${suffix}`;
+        const res = await request(app).get(path);
+        assert.equal(res.statusCode, 200, `Expected 200 for ${path}`);
+        assert.match(res.headers['content-type'] || '', /text\/plain/);
+        assert.equal(res.text, `tiktok-developers-site-verification=${token}`);
+      }
     }
   }
 });
