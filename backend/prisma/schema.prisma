@@ -13,6 +13,7 @@ enum Platform {
   FACEBOOK
   INSTAGRAM
   TIKTOK
+  YOUTUBE
 }
 
 enum AccountType {

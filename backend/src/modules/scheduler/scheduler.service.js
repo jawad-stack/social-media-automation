@@ -172,6 +172,13 @@ export async function scheduleContentItem(
     );
   }
 
+  if (targetPlatform === 'YOUTUBE' && content.mediaAsset?.assetType !== 'SHORT_VIDEO_MP4') {
+    throw new BadRequestError(
+      'YouTube Shorts require a Short Video Reel (MP4). Generate a Short Video before scheduling.',
+      'YOUTUBE_VIDEO_REQUIRED'
+    );
+  }
+
   const isStoryLane = content.contentType === 'STORY';
   const occupied = await prisma.content.findMany({
     where: {

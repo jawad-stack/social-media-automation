@@ -40,6 +40,7 @@ const FACEBOOK_PERSONAL_ROTATION = [
   'IMAGE_QUESTION',
 ];
 const TIKTOK_PERSONAL_ROTATION = ['VIDEO', 'VIDEO', 'VIDEO'];
+const YOUTUBE_PERSONAL_ROTATION = ['VIDEO', 'VIDEO', 'VIDEO'];
 
 function shouldUseAsyncRemotionVideo(deps = {}) {
   const env = deps.env || getEnv();
@@ -123,6 +124,17 @@ function getMetaAccountWeeklyPlan(metaAccount, hostBrand) {
       postingDays: [2, 3, 6],
       postingTime: '15:00',
       rotation: TIKTOK_PERSONAL_ROTATION,
+      carouselSlideCount: 5,
+      includeDailyStories: false,
+    };
+  }
+
+  if (isPersonal && metaAccount.platform === 'YOUTUBE') {
+    return {
+      targetPerWeek: 3,
+      postingDays: [2, 4, 6],
+      postingTime: '17:00',
+      rotation: YOUTUBE_PERSONAL_ROTATION,
       carouselSlideCount: 5,
       includeDailyStories: false,
     };
@@ -463,7 +475,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
     const defaultIds = new Set(brands.map((b) => b.defaultAccountId).filter(Boolean));
     const connectedMetaAccounts = await prisma.socialAccount.findMany({
       where: {
-        platform: { in: ['FACEBOOK', 'INSTAGRAM', 'TIKTOK'] },
+        platform: { in: ['FACEBOOK', 'INSTAGRAM', 'TIKTOK', 'YOUTUBE'] },
         connectionStatus: 'CONNECTED',
         publishingEnabled: true,
         autoScheduleEnabled: true,
@@ -471,10 +483,10 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Process Instagram before Facebook & TikTok so shared Reels generated during Instagram feed pass
-    // are ready for zero-token cloning on Facebook and TikTok!
+    // Process Instagram before Facebook, TikTok & YouTube so shared Reels generated during Instagram feed pass
+    // are ready for zero-token cloning on Facebook, TikTok, and YouTube Shorts!
     connectedMetaAccounts.sort((a, b) => {
-      const rank = { INSTAGRAM: 0, FACEBOOK: 1, TIKTOK: 2 };
+      const rank = { INSTAGRAM: 0, FACEBOOK: 1, TIKTOK: 2, YOUTUBE: 3 };
       return (rank[a.platform] ?? 9) - (rank[b.platform] ?? 9);
     });
 
@@ -482,6 +494,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       if (defaultIds.has(metaAccount.id)) continue;
       const isPersonalNamed =
         metaAccount.platform === 'TIKTOK' ||
+        metaAccount.platform === 'YOUTUBE' ||
         metaAccount.accountType === 'PERSONAL' ||
         /jawad/i.test(metaAccount.accountName || '');
       const hostBrand = isPersonalNamed

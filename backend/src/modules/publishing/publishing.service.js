@@ -9,6 +9,7 @@ import {
 } from '../linkedin/linkedin.service.js';
 import { publishContentToMetaAccount } from '../meta/meta.service.js';
 import { publishContentToTikTokAccount } from '../tiktok/tiktok.service.js';
+import { publishContentToYouTubeAccount } from '../youtube/youtube.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 
 const LOCK_TIMEOUT_MS = 10 * 60 * 1000;
@@ -262,6 +263,7 @@ export async function processSinglePublishingJob(
     linkedInClient,
     metaClient,
     tiktokClient,
+    youtubeClient,
   } = {}
 ) {
   const client = linkedInClient || createLinkedInClient();
@@ -406,6 +408,13 @@ export async function processSinglePublishingJob(
         account,
         prisma,
         tiktokClient,
+      });
+    } else if (account.platform === 'YOUTUBE') {
+      published = await publishContentToYouTubeAccount({
+        content,
+        account,
+        prisma,
+        youtubeClient,
       });
     } else {
       const accessToken = await getUsableAccessToken(account, { prisma, linkedInClient: client });

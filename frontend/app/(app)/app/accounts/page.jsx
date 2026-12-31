@@ -17,17 +17,20 @@ function AccountsInner() {
   const [accounts, setAccounts] = useState([]);
   const [metaStatus, setMetaStatus] = useState(null);
   const [tiktokStatus, setTiktokStatus] = useState(null);
+  const [youtubeStatus, setYoutubeStatus] = useState(null);
   const [message, setMessage] = useState('');
 
   async function loadAccounts() {
-    const [accRes, mRes, tRes] = await Promise.all([
+    const [accRes, mRes, tRes, yRes] = await Promise.all([
       api.listAccounts(),
       api.getMetaStatus().catch(() => null),
       api.getTikTokStatus().catch(() => null),
+      api.getYouTubeStatus().catch(() => null),
     ]);
     setAccounts(accRes.accounts || []);
     if (mRes) setMetaStatus(mRes);
     if (tRes) setTiktokStatus(tRes);
+    if (yRes) setYoutubeStatus(yRes);
   }
 
   useEffect(() => {
@@ -58,6 +61,16 @@ function AccountsInner() {
     setMessage('');
     try {
       const res = await api.connectTikTok();
+      window.location.href = res.authUrl;
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleConnectYouTube() {
+    setMessage('');
+    try {
+      const res = await api.connectYouTube();
       window.location.href = res.authUrl;
     } catch (err) {
       setMessage(err.message);
@@ -95,7 +108,9 @@ function AccountsInner() {
             ? 'Facebook Page & Instagram Business OAuth connection completed.'
             : oauthPlatform === 'TIKTOK'
               ? 'TikTok creator OAuth connection completed and verified.'
-              : 'LinkedIn OAuth connection completed and verified.'}
+              : oauthPlatform === 'YOUTUBE'
+                ? 'YouTube channel OAuth connection completed and verified.'
+                : 'LinkedIn OAuth connection completed and verified.'}
         </div>
       )}
       {oauthStatus === 'error' && (
@@ -250,11 +265,106 @@ function AccountsInner() {
         );
       })()}
 
+      {/* YouTube Shorts Connect Banner */}
+      {(() => {
+        const youtubeAccounts = accounts.filter((a) => a.platform === 'YOUTUBE');
+        const activeYouTube =
+          youtubeAccounts.find((a) => a.connectionStatus === 'CONNECTED') ||
+          youtubeAccounts[0] ||
+          null;
+        const isYouTubeConnected = activeYouTube?.connectionStatus === 'CONNECTED';
+        return (
+          <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    YouTube Data API v3 — YouTube Shorts
+                  </h2>
+                  {youtubeStatus && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        youtubeStatus.configured
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {youtubeStatus.configured
+                        ? 'Credentials Configured'
+                        : 'Needs Google OAuth Keys'}
+                    </span>
+                  )}
+                  {activeYouTube && (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        isYouTubeConnected
+                          ? 'bg-red-600 text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {isYouTubeConnected
+                        ? `Connected: ${activeYouTube.accountName}`
+                        : `${activeYouTube.accountName} (${activeYouTube.connectionStatus})`}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  {isYouTubeConnected
+                    ? `${activeYouTube.capabilityReason || 'YouTube Shorts upload ready.'}`
+                    : 'Connect your YouTube channel to auto-publish your 3 shared 9:16 Bang Motion videos/week as YouTube Shorts.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={handleConnectYouTube}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-medium text-white hover:bg-red-700"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  {isYouTubeConnected ? 'Reconnect YouTube' : 'Connect YouTube'}
+                </button>
+                {activeYouTube && activeYouTube.connectionStatus !== 'DISCONNECTED' && (
+                  <>
+                    <button
+                      onClick={() => handleValidate(activeYouTube.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Validate
+                    </button>
+                    <button
+                      onClick={() => handleDisconnect(activeYouTube.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                    >
+                      <Unlink className="h-3.5 w-3.5" />
+                      Disconnect
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {youtubeStatus && !youtubeStatus.configured && (
+              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+                <strong>Missing on backend:</strong> Set{' '}
+                <code>
+                  {youtubeStatus.missingVars?.join(', ') ||
+                    'YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET'}
+                </code>{' '}
+                and add Authorized Redirect URI{' '}
+                <code className="break-all">{youtubeStatus.redirectUri}</code> in Google Cloud
+                Console.
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       <div className="grid gap-6 md:grid-cols-2">
         {accounts.map((acc) => {
           const isPersonal = acc.accountType === 'PERSONAL';
           const isMeta = acc.platform === 'FACEBOOK' || acc.platform === 'INSTAGRAM';
           const isTikTok = acc.platform === 'TIKTOK';
+          const isYouTube = acc.platform === 'YOUTUBE';
           return (
             <div key={acc.id} className="rounded-xl border border-slate-200 bg-white p-6">
               <div className="mb-4 flex items-start justify-between gap-3">
@@ -263,11 +373,15 @@ function AccountsInner() {
                     className={`flex h-10 w-10 items-center justify-center rounded-lg ${
                       isTikTok
                         ? 'bg-slate-950 text-white'
-                        : 'bg-blue-50 text-[#0a66c2]'
+                        : isYouTube
+                          ? 'bg-red-600 text-white'
+                          : 'bg-blue-50 text-[#0a66c2]'
                     }`}
                   >
                     {isTikTok ? (
                       <span className="text-xs font-bold tracking-tight">TT</span>
+                    ) : isYouTube ? (
+                      <span className="text-xs font-bold tracking-tight">YT</span>
                     ) : isPersonal ? (
                       <User className="h-5 w-5" />
                     ) : (
@@ -281,7 +395,9 @@ function AccountsInner() {
                         className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
                           isTikTok
                             ? 'bg-slate-950 text-white'
-                            : 'bg-slate-100 text-slate-600'
+                            : isYouTube
+                              ? 'bg-red-600 text-white'
+                              : 'bg-slate-100 text-slate-600'
                         }`}
                       >
                         {acc.platform}
@@ -294,9 +410,11 @@ function AccountsInner() {
                           : 'Facebook Page'
                         : isTikTok
                           ? 'TikTok Creator'
-                          : isPersonal
-                            ? 'Personal Profile'
-                            : 'Organization / Company Page'}
+                          : isYouTube
+                            ? 'YouTube Channel'
+                            : isPersonal
+                              ? 'Personal Profile'
+                              : 'Organization / Company Page'}
                     </p>
                   </div>
                 </div>
@@ -367,7 +485,9 @@ function AccountsInner() {
                       ? handleConnectMeta()
                       : isTikTok
                         ? handleConnectTikTok()
-                        : handleConnect(acc.accountType)
+                        : isYouTube
+                          ? handleConnectYouTube()
+                          : handleConnect(acc.accountType)
                   }
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a66c2] px-3 py-2 text-xs font-medium text-white hover:bg-[#004182]"
                 >
@@ -378,7 +498,9 @@ function AccountsInner() {
                       ? 'Connect Meta'
                       : isTikTok
                         ? 'Connect TikTok'
-                        : 'Connect LinkedIn'}
+                        : isYouTube
+                          ? 'Connect YouTube'
+                          : 'Connect LinkedIn'}
                 </button>
 
                 {acc.connectionStatus !== 'DISCONNECTED' && (

@@ -59,6 +59,15 @@ const envSchema = z.object({
   TIKTOK_REDIRECT_URI: z.string().optional().default('http://localhost:5000/api/tiktok/callback'),
   TIKTOK_SCOPES: z.string().default('user.info.basic,video.upload,video.publish'),
   TIKTOK_POST_MODE: z.enum(['DIRECT_OR_INBOX', 'INBOX', 'DIRECT']).default('DIRECT_OR_INBOX'),
+  YOUTUBE_CLIENT_ID: z.string().optional().default(''),
+  YOUTUBE_CLIENT_SECRET: z.string().optional().default(''),
+  YOUTUBE_REDIRECT_URI: z.string().optional().default('http://localhost:5000/api/youtube/callback'),
+  YOUTUBE_SCOPES: z
+    .string()
+    .default(
+      'https://www.googleapis.com/auth/youtube.upload,https://www.googleapis.com/auth/youtube.readonly'
+    ),
+  YOUTUBE_PRIVACY_STATUS: z.enum(['public', 'unlisted', 'private']).default('public'),
 });
 
 /**
@@ -89,6 +98,7 @@ export function parseEnv(sourceEnv = process.env) {
     orgScopes: data.LINKEDIN_ORG_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
     metaScopes: data.META_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
     tiktokScopes: data.TIKTOK_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
+    youtubeScopes: data.YOUTUBE_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
     hasGeminiConfig: Boolean(data.GEMINI_API_KEY && !data.GEMINI_API_KEY.startsWith('replace-')),
     hasLinkedInConfig: Boolean(
       data.LINKEDIN_CLIENT_ID &&
@@ -104,6 +114,11 @@ export function parseEnv(sourceEnv = process.env) {
       data.TIKTOK_CLIENT_KEY &&
         data.TIKTOK_CLIENT_SECRET &&
         !data.TIKTOK_CLIENT_KEY.startsWith('replace-')
+    ),
+    hasYouTubeConfig: Boolean(
+      data.YOUTUBE_CLIENT_ID &&
+        data.YOUTUBE_CLIENT_SECRET &&
+        !data.YOUTUBE_CLIENT_ID.startsWith('replace-')
     ),
     hasPortfolioGithubToken: Boolean(
       data.PORTFOLIO_GITHUB_TOKEN && !data.PORTFOLIO_GITHUB_TOKEN.startsWith('replace-')

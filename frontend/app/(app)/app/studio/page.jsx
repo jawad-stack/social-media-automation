@@ -146,14 +146,19 @@ function StudioInner() {
   const isTikTokSelected =
     selectedAccounts.some((a) => a.platform === 'TIKTOK') ||
     (selectedAccountIds.length === 0 && activePost?.targetPlatform === 'TIKTOK');
+  const isYouTubeSelected =
+    selectedAccounts.some((a) => a.platform === 'YOUTUBE') ||
+    (selectedAccountIds.length === 0 && activePost?.targetPlatform === 'YOUTUBE');
 
   function toggleAccountSelection(accountId) {
     setSelectedAccountIds((prev) => {
       const exists = prev.includes(accountId);
       const next = exists ? prev.filter((id) => id !== accountId) : [...prev, accountId];
-      const hasTikTok = accounts.some((a) => next.includes(a.id) && a.platform === 'TIKTOK');
+      const hasShortVideoPlatform = accounts.some(
+        (a) => next.includes(a.id) && (a.platform === 'TIKTOK' || a.platform === 'YOUTUBE')
+      );
       const hasIg = accounts.some((a) => next.includes(a.id) && a.platform === 'INSTAGRAM');
-      if (hasTikTok && formatMode !== 'VIDEO') {
+      if (hasShortVideoPlatform && formatMode !== 'VIDEO') {
         setFormatMode('VIDEO');
       } else if (hasIg && formatMode === 'TEXT') {
         setFormatMode('GRAPHIC');
@@ -168,9 +173,11 @@ function StudioInner() {
       .map((a) => a.id);
     const targetIds = connectedIds.length > 0 ? connectedIds : accounts.map((a) => a.id);
     setSelectedAccountIds(targetIds);
-    const hasTikTok = accounts.some((a) => targetIds.includes(a.id) && a.platform === 'TIKTOK');
+    const hasShortVideoPlatform = accounts.some(
+      (a) => targetIds.includes(a.id) && (a.platform === 'TIKTOK' || a.platform === 'YOUTUBE')
+    );
     const hasIg = accounts.some((a) => targetIds.includes(a.id) && a.platform === 'INSTAGRAM');
-    if (hasTikTok && formatMode !== 'VIDEO') {
+    if (hasShortVideoPlatform && formatMode !== 'VIDEO') {
       setFormatMode('VIDEO');
     } else if (hasIg && formatMode === 'TEXT') {
       setFormatMode('GRAPHIC');
@@ -559,7 +566,7 @@ function StudioInner() {
               <div className="sm:col-span-2">
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-medium text-slate-600">
-                    Destination Accounts (Multi-Select: LinkedIn, Facebook, Instagram, TikTok)
+                    Destination Accounts (Multi-Select: LinkedIn, Facebook, Instagram, TikTok, YouTube Shorts)
                   </label>
                   <div className="flex items-center gap-2 text-[11px]">
                     <button
@@ -639,6 +646,11 @@ function StudioInner() {
                 {isTikTokSelected && (
                   <p className="mt-0.5 text-[11px] text-slate-700">
                     TikTok requires Short Video Reel (MP4) format.
+                  </p>
+                )}
+                {isYouTubeSelected && (
+                  <p className="mt-0.5 text-[11px] text-red-700">
+                    YouTube Shorts requires Short Video Reel (MP4) format (#Shorts auto-tagged).
                   </p>
                 )}
               </div>

@@ -3,6 +3,7 @@ import { NotFoundError } from '../../utils/errors.js';
 import { sanitizeAccountForClient, validateAccountConnection } from '../linkedin/linkedin.service.js';
 import { validateMetaAccountConnection } from '../meta/meta.service.js';
 import { validateTikTokAccountConnection } from '../tiktok/tiktok.service.js';
+import { validateYouTubeAccountConnection } from '../youtube/youtube.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 
 export async function listSocialAccounts(userId, prisma = getPrisma()) {
@@ -73,6 +74,9 @@ export async function revalidateSocialAccount(userId, accountId, deps = {}) {
   }
   if (account.platform === 'TIKTOK') {
     return validateTikTokAccountConnection(userId, accountId, deps);
+  }
+  if (account.platform === 'YOUTUBE') {
+    return validateYouTubeAccountConnection(userId, accountId, deps);
   }
   return validateAccountConnection(userId, accountId, deps);
 }

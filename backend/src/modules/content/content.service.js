@@ -8,6 +8,7 @@ import { publishContentToLinkedIn } from '../linkedin/linkedin.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 import { publishContentToMetaAccount } from '../meta/meta.service.js';
 import { publishContentToTikTokAccount } from '../tiktok/tiktok.service.js';
+import { publishContentToYouTubeAccount } from '../youtube/youtube.service.js';
 
 /**
  * Strip private internal AI reasoning before returning Content objects to API clients.
@@ -524,7 +525,15 @@ async function publishSingleAccountContent(userId, content, account, deps = {}) 
     );
   }
 
+  if (account.platform === 'YOUTUBE' && content.mediaAsset?.assetType !== 'SHORT_VIDEO_MP4') {
+    throw new BadRequestError(
+      'YouTube Shorts publishing requires a rendered Short Video Reel (MP4). Generate a Short Video first.',
+      'YOUTUBE_VIDEO_REQUIRED'
+    );
+  }
+
   const isTikTok = account.platform === 'TIKTOK';
+  const isYouTube = account.platform === 'YOUTUBE';
   try {
     const published = isTikTok
       ? await publishContentToTikTokAccount({
@@ -533,13 +542,20 @@ async function publishSingleAccountContent(userId, content, account, deps = {}) 
           prisma,
           tiktokClient: deps.tiktokClient,
         })
-      : await publishContentToMetaAccount({
-          content,
-          account,
-          brand: content.brand,
-          prisma,
-          metaClient: deps.metaClient,
-        });
+      : isYouTube
+        ? await publishContentToYouTubeAccount({
+            content,
+            account,
+            prisma,
+            youtubeClient: deps.youtubeClient,
+          })
+        : await publishContentToMetaAccount({
+            content,
+            account,
+            brand: content.brand,
+            prisma,
+            metaClient: deps.metaClient,
+          });
 
     const publishedAt = new Date();
     const updated = await prisma.$transaction(async (tx) => {
@@ -577,7 +593,11 @@ async function publishSingleAccountContent(userId, content, account, deps = {}) 
     await recordActivity(
       {
         userId,
-        action: 'META_POST_PUBLISHED',
+        action: isTikTok
+          ? 'TIKTOK_POST_PUBLISHED'
+          : isYouTube
+            ? 'YOUTUBE_SHORT_PUBLISHED'
+            : 'META_POST_PUBLISHED',
         entityType: 'Content',
         entityId: content.id,
         metadata: {
@@ -603,7 +623,11 @@ async function publishSingleAccountContent(userId, content, account, deps = {}) 
       {
         userId,
         level: 'ERROR',
-        action: isTikTok ? 'TIKTOK_PUBLISH_FAILED' : 'META_PUBLISH_FAILED',
+        action: isTikTok
+          ? 'TIKTOK_PUBLISH_FAILED'
+          : isYouTube
+            ? 'YOUTUBE_PUBLISH_FAILED'
+            : 'META_PUBLISH_FAILED',
         entityType: 'Content',
         entityId: content.id,
         metadata: {
@@ -670,6 +694,16 @@ export async function publishContentToDestination(userId, contentId, deps = {}) 
       throw new BadRequestError(
         'TikTok requires a Short Video Reel (MP4). Generate a Short Video or uncheck TikTok.',
         'TIKTOK_VIDEO_REQUIRED'
+      );
+    }
+
+    if (
+      orderedAccounts.some((a) => a.platform === 'YOUTUBE') &&
+      content.mediaAsset?.assetType !== 'SHORT_VIDEO_MP4'
+    ) {
+      throw new BadRequestError(
+        'YouTube Shorts requires a Short Video Reel (MP4). Generate a Short Video or uncheck YouTube.',
+        'YOUTUBE_VIDEO_REQUIRED'
       );
     }
 
