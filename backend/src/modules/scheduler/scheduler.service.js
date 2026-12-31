@@ -44,6 +44,15 @@ export async function scheduleContentItem(
         'INSTAGRAM_MEDIA_REQUIRED'
       );
     }
+    if (
+      ordered.some((a) => a.platform === 'TIKTOK') &&
+      sourceContent.mediaAsset?.assetType !== 'SHORT_VIDEO_MP4'
+    ) {
+      throw new BadRequestError(
+        'TikTok posts require a Short Video Reel (MP4) before scheduling.',
+        'TIKTOK_VIDEO_REQUIRED'
+      );
+    }
 
     // Pre-check same-day conflicts cleanly before creating sibling clones
     if (scheduledAt && !confirmSameDay) {
@@ -153,6 +162,13 @@ export async function scheduleContentItem(
     throw new BadRequestError(
       'Instagram posts require an image, Graphic Card PNG, or Carousel. Attach or generate media before scheduling.',
       'INSTAGRAM_MEDIA_REQUIRED'
+    );
+  }
+
+  if (targetPlatform === 'TIKTOK' && content.mediaAsset?.assetType !== 'SHORT_VIDEO_MP4') {
+    throw new BadRequestError(
+      'TikTok posts require a Short Video Reel (MP4). Generate a Short Video before scheduling.',
+      'TIKTOK_VIDEO_REQUIRED'
     );
   }
 

@@ -24,6 +24,7 @@ import { createLogsRouter } from './modules/logs/logs.routes.js';
 import { createOverviewRouter } from './modules/overview/overview.routes.js';
 import { createMediaRouter } from './modules/media/media.routes.js';
 import { createMetaRouter } from './modules/meta/meta.routes.js';
+import { createTikTokRouter } from './modules/tiktok/tiktok.routes.js';
 import { createPublicRouter } from './modules/public/public.routes.js';
 import { createSeoRouter } from './modules/seo/seo.routes.js';
 import { createBlogAutopilotRouter } from './modules/blog-autopilot/blogAutopilot.routes.js';
@@ -97,6 +98,7 @@ export function createApp(deps = {}) {
   app.use('/api/overview', createOverviewRouter());
   app.use('/api/media', createMediaRouter());
   app.use('/api/meta', createMetaRouter());
+  app.use('/api/tiktok', createTikTokRouter());
   app.use('/api/public', createPublicRouter());
   app.use('/api/seo', createSeoRouter());
   app.use('/api/blog-autopilot', createBlogAutopilotRouter());

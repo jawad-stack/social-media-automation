@@ -12,6 +12,7 @@ enum Platform {
   LINKEDIN
   FACEBOOK
   INSTAGRAM
+  TIKTOK
 }
 
 enum AccountType {
@@ -118,15 +119,16 @@ model User {
 }
 
 model OAuthState {
-  id          String      @id @default(cuid())
-  userId      String
-  platform    Platform    @default(LINKEDIN)
-  stateHash   String      @unique
-  accountType AccountType
-  redirectUri String
-  expiresAt   DateTime
-  usedAt      DateTime?
-  createdAt   DateTime    @default(now())
+  id                    String      @id @default(cuid())
+  userId                String
+  platform              Platform    @default(LINKEDIN)
+  stateHash             String      @unique
+  accountType           AccountType
+  redirectUri           String
+  codeVerifierEncrypted String?
+  expiresAt             DateTime
+  usedAt                DateTime?
+  createdAt             DateTime    @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

@@ -7,6 +7,7 @@ import { getBrandById } from '../brands/brands.service.js';
 import { publishContentToLinkedIn } from '../linkedin/linkedin.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 import { publishContentToMetaAccount } from '../meta/meta.service.js';
+import { publishContentToTikTokAccount } from '../tiktok/tiktok.service.js';
 
 /**
  * Strip private internal AI reasoning before returning Content objects to API clients.
@@ -516,14 +517,29 @@ async function publishSingleAccountContent(userId, content, account, deps = {}) 
     );
   }
 
+  if (account.platform === 'TIKTOK' && content.mediaAsset?.assetType !== 'SHORT_VIDEO_MP4') {
+    throw new BadRequestError(
+      'TikTok publishing requires a rendered Short Video Reel (MP4). Generate a Short Video first.',
+      'TIKTOK_VIDEO_REQUIRED'
+    );
+  }
+
+  const isTikTok = account.platform === 'TIKTOK';
   try {
-    const published = await publishContentToMetaAccount({
-      content,
-      account,
-      brand: content.brand,
-      prisma,
-      metaClient: deps.metaClient,
-    });
+    const published = isTikTok
+      ? await publishContentToTikTokAccount({
+          content,
+          account,
+          prisma,
+          tiktokClient: deps.tiktokClient,
+        })
+      : await publishContentToMetaAccount({
+          content,
+          account,
+          brand: content.brand,
+          prisma,
+          metaClient: deps.metaClient,
+        });
 
     const publishedAt = new Date();
     const updated = await prisma.$transaction(async (tx) => {
@@ -587,7 +603,7 @@ async function publishSingleAccountContent(userId, content, account, deps = {}) 
       {
         userId,
         level: 'ERROR',
-        action: 'META_PUBLISH_FAILED',
+        action: isTikTok ? 'TIKTOK_PUBLISH_FAILED' : 'META_PUBLISH_FAILED',
         entityType: 'Content',
         entityId: content.id,
         metadata: {
@@ -644,6 +660,16 @@ export async function publishContentToDestination(userId, contentId, deps = {}) 
       throw new BadRequestError(
         'Instagram requires an image, Graphic Card PNG, Short Video, or PDF Carousel. Generate media or uncheck Instagram.',
         'INSTAGRAM_MEDIA_REQUIRED'
+      );
+    }
+
+    if (
+      orderedAccounts.some((a) => a.platform === 'TIKTOK') &&
+      content.mediaAsset?.assetType !== 'SHORT_VIDEO_MP4'
+    ) {
+      throw new BadRequestError(
+        'TikTok requires a Short Video Reel (MP4). Generate a Short Video or uncheck TikTok.',
+        'TIKTOK_VIDEO_REQUIRED'
       );
     }
 

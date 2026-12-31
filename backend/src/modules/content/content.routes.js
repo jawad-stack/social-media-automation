@@ -29,7 +29,7 @@ const generateSchema = z.object({
   ideaId: z.string().optional(),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
-  targetPlatform: z.enum(['LINKEDIN', 'FACEBOOK', 'INSTAGRAM']).optional(),
+  targetPlatform: z.enum(['LINKEDIN', 'FACEBOOK', 'INSTAGRAM', 'TIKTOK']).optional(),
 });
 
 const createDraftSchema = z.object({
@@ -42,7 +42,7 @@ const createDraftSchema = z.object({
   contentType: z.enum(['TEXT', 'ARTICLE', 'IMAGE', 'CAROUSEL', 'VIDEO', 'STORY']).default('TEXT'),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
-  targetPlatform: z.enum(['LINKEDIN', 'FACEBOOK', 'INSTAGRAM']).optional(),
+  targetPlatform: z.enum(['LINKEDIN', 'FACEBOOK', 'INSTAGRAM', 'TIKTOK']).optional(),
 });
 
 const updateDraftSchema = z

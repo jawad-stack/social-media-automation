@@ -13,6 +13,7 @@ const PLATFORM_PILL = {
   LINKEDIN: 'bg-sky-50 text-[#0a66c2]',
   INSTAGRAM: 'bg-pink-50 text-pink-700',
   FACEBOOK: 'bg-blue-50 text-[#1877F2]',
+  TIKTOK: 'bg-slate-900 text-white',
 };
 
 export default function CalendarPage() {
@@ -155,6 +156,7 @@ export default function CalendarPage() {
             <option value="LINKEDIN">LinkedIn</option>
             <option value="INSTAGRAM">Instagram</option>
             <option value="FACEBOOK">Facebook</option>
+            <option value="TIKTOK">TikTok</option>
           </select>
 
           <div className="inline-flex rounded-lg border border-slate-200 p-0.5">

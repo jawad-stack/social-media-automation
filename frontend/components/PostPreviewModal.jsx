@@ -40,6 +40,7 @@ function getInitials(name = 'JI') {
 function formatPlatformLabel(platform) {
   if (platform === 'INSTAGRAM') return 'Instagram';
   if (platform === 'FACEBOOK') return 'Facebook Page';
+  if (platform === 'TIKTOK') return 'TikTok';
   return 'LinkedIn';
 }
 
@@ -313,7 +314,44 @@ export default function PostPreviewModal({ item, onClose }) {
       );
     }
 
-    // 3. Facebook Page mockup
+    // 3. TikTok 9:16 Video mockup
+    if (platform === 'TIKTOK') {
+      return (
+        <div className="mx-auto max-w-[340px] overflow-hidden rounded-[26px] border-4 border-slate-900 bg-black text-white shadow-xl">
+          <div className="relative">
+            <div className="flex items-center justify-between px-4 py-2.5 text-[11px] font-semibold text-white/90">
+              <span>Following · For You</span>
+              <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px]">TikTok</span>
+            </div>
+
+            {asset && !isVideoRendering && !isVideoFailed ? (
+              <video
+                key={fullItem.id}
+                controls
+                playsInline
+                preload="metadata"
+                src={api.mediaFileUrl(fullItem.id)}
+                className="aspect-[9/16] w-full bg-black object-contain"
+              />
+            ) : (
+              <div className="p-3">{renderVisualMedia()}</div>
+            )}
+
+            <div className="border-t border-white/10 bg-slate-950/90 px-3.5 py-3 text-xs">
+              <p className="font-semibold text-white">{accountName}</p>
+              <p className="mt-1 line-clamp-3 text-[11px] text-slate-200 whitespace-pre-line">
+                {fullItem.body}
+              </p>
+              {hashtags.length > 0 && (
+                <p className="mt-1 text-[11px] font-semibold text-cyan-300">{hashtags.join(' ')}</p>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // 4. Facebook Page mockup
     if (platform === 'FACEBOOK') {
       const hasNoUrls = !/https?:\/\/|www\./i.test(fullItem.body || '');
       return (

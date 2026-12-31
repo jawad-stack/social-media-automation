@@ -1,0 +1,224 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import request from 'supertest';
+
+process.env.NODE_ENV = 'test';
+process.env.PORT = '5001';
+process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/testdb';
+process.env.JWT_SECRET = 'test-jwt-secret-that-is-over-32-characters-long';
+process.env.TOKEN_ENCRYPTION_KEY =
+  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+process.env.WORKER_SECRET = 'test-worker-secret-that-is-over-32-characters-long';
+process.env.CORS_ALLOWED_ORIGINS = 'http://localhost:3000';
+process.env.TIKTOK_CLIENT_KEY = 'tt-key-123';
+process.env.TIKTOK_CLIENT_SECRET = 'tt-secret-456';
+process.env.TIKTOK_REDIRECT_URI = 'http://localhost:5000/api/tiktok/callback';
+
+const { resetEnvCache } = await import('../src/config/env.js');
+resetEnvCache();
+
+const { encryptSecret, sha256Hex } = await import('../src/utils/crypto.js');
+const { buildTikTokAuthorizationUrl, createTikTokClient } = await import(
+  '../src/modules/tiktok/tiktok.client.js'
+);
+const {
+  getTikTokReadinessStatus,
+  handleTikTokCallback,
+  publishContentToTikTokAccount,
+  startTikTokOAuth,
+} = await import('../src/modules/tiktok/tiktok.service.js');
+const { scheduleContentItem } = await import('../src/modules/scheduler/scheduler.service.js');
+const { createApp } = await import('../src/app.js');
+
+test('TikTok OAuth PKCE start and callback connect creator account cleanly', async () => {
+  const readiness = getTikTokReadinessStatus();
+  assert.equal(readiness.configured, true);
+
+  let savedOAuthState = null;
+  let upsertedAccount = null;
+
+  const mockPrisma = {
+    oAuthState: {
+      create: async ({ data }) => {
+        savedOAuthState = { id: 'tt-st-1', usedAt: null, ...data };
+        return savedOAuthState;
+      },
+      findUnique: async ({ where }) =>
+        savedOAuthState && savedOAuthState.stateHash === where.stateHash ? savedOAuthState : null,
+      updateMany: async ({ data }) => {
+        if (!savedOAuthState || savedOAuthState.usedAt !== null) return { count: 0 };
+        savedOAuthState.usedAt = data.usedAt;
+        return { count: 1 };
+      },
+    },
+    socialAccount: {
+      upsert: async ({ create }) => {
+        upsertedAccount = { id: 'acc-tt-1', ...create };
+        return upsertedAccount;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  const started = await startTikTokOAuth('u-1', { prisma: mockPrisma });
+  const parsedUrl = new URL(started.authUrl);
+  assert.equal(parsedUrl.searchParams.get('client_key'), 'tt-key-123');
+  assert.equal(parsedUrl.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(savedOAuthState.codeVerifierEncrypted);
+
+  const rawState = parsedUrl.searchParams.get('state');
+  assert.equal(sha256Hex(rawState), savedOAuthState.stateHash);
+
+  const mockClient = {
+    exchangeCodeForToken: async ({ codeVerifier }) => {
+      assert.ok(codeVerifier && codeVerifier.length > 20);
+      return {
+        open_id: 'tt-open-99',
+        access_token: 'tt-access-abc',
+        refresh_token: 'tt-refresh-xyz',
+        expires_in: 86400,
+        refresh_expires_in: 31536000,
+        scope: 'user.info.basic,video.upload,video.publish',
+      };
+    },
+    getUserInfo: async () => ({
+      open_id: 'tt-open-99',
+      username: 'jawadiqbal362',
+      display_name: 'Jawad Iqbal',
+    }),
+    queryCreatorInfo: async () => ({
+      privacy_level_options: ['SELF_ONLY'],
+    }),
+  };
+
+  const cb = await handleTikTokCallback(
+    { code: 'auth-code-1', state: rawState },
+    { prisma: mockPrisma, tiktokClient: mockClient }
+  );
+
+  assert.equal(cb.ok, true);
+  assert.equal(cb.account.platform, 'TIKTOK');
+  assert.equal(cb.account.accountName, '@jawadiqbal362');
+  assert.equal(cb.account.publishingEnabled, true);
+});
+
+test('TikTok client publishes video MP4 via FILE_UPLOAD with creator privacy fallback and auto token refresh', async () => {
+  const calls = [];
+  const client = createTikTokClient({
+    fetchImpl: async (url, init = {}) => {
+      calls.push({ url, method: init.method || 'GET', headers: init.headers, body: init.body });
+      if (url.includes('/oauth/token/')) {
+        return new Response(
+          JSON.stringify({
+            access_token: 'tt-fresh-token',
+            refresh_token: 'tt-fresh-refresh',
+            expires_in: 86400,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/creator_info/query/')) {
+        return new Response(
+          JSON.stringify({ error: { code: 'ok' }, data: { privacy_level_options: ['SELF_ONLY'] } }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/post/publish/video/init/')) {
+        return new Response(
+          JSON.stringify({
+            error: { code: 'ok' },
+            data: {
+              publish_id: 'v_pub_file~777',
+              upload_url: 'https://open-upload.tiktokapis.com/upload/part1',
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('open-upload.tiktokapis.com')) {
+        return new Response('', { status: 201 });
+      }
+      if (url.includes('/status/fetch/')) {
+        return new Response(
+          JSON.stringify({ error: { code: 'ok' }, data: { status: 'PUBLISH_COMPLETE' } }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 200 });
+    },
+  });
+
+  let updatedToken = null;
+  const mockPrisma = {
+    socialAccount: {
+      update: async ({ data }) => {
+        updatedToken = data.accessTokenEncrypted;
+        return data;
+      },
+    },
+  };
+
+  const published = await publishContentToTikTokAccount({
+    content: {
+      id: 'cnt-tt-1',
+      body: 'Automating production AI pipelines.',
+      hashtags: ['#AI', '#NodeJS'],
+      mediaAsset: {
+        id: 'med-tt-1',
+        assetType: 'SHORT_VIDEO_MP4',
+        binaryData: Buffer.alloc(6000, 0x22),
+        slideData: { renderStatus: 'READY' },
+      },
+    },
+    account: {
+      id: 'acc-tt-1',
+      platform: 'TIKTOK',
+      connectionStatus: 'CONNECTED',
+      tokenExpiresAt: new Date(Date.now() - 60_000), // expired -> triggers refresh
+      accessTokenEncrypted: encryptSecret('old-tok', process.env.TOKEN_ENCRYPTION_KEY),
+      refreshTokenEncrypted: encryptSecret('old-ref', process.env.TOKEN_ENCRYPTION_KEY),
+      permissions: ['user.info.basic', 'video.upload', 'video.publish'],
+    },
+    prisma: mockPrisma,
+    tiktokClient: client,
+  });
+
+  assert.ok(updatedToken, 'Expected expired TikTok token to refresh cleanly');
+  assert.equal(published.externalPostId, 'v_pub_file~777');
+  assert.equal(published.privacyLevel, 'SELF_ONLY');
+  const putCall = calls.find((c) => c.method === 'PUT');
+  assert.ok(putCall && putCall.headers['Content-Range'] === 'bytes 0-5999/6000');
+});
+
+test('TikTok routes enforce authentication and scheduler blocks non-video TikTok posts', async () => {
+  const app = createApp({ checkDb: async () => ({ ok: true, latencyMs: 1 }) });
+  const statusRes = await request(app).get('/api/tiktok/status');
+  assert.equal(statusRes.statusCode, 401);
+
+  const mockPrisma = {
+    content: {
+      findFirst: async () => ({
+        id: 'cnt-img',
+        brandId: 'b-1',
+        socialAccountId: 'acc-tt',
+        targetPlatform: 'TIKTOK',
+        status: 'DRAFT',
+        brand: { id: 'b-1', userId: 'u-1', name: 'Personal', timezone: 'Asia/Karachi' },
+        mediaAsset: { id: 'med-img', assetType: 'GRAPHIC_CARD_PNG' },
+      }),
+    },
+    socialAccount: {
+      findFirst: async () => ({ id: 'acc-tt', userId: 'u-1', platform: 'TIKTOK' }),
+    },
+  };
+
+  await assert.rejects(
+    () =>
+      scheduleContentItem(
+        'u-1',
+        { contentId: 'cnt-img', scheduledAt: '2027-01-05T10:00:00.000Z' },
+        mockPrisma
+      ),
+    /TikTok posts require a Short Video/
+  );
+});

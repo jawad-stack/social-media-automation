@@ -39,6 +39,7 @@ const FACEBOOK_PERSONAL_ROTATION = [
   'VIDEO',
   'IMAGE_QUESTION',
 ];
+const TIKTOK_PERSONAL_ROTATION = ['VIDEO', 'VIDEO', 'VIDEO'];
 
 function shouldUseAsyncRemotionVideo(deps = {}) {
   const env = deps.env || getEnv();
@@ -111,6 +112,17 @@ function getMetaAccountWeeklyPlan(metaAccount, hostBrand) {
       postingDays: [1, 2, 3, 4, 5, 6],
       postingTime: '11:00',
       rotation: FACEBOOK_PERSONAL_ROTATION,
+      carouselSlideCount: 5,
+      includeDailyStories: false,
+    };
+  }
+
+  if (isPersonal && metaAccount.platform === 'TIKTOK') {
+    return {
+      targetPerWeek: 3,
+      postingDays: [2, 3, 6],
+      postingTime: '15:00',
+      rotation: TIKTOK_PERSONAL_ROTATION,
       carouselSlideCount: 5,
       includeDailyStories: false,
     };
@@ -451,7 +463,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
     const defaultIds = new Set(brands.map((b) => b.defaultAccountId).filter(Boolean));
     const connectedMetaAccounts = await prisma.socialAccount.findMany({
       where: {
-        platform: { in: ['FACEBOOK', 'INSTAGRAM'] },
+        platform: { in: ['FACEBOOK', 'INSTAGRAM', 'TIKTOK'] },
         connectionStatus: 'CONNECTED',
         publishingEnabled: true,
         autoScheduleEnabled: true,
@@ -459,16 +471,19 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Process Instagram accounts before Facebook so shared Reels generated during Instagram feed pass
-    // are ready for zero-token cloning on Facebook!
+    // Process Instagram before Facebook & TikTok so shared Reels generated during Instagram feed pass
+    // are ready for zero-token cloning on Facebook and TikTok!
     connectedMetaAccounts.sort((a, b) => {
-      if (a.platform === b.platform) return 0;
-      return a.platform === 'INSTAGRAM' ? -1 : 1;
+      const rank = { INSTAGRAM: 0, FACEBOOK: 1, TIKTOK: 2 };
+      return (rank[a.platform] ?? 9) - (rank[b.platform] ?? 9);
     });
 
     for (const metaAccount of connectedMetaAccounts) {
       if (defaultIds.has(metaAccount.id)) continue;
-      const isPersonalNamed = /jawad/i.test(metaAccount.accountName || '');
+      const isPersonalNamed =
+        metaAccount.platform === 'TIKTOK' ||
+        metaAccount.accountType === 'PERSONAL' ||
+        /jawad/i.test(metaAccount.accountName || '');
       const hostBrand = isPersonalNamed
         ? brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'PERSONAL') ||
           brands.find((b) => b.userId === metaAccount.userId)

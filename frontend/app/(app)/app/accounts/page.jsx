@@ -16,15 +16,18 @@ function AccountsInner() {
 
   const [accounts, setAccounts] = useState([]);
   const [metaStatus, setMetaStatus] = useState(null);
+  const [tiktokStatus, setTiktokStatus] = useState(null);
   const [message, setMessage] = useState('');
 
   async function loadAccounts() {
-    const [accRes, mRes] = await Promise.all([
+    const [accRes, mRes, tRes] = await Promise.all([
       api.listAccounts(),
       api.getMetaStatus().catch(() => null),
+      api.getTikTokStatus().catch(() => null),
     ]);
     setAccounts(accRes.accounts || []);
     if (mRes) setMetaStatus(mRes);
+    if (tRes) setTiktokStatus(tRes);
   }
 
   useEffect(() => {
@@ -45,6 +48,16 @@ function AccountsInner() {
     setMessage('');
     try {
       const res = await api.connectMeta();
+      window.location.href = res.authUrl;
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleConnectTikTok() {
+    setMessage('');
+    try {
+      const res = await api.connectTikTok();
       window.location.href = res.authUrl;
     } catch (err) {
       setMessage(err.message);
@@ -80,7 +93,9 @@ function AccountsInner() {
         <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
           {oauthPlatform === 'META'
             ? 'Facebook Page & Instagram Business OAuth connection completed.'
-            : 'LinkedIn OAuth connection completed and verified.'}
+            : oauthPlatform === 'TIKTOK'
+              ? 'TikTok creator OAuth connection completed and verified.'
+              : 'LinkedIn OAuth connection completed and verified.'}
         </div>
       )}
       {oauthStatus === 'error' && (
@@ -150,10 +165,54 @@ function AccountsInner() {
         )}
       </div>
 
+      {/* TikTok Connect Banner */}
+      <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                TikTok Login Kit &amp; Content Posting API v2
+              </h2>
+              {tiktokStatus && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    tiktokStatus.configured
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-amber-50 text-amber-800'
+                  }`}
+                >
+                  {tiktokStatus.configured ? 'Credentials Configured' : 'Needs TikTok Keys'}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Connect your TikTok creator account to auto-publish or send your 3 shared Bang Motion
+              Reels/week directly to TikTok.
+            </p>
+          </div>
+          <button
+            onClick={handleConnectTikTok}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            Connect TikTok
+          </button>
+        </div>
+
+        {tiktokStatus && !tiktokStatus.configured && (
+          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+            <strong>Missing on backend:</strong> Set{' '}
+            <code>{tiktokStatus.missingVars?.join(', ') || 'TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET'}</code>{' '}
+            and add Redirect URI <code className="break-all">{tiktokStatus.redirectUri}</code> in TikTok Developers.
+          </div>
+        )}
+      </div>
+
       <div className="grid gap-6 md:grid-cols-2">
         {accounts.map((acc) => {
           const isPersonal = acc.accountType === 'PERSONAL';
           const isMeta = acc.platform === 'FACEBOOK' || acc.platform === 'INSTAGRAM';
+          const isTikTok = acc.platform === 'TIKTOK';
           return (
             <div key={acc.id} className="rounded-xl border border-slate-200 bg-white p-6">
               <div className="mb-4 flex items-start justify-between gap-3">
@@ -169,9 +228,11 @@ function AccountsInner() {
                         ? acc.platform === 'INSTAGRAM'
                           ? 'Instagram Business'
                           : 'Facebook Page'
-                        : isPersonal
-                          ? 'Personal Profile'
-                          : 'Organization / Company Page'}
+                        : isTikTok
+                          ? 'TikTok Creator'
+                          : isPersonal
+                            ? 'Personal Profile'
+                            : 'Organization / Company Page'}
                     </p>
                   </div>
                 </div>
@@ -237,7 +298,13 @@ function AccountsInner() {
 
               <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
                 <button
-                  onClick={() => (isMeta ? handleConnectMeta() : handleConnect(acc.accountType))}
+                  onClick={() =>
+                    isMeta
+                      ? handleConnectMeta()
+                      : isTikTok
+                        ? handleConnectTikTok()
+                        : handleConnect(acc.accountType)
+                  }
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a66c2] px-3 py-2 text-xs font-medium text-white hover:bg-[#004182]"
                 >
                   <Link2 className="h-3.5 w-3.5" />
@@ -245,7 +312,9 @@ function AccountsInner() {
                     ? 'Reconnect'
                     : isMeta
                       ? 'Connect Meta'
-                      : 'Connect LinkedIn'}
+                      : isTikTok
+                        ? 'Connect TikTok'
+                        : 'Connect LinkedIn'}
                 </button>
 
                 {acc.connectionStatus !== 'DISCONNECTED' && (

@@ -52,6 +52,11 @@ const envSchema = z.object({
     .string()
     .optional()
     .default('tiktok-developers-site-verification=9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv'),
+  TIKTOK_CLIENT_KEY: z.string().optional().default(''),
+  TIKTOK_CLIENT_SECRET: z.string().optional().default(''),
+  TIKTOK_REDIRECT_URI: z.string().optional().default('http://localhost:5000/api/tiktok/callback'),
+  TIKTOK_SCOPES: z.string().default('user.info.basic,video.upload,video.publish'),
+  TIKTOK_POST_MODE: z.enum(['DIRECT_OR_INBOX', 'INBOX', 'DIRECT']).default('DIRECT_OR_INBOX'),
 });
 
 /**
@@ -81,6 +86,7 @@ export function parseEnv(sourceEnv = process.env) {
     personalScopes: data.LINKEDIN_PERSONAL_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
     orgScopes: data.LINKEDIN_ORG_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
     metaScopes: data.META_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
+    tiktokScopes: data.TIKTOK_SCOPES.split(',').map((s) => s.trim()).filter(Boolean),
     hasGeminiConfig: Boolean(data.GEMINI_API_KEY && !data.GEMINI_API_KEY.startsWith('replace-')),
     hasLinkedInConfig: Boolean(
       data.LINKEDIN_CLIENT_ID &&
@@ -91,6 +97,11 @@ export function parseEnv(sourceEnv = process.env) {
       data.META_APP_ID &&
         data.META_APP_SECRET &&
         !data.META_APP_ID.startsWith('replace-')
+    ),
+    hasTikTokConfig: Boolean(
+      data.TIKTOK_CLIENT_KEY &&
+        data.TIKTOK_CLIENT_SECRET &&
+        !data.TIKTOK_CLIENT_KEY.startsWith('replace-')
     ),
     hasPortfolioGithubToken: Boolean(
       data.PORTFOLIO_GITHUB_TOKEN && !data.PORTFOLIO_GITHUB_TOKEN.startsWith('replace-')

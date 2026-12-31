@@ -8,6 +8,7 @@ import {
   resolveAndUploadContentMedia,
 } from '../linkedin/linkedin.service.js';
 import { publishContentToMetaAccount } from '../meta/meta.service.js';
+import { publishContentToTikTokAccount } from '../tiktok/tiktok.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 
 const LOCK_TIMEOUT_MS = 10 * 60 * 1000;
@@ -260,6 +261,7 @@ export async function processSinglePublishingJob(
     prisma = getPrisma(),
     linkedInClient,
     metaClient,
+    tiktokClient,
   } = {}
 ) {
   const client = linkedInClient || createLinkedInClient();
@@ -397,6 +399,13 @@ export async function processSinglePublishingJob(
         brand: content.brand,
         prisma,
         metaClient,
+      });
+    } else if (account.platform === 'TIKTOK') {
+      published = await publishContentToTikTokAccount({
+        content,
+        account,
+        prisma,
+        tiktokClient,
       });
     } else {
       const accessToken = await getUsableAccessToken(account, { prisma, linkedInClient: client });
