@@ -8,6 +8,52 @@ const ACCENT_COLORS = {
   AMBER: '#FBBF24',
 };
 
+function renderThemeIcon(theme, color) {
+  switch (theme) {
+    case 'PROBLEM_CHAOS':
+      return (
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      );
+    case 'CODE_TERMINAL':
+      return (
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="4 17 10 11 4 5" />
+          <line x1="12" y1="19" x2="20" y2="19" />
+        </svg>
+      );
+    case 'GROWTH_METRICS':
+      return (
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+          <polyline points="16 7 22 7 22 13" />
+        </svg>
+      );
+    case 'NEURAL_NETWORK':
+      return (
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 2v4m0 12v4M2 12h4m12 0h4" />
+        </svg>
+      );
+    case 'AUTOMATION_PIPELINE':
+      return (
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+        </svg>
+      );
+  }
+}
+
 function ProblemChaosVisual({ snippet, frame, fps }) {
   const shakeX = frame < 36 ? Math.sin(frame * 2.1) * 4.5 : Math.sin(frame * 0.4) * 1.2;
   const alerts = [
@@ -557,8 +603,10 @@ function SpotlightHeroVisual({ snippet, accent, frame, isOutro, brandName }) {
   }
 
   const pills = ['LIVE WORKFLOW', 'ZERO FLUFF', 'REAL SYSTEMS'];
+  const likeCount = Math.round(interpolate(frame, [0, 50], [84, 142], { extrapolateRight: 'clamp' }));
+  const tapScale = interpolate(Math.sin(frame / 7), [-1, 1], [0.96, 1.07]);
   return (
-    <div style={{ width: '100%', textAlign: 'center', padding: '14px 4px' }}>
+    <div style={{ width: '100%', textAlign: 'center', padding: '10px 4px' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
         {pills.map((pill, i) => {
           const floatY = Math.sin((frame + i * 12) / 11) * 7;
@@ -582,11 +630,41 @@ function SpotlightHeroVisual({ snippet, accent, frame, isOutro, brandName }) {
           );
         })}
       </div>
+      <div
+        style={{
+          marginTop: 18,
+          borderRadius: 20,
+          backgroundColor: 'rgba(10, 16, 30, 0.88)',
+          border: `1.5px solid ${accent}44`,
+          padding: '14px 18px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontSize: 14,
+          fontWeight: 800,
+          color: '#CBD5E1',
+        }}
+      >
+        <span>♥ {likeCount} reactions</span>
+        <span>💬 24 comments</span>
+        <span
+          style={{
+            padding: '6px 14px',
+            borderRadius: 999,
+            backgroundColor: 'rgba(16, 185, 129, 0.2)',
+            border: '1px solid #10B981',
+            color: '#34D399',
+            transform: `scale(${tapScale})`,
+          }}
+        >
+          ⚡ Watch Next
+        </span>
+      </div>
       {snippet && (
         <div
           style={{
-            marginTop: 18,
-            fontSize: 14,
+            marginTop: 14,
+            fontSize: 13,
             fontWeight: 800,
             color: '#94A3B8',
             letterSpacing: 1.6,
@@ -667,8 +745,10 @@ export const SceneStage = ({ segment, brandName = 'Jawad Iqbal' }) => {
       <div style={{ textAlign: 'center', padding: '0 8px' }}>
         <div
           style={{
-            display: 'inline-block',
-            padding: '5px 14px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '6px 14px',
             borderRadius: 999,
             backgroundColor: `${accent}22`,
             border: `1px solid ${accent}77`,
@@ -680,7 +760,8 @@ export const SceneStage = ({ segment, brandName = 'Jawad Iqbal' }) => {
             marginBottom: 10,
           }}
         >
-          {segment.badge}
+          {renderThemeIcon(segment.visualTheme, accent)}
+          <span>{segment.badge}</span>
         </div>
 
         <h1

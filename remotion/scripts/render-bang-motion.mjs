@@ -7,7 +7,11 @@ import { once } from 'node:events';
 import ffmpegPath from 'ffmpeg-static';
 import { openBrowser } from '@remotion/renderer';
 import { synthesizeNarrationWithWordTimings } from '../src/utils/ttsWordSync.mjs';
-import { generateElectronicBeatWav, generateWhooshWav } from '../src/audio/synthAudio.mjs';
+import {
+  generateElectronicBeatWav,
+  generatePopWav,
+  generateWhooshWav,
+} from '../src/audio/synthAudio.mjs';
 import { buildBangMotionHtml } from '../src/bang-motion/buildHtml.mjs';
 
 function parseArgs(argv) {
@@ -41,22 +45,30 @@ function buildSegmentsFromPayload(payload) {
     headline: script.videoTitle || payload.brandName || 'LinkedIn Authority',
     highlight: script.highlightPhrase || '',
     subtext: script.subtitle || payload.brandSubtitle || '',
+    visualTheme: 'SPOTLIGHT_CARD',
+    visualAccent: rawScenes[0]?.visualAccent || 'CYAN',
+    visualCodeOrStat: script.eyebrow || 'DEEP DIVE',
     narrationText: script.hookVoiceover || script.videoTitle || '',
   });
 
   rawScenes.forEach((scene, idx) => {
     const bullets = Array.isArray(scene.bullets)
       ? scene.bullets
-      : scene.caption
-        ? [scene.caption]
-        : [];
+      : scene.keyPoint
+        ? [scene.keyPoint]
+        : scene.caption
+          ? [scene.caption]
+          : [];
     rawSegments.push({
       type: 'scene',
-      eyebrow: scene.title || scene.eyebrow || `0${idx + 1}`,
+      eyebrow: scene.badge || scene.title || scene.eyebrow || `0${idx + 1}`,
       headline: scene.headline || scene.title || `Key Takeaway ${idx + 1}`,
       highlight: scene.highlightPhrase || scene.highlight || '',
-      subtext: scene.subtext || scene.caption || '',
-      stat: scene.stat || scene.metric || '',
+      subtext: scene.keyPoint || scene.subtext || scene.caption || '',
+      stat: scene.visualCodeOrStat || scene.stat || scene.metric || '',
+      visualTheme: scene.visualTheme || '',
+      visualAccent: scene.visualAccent || 'CYAN',
+      visualCodeOrStat: scene.visualCodeOrStat || scene.stat || '',
       bullets,
       narrationText: scene.voiceover || scene.headline || '',
     });
@@ -66,8 +78,10 @@ function buildSegmentsFromPayload(payload) {
     type: 'outro',
     eyebrow: payload.brandName || 'Follow',
     headline: script.outroCta || 'Turn expertise into consistent reach',
-    highlight: '',
+    highlight: 'consistent reach',
     subtext: script.outroCta || 'Follow for more',
+    visualTheme: 'SPOTLIGHT_CARD',
+    visualAccent: 'EMERALD',
     narrationText: script.outroVoiceover || script.outroCta || '',
   });
 
@@ -97,7 +111,17 @@ async function resolveLocalBrowserExecutable() {
   return null;
 }
 
-async function runFfmpegFramePipeline({ page, durationSec, fps, outPath, audioTracks, sfxWhooshPath, sfxTriggersSec, bgmPath }) {
+async function runFfmpegFramePipeline({
+  page,
+  durationSec,
+  fps,
+  outPath,
+  audioTracks,
+  sfxWhooshPath,
+  sfxPopPath,
+  sfxTriggersSec,
+  bgmPath,
+}) {
   const client = page.mainFrame()._client();
   const totalFrames = Math.max(1, Math.ceil(durationSec * fps));
 
@@ -127,6 +151,13 @@ async function runFfmpegFramePipeline({ page, durationSec, fps, outPath, audioTr
     nextInputIdx += 1;
   }
 
+  let popIndex = null;
+  if (sfxPopPath && sfxTriggersSec.length > 0) {
+    ffmpegArgs.push('-i', sfxPopPath);
+    popIndex = nextInputIdx;
+    nextInputIdx += 1;
+  }
+
   const filterParts = [];
   const mixInputs = [];
 
@@ -148,6 +179,16 @@ async function runFfmpegFramePipeline({ page, durationSec, fps, outPath, audioTr
       const delayMs = Math.max(0, Math.round(Math.max(0, sec - 0.08) * 1000));
       filterParts.push(`[ws${i}]adelay=${delayMs}|${delayMs},volume=0.22[sfx${i}]`);
       mixInputs.push(`[sfx${i}]`);
+    });
+  }
+
+  if (popIndex !== null) {
+    const popLabels = sfxTriggersSec.map((_, i) => `[pp${i}]`).join('');
+    filterParts.push(`[${popIndex}:a]asplit=${sfxTriggersSec.length}${popLabels}`);
+    sfxTriggersSec.forEach((sec, i) => {
+      const delayMs = Math.max(0, Math.round((sec + 0.25) * 1000));
+      filterParts.push(`[pp${i}]adelay=${delayMs}|${delayMs},volume=0.18[psfx${i}]`);
+      mixInputs.push(`[psfx${i}]`);
     });
   }
 
@@ -246,9 +287,11 @@ async function main() {
     const totalDurationSec = Math.max(8, cursor);
     const bgmPath = path.join(workDir, 'bgm.wav');
     const whooshPath = path.join(workDir, 'whoosh.wav');
+    const popPath = path.join(workDir, 'pop.wav');
     await Promise.all([
       generateElectronicBeatWav(bgmPath, totalDurationSec + 0.5),
       generateWhooshWav(whooshPath),
+      generatePopWav(popPath),
     ]);
 
     const gsapPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/bang-motion/gsap.min.js');
@@ -295,6 +338,7 @@ async function main() {
       outPath,
       audioTracks,
       sfxWhooshPath: whooshPath,
+      sfxPopPath: popPath,
       sfxTriggersSec,
       bgmPath,
     });

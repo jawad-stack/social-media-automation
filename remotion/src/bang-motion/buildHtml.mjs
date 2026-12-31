@@ -4,7 +4,7 @@ const BRAND_THEMES = {
     accent: '#0A66C2',
     accentLit: '#38BDF8',
     accentWarm: '#F59E0B',
-    darkBase: '#070E1A',
+    darkBase: '#060D1A',
     darkSurface: '#0F1C33',
     paperBase: '#F4F7FB',
     paperAlt: '#E6EEF8',
@@ -15,12 +15,19 @@ const BRAND_THEMES = {
     accent: '#059669',
     accentLit: '#34D399',
     accentWarm: '#F97316',
-    darkBase: '#061311',
+    darkBase: '#040F0E',
     darkSurface: '#0C231E',
     paperBase: '#F4FBF8',
     paperAlt: '#E4F4ED',
     ink: '#0B1F19',
   },
+};
+
+const ACCENT_HEX = {
+  CYAN: '#38BDF8',
+  EMERALD: '#10B981',
+  VIOLET: '#A78BFA',
+  AMBER: '#FBBF24',
 };
 
 function escapeHtml(value) {
@@ -39,6 +46,12 @@ function splitWordsClean(text) {
     .filter(Boolean);
 }
 
+function renderWordSpans(text) {
+  return splitWordsClean(text)
+    .map((word) => `<span class="bm-wd"><span class="bm-ch">${escapeHtml(word)}</span></span>`)
+    .join(' ');
+}
+
 function buildHighlightedHeadline(text, highlightPhrase, tone = 'dark') {
   const raw = String(text || '').trim();
   if (!raw) return '';
@@ -55,44 +68,163 @@ function buildHighlightedHeadline(text, highlightPhrase, tone = 'dark') {
   return renderWordSpans(raw);
 }
 
-function renderWordSpans(text) {
-  return splitWordsClean(text)
-    .map((word) => `<span class="bm-wd"><span class="bm-ch">${escapeHtml(word)}</span></span>`)
-    .join(' ');
+function resolveThemeVariant(seg, index) {
+  if (seg.type === 'hook') return 'hook';
+  if (seg.type === 'outro') return 'outro';
+  const theme = String(seg.visualTheme || '').toUpperCase();
+  if (
+    theme === 'PROBLEM_CHAOS' ||
+    theme === 'CODE_TERMINAL' ||
+    theme === 'GROWTH_METRICS' ||
+    theme === 'AUTOMATION_PIPELINE' ||
+    theme === 'NEURAL_NETWORK' ||
+    theme === 'ARCHITECTURE_FLOW'
+  ) {
+    return theme;
+  }
+  const cycle = ['CODE_TERMINAL', 'GROWTH_METRICS', 'AUTOMATION_PIPELINE', 'NEURAL_NETWORK'];
+  return cycle[Math.max(0, index - 1) % cycle.length];
 }
 
-function pickSceneVariant(index, totalScenes) {
-  // Cycle through distinct Bang Motion layouts so no two consecutive scenes look alike.
-  const variants = ['card3d', 'split', 'orbit', 'editorial'];
-  if (totalScenes <= 1) return 'card3d';
-  return variants[index % variants.length];
+function getInitials(name = 'JI') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return String(name || 'JI').slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
 }
 
-function buildSegmentSvgIcon(variant, accentLit) {
-  if (variant === 'card3d') {
-    return `<svg viewBox="0 0 64 64" class="motif-svg" fill="none">
-      <rect x="8" y="12" width="48" height="40" rx="8" stroke="${accentLit}" stroke-width="2.5" stroke-opacity="0.8"/>
-      <path d="M16 40 L27 29 L36 35 L48 21" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="48" cy="21" r="4" fill="${accentLit}"/>
-    </svg>`;
+function buildInlineUiSvg(kind, color = '#94A3B8') {
+  if (kind === 'heart') {
+    return `<svg viewBox="0 0 24 24" width="15" height="15" fill="${color}" style="vertical-align:-2px;margin-right:4px"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
   }
-  if (variant === 'split') {
-    return `<svg viewBox="0 0 64 64" class="motif-svg" fill="none">
-      <circle cx="32" cy="32" r="22" stroke="${accentLit}" stroke-width="2.2" stroke-dasharray="6 5"/>
-      <path d="M35 16 L23 34 H32 L29 48 L41 30 H32 Z" fill="${accentLit}"/>
-    </svg>`;
+  if (kind === 'comment') {
+    return `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="${color}" stroke-width="2.2" style="vertical-align:-2px;margin-right:4px"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
   }
-  if (variant === 'orbit') {
-    return `<svg viewBox="0 0 64 64" class="motif-svg" fill="none">
-      <circle cx="32" cy="32" r="10" fill="${accentLit}" fill-opacity="0.22" stroke="${accentLit}" stroke-width="2.5"/>
-      <ellipse cx="32" cy="32" rx="26" ry="11" transform="rotate(-24 32 32)" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="2"/>
-      <circle cx="52" cy="23" r="3.5" fill="#FFFFFF"/>
-    </svg>`;
+  return `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="${color}" stroke-width="2.4" style="vertical-align:-2px;margin-right:4px"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+}
+
+function buildThemeIconSvg(variant, color) {
+  if (variant === 'PROBLEM_CHAOS') {
+    return `<svg viewBox="0 0 24 24" class="ui-ico" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
   }
-  return `<svg viewBox="0 0 64 64" class="motif-svg" fill="none">
-    <path d="M14 20 H50 M14 32 H42 M14 44 H34" stroke="${accentLit}" stroke-width="3.2" stroke-linecap="round"/>
-    <circle cx="48" cy="44" r="5" fill="${accentLit}"/>
-  </svg>`;
+  if (variant === 'CODE_TERMINAL') {
+    return `<svg viewBox="0 0 24 24" class="ui-ico" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`;
+  }
+  if (variant === 'GROWTH_METRICS') {
+    return `<svg viewBox="0 0 24 24" class="ui-ico" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`;
+  }
+  if (variant === 'NEURAL_NETWORK') {
+    return `<svg viewBox="0 0 24 24" class="ui-ico" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>`;
+  }
+  if (variant === 'AUTOMATION_PIPELINE') {
+    return `<svg viewBox="0 0 24 24" class="ui-ico" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+  }
+  if (variant === 'ARCHITECTURE_FLOW') {
+    return `<svg viewBox="0 0 24 24" class="ui-ico" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`;
+  }
+  return `<svg viewBox="0 0 24 24" class="ui-ico" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>`;
+}
+
+function buildInteractiveModuleMarkup(seg, palette) {
+  const accent = ACCENT_HEX[seg.visualAccent] || palette.accentLit;
+  const snippet = escapeHtml(seg.visualCodeOrStat || seg.stat || seg.subtext || 'Live Production System');
+
+  if (seg.variant === 'PROBLEM_CHAOS') {
+    return `
+      <div class="ui-stage chaos-card">
+        <div class="ui-top">
+          <div class="ui-top-left"><span class="pulse-dot danger"></span><span>BOTTLENECK MONITOR</span></div>
+          <span class="tag-pill danger">CRITICAL</span>
+        </div>
+        <div class="alert-stack">
+          <div class="alert-row"><span class="al-ico">✕</span><div><b>ERR_TIMEOUT</b><p>${snippet}</p></div></div>
+          <div class="alert-row"><span class="al-ico">!</span><div><b>MANUAL OVERHEAD</b><p>Repetitive steps stalling delivery</p></div></div>
+          <div class="alert-row"><span class="al-ico">↺</span><div><b>RETRY LOOP</b><p>Dropped handoffs under peak load</p></div></div>
+        </div>
+      </div>`;
+  }
+
+  if (seg.variant === 'CODE_TERMINAL') {
+    return `
+      <div class="ui-stage term-card" style="--mod-accent:${accent}">
+        <div class="ui-top">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <span class="mono-tag">runtime-engine.mjs</span>
+        </div>
+        <div class="code-bad">- await worker.runUnprotected(job); // fragile</div>
+        <div class="code-good"><span class="code-type-wrap">+ ${snippet}</span><span class="term-cur"></span></div>
+        <div class="ui-actions">
+          <span class="check-badge">✓ TESTS PASS · ZERO DUPLICATES</span>
+          <span class="cursor-tap">⌖</span>
+        </div>
+      </div>`;
+  }
+
+  if (seg.variant === 'GROWTH_METRICS') {
+    return `
+      <div class="ui-stage metrics-card" style="--mod-accent:${accent}">
+        <div class="ui-top">
+          <div class="ui-top-left">${buildThemeIconSvg('GROWTH_METRICS', accent)}<span>WORKFLOW BENCHMARK</span></div>
+          <span class="tag-pill ok">LIVE TRACE</span>
+        </div>
+        <div class="race-row">
+          <div class="race-lbl"><span class="bad">BEFORE · Manual</span><b class="race-val-a">24%</b></div>
+          <div class="race-track"><div class="race-fill bad" data-target="28"></div></div>
+        </div>
+        <div class="race-row">
+          <div class="race-lbl"><span class="ok">AFTER · Autopilot</span><b class="race-val-b">100%</b></div>
+          <div class="race-track"><div class="race-fill ok" data-target="96"></div></div>
+        </div>
+        <svg viewBox="0 0 460 76" class="spark-svg" fill="none">
+          <path class="spark-line" d="M8 66 C 110 60, 180 48, 255 34 S 360 16, 452 8" stroke="${accent}" stroke-width="4.5" stroke-linecap="round"/>
+          <circle class="spark-dot" cx="452" cy="8" r="7" fill="#FACC15"/>
+        </svg>
+        <div class="module-foot">${snippet}</div>
+      </div>`;
+  }
+
+  if (seg.variant === 'AUTOMATION_PIPELINE') {
+    const nodes = ['TRIGGER', 'ENRICH', 'GENERATE', 'VERIFY', 'SCHEDULE', 'PUBLISH'];
+    return `
+      <div class="ui-stage auto-card" style="--mod-accent:${accent}">
+        <div class="ui-top">
+          <div class="ui-top-left">${buildThemeIconSvg('AUTOMATION_PIPELINE', accent)}<span>AUTOPILOT QUEUE</span></div>
+          <span class="tag-pill ok">ACTIVE</span>
+        </div>
+        <div class="auto-grid">
+          ${nodes
+            .map(
+              (n) => `<div class="auto-node"><span>${n}</span><b class="auto-state">✓ READY</b></div>`
+            )
+            .join('')}
+        </div>
+        <div class="module-foot">${snippet}</div>
+      </div>`;
+  }
+
+  if (seg.variant === 'NEURAL_NETWORK') {
+    return `
+      <div class="ui-stage net-card" style="--mod-accent:${accent}">
+        <svg viewBox="0 0 560 230" class="net-svg" fill="none">
+          <path class="net-wire" d="M84 68 Q 190 36 280 115 T 476 70" stroke="${accent}" stroke-width="3.5" stroke-dasharray="10 8"/>
+          <path class="net-wire rev" d="M84 166 Q 190 198 280 115 T 476 164" stroke="#10B981" stroke-width="3.5" stroke-dasharray="10 8"/>
+          <circle class="pkt p1" cx="84" cy="68" r="8" fill="#FACC15"/>
+          <circle class="pkt p2" cx="84" cy="166" r="8" fill="#38BDF8"/>
+          <g class="net-node"><circle cx="84" cy="68" r="28" fill="#0F172A" stroke="${accent}" stroke-width="3"/><text x="84" y="73" text-anchor="middle">INPUT</text></g>
+          <g class="net-node"><circle cx="84" cy="166" r="28" fill="#0F172A" stroke="#A78BFA" stroke-width="3"/><text x="84" y="171" text-anchor="middle">DATA</text></g>
+          <g class="net-core"><circle cx="280" cy="115" r="40" fill="#0F172A" stroke="#FACC15" stroke-width="4.5"/><text x="280" y="120" text-anchor="middle">AI CORE</text></g>
+          <g class="net-node"><circle cx="476" cy="70" r="28" fill="#0F172A" stroke="#10B981" stroke-width="3"/><text x="476" y="75" text-anchor="middle">OUTPUT</text></g>
+          <g class="net-node"><circle cx="476" cy="164" r="28" fill="#0F172A" stroke="#38BDF8" stroke-width="3"/><text x="476" y="169" text-anchor="middle">SYNC</text></g>
+        </svg>
+        <div class="module-foot">${snippet}</div>
+      </div>`;
+  }
+
+  return `
+    <div class="ui-stage flow-card" style="--mod-accent:${accent}">
+      <div class="flow-row"><span class="flow-tag">01 · CONTEXT</span><b>${escapeHtml(seg.badge || 'SIGNAL')}</b></div>
+      <div class="flow-row mid"><span class="flow-tag">02 · ENGINE</span><b>${snippet}</b></div>
+      <div class="flow-row ok"><span class="flow-tag">03 · RESULT</span><b>Verified &amp; Shipped ✓</b></div>
+    </div>`;
 }
 
 export function buildBangMotionHtml({
@@ -113,14 +245,9 @@ export function buildBangMotionHtml({
 
   const normalizedSegments = segments.map((seg, index) => {
     const type = seg.type || (index === 0 ? 'hook' : index === segments.length - 1 ? 'outro' : 'scene');
-    const variant =
-      type === 'hook'
-        ? 'hook'
-        : type === 'outro'
-          ? 'outro'
-          : pickSceneVariant(index - 1, Math.max(1, segments.length - 2));
+    const variant = resolveThemeVariant({ ...seg, type }, index);
 
-    const badge = seg.eyebrow || seg.title || (type === 'hook' ? eyebrow : `0${index}`);
+    const badge = seg.eyebrow || seg.title || (type === 'hook' ? eyebrow : `BEAT 0${index}`);
     const headline = seg.headline || seg.text || videoTitle || 'Turn ideas into daily impact';
     const subtext = seg.subtext || seg.caption || (type === 'hook' ? subtitle : '');
     const stat = seg.stat || seg.metric || '';
@@ -138,6 +265,8 @@ export function buildBangMotionHtml({
       headline,
       subtext,
       stat,
+      visualAccent: seg.visualAccent || 'CYAN',
+      visualCodeOrStat: seg.visualCodeOrStat || stat || subtext,
       bullets,
       highlight: seg.highlight || (type === 'hook' ? highlightPhrase : ''),
       wordTimings: Array.isArray(seg.wordTimings) ? seg.wordTimings : [],
@@ -146,20 +275,30 @@ export function buildBangMotionHtml({
 
   const beatMarkup = normalizedSegments
     .map((seg) => {
+      const accent = ACCENT_HEX[seg.visualAccent] || palette.accentLit;
       if (seg.variant === 'hook') {
         return `
-          <div class="beat beat-hook" id="${seg.id}" data-variant="hook">
-            <div class="beat-bg paper-surface">
-              <div class="paper-glow g1"></div>
-              <div class="paper-glow g2"></div>
+          <div class="beat beat-hook" id="${seg.id}" data-variant="hook" data-surface="dark">
+            <div class="beat-bg dark-surface">
+              <div class="horizon-glow"></div>
+              <div class="hook-grid"></div>
             </div>
             <div class="beat-inner hook-inner">
-              <div class="eyebrow-chip">${escapeHtml(seg.badge)}</div>
-              <h1 class="hero-headline ink-text">${buildHighlightedHeadline(seg.headline, seg.highlight, 'light')}</h1>
-              ${seg.subtext ? `<p class="hero-sub ink-muted">${escapeHtml(seg.subtext)}</p>` : ''}
-              <div class="brand-foot-tag">
-                <span class="dot"></span>
-                <span>${escapeHtml(brandName)}</span>
+              <div class="hook-orb">${buildThemeIconSvg('SPOTLIGHT_CARD', accent)}</div>
+              <div class="step-pill">${escapeHtml(seg.badge)}</div>
+              <h1 class="hero-headline">${buildHighlightedHeadline(seg.headline, seg.highlight, 'dark')}</h1>
+              ${seg.subtext ? `<p class="hero-sub">${escapeHtml(seg.subtext)}</p>` : ''}
+              <div class="hook-engage-card">
+                <div class="eng-chips">
+                  <span class="eng-chip active">${buildInlineUiSvg('bolt', '#38BDF8')}LIVE SYSTEMS</span>
+                  <span class="eng-chip">${buildThemeIconSvg('NEURAL_NETWORK', '#A78BFA')} AI WORKFLOW</span>
+                  <span class="eng-chip">${buildThemeIconSvg('GROWTH_METRICS', '#34D399')} REAL IMPACT</span>
+                </div>
+                <div class="eng-social">
+                  <span>${buildInlineUiSvg('heart', '#F43F5E')}124 reactions</span>
+                  <span>${buildInlineUiSvg('comment', '#38BDF8')}18 insights</span>
+                  <span class="tap-target">${buildInlineUiSvg('bolt', '#34D399')}Watch next</span>
+                </div>
               </div>
             </div>
           </div>`;
@@ -167,7 +306,7 @@ export function buildBangMotionHtml({
 
       if (seg.variant === 'outro') {
         return `
-          <div class="beat beat-outro" id="${seg.id}" data-variant="outro">
+          <div class="beat beat-outro" id="${seg.id}" data-variant="outro" data-surface="dark">
             <div class="beat-bg dark-surface">
               <div class="horizon-glow"></div>
             </div>
@@ -177,98 +316,32 @@ export function buildBangMotionHtml({
               <div class="ring r3"></div>
             </div>
             <div class="beat-inner outro-inner">
-              <div class="brand-crest">${escapeHtml(brandName.slice(0, 2).toUpperCase())}</div>
+              <div class="brand-crest">${escapeHtml(getInitials(brandName))}</div>
               <div class="outro-brand">${escapeHtml(brandName)}</div>
               <h2 class="outro-headline">${buildHighlightedHeadline(seg.headline, seg.highlight, 'dark')}</h2>
               <div class="cta-pill">
                 <span class="cta-sweep"></span>
                 <span>${escapeHtml(outroCta || seg.subtext || 'Follow for more')}</span>
               </div>
-            </div>
-          </div>`;
-      }
-
-      if (seg.variant === 'card3d') {
-        return `
-          <div class="beat beat-card3d" id="${seg.id}" data-variant="card3d">
-            <div class="beat-bg dark-surface">
-              <div class="horizon-glow"></div>
-            </div>
-            <div class="beat-inner card3d-inner">
-              <div class="step-pill">${escapeHtml(seg.badge)}</div>
-              <h2 class="scene-headline">${buildHighlightedHeadline(seg.headline, seg.highlight, 'dark')}</h2>
-              <div class="perspective-wrap">
-                <div class="glass-card">
-                  <div class="card-head">
-                    ${buildSegmentSvgIcon('card3d', palette.accentLit)}
-                    ${seg.stat ? `<span class="card-stat">${escapeHtml(seg.stat)}</span>` : '<span class="card-badge">LIVE SIGNAL</span>'}
-                  </div>
-                  ${
-                    seg.bullets.length
-                      ? `<ul class="card-bullets">${seg.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>`
-                      : `<p class="card-copy">${escapeHtml(seg.subtext || seg.headline)}</p>`
-                  }
-                </div>
+              <div class="eng-social outro-social">
+                <span>${buildInlineUiSvg('heart', '#F43F5E')}Save post</span>
+                <span>${buildThemeIconSvg('AUTOMATION_PIPELINE', '#38BDF8')} Share</span>
+                <span>+ Follow</span>
               </div>
-            </div>
-          </div>`;
-      }
-
-      if (seg.variant === 'split') {
-        return `
-          <div class="beat beat-split" id="${seg.id}" data-variant="split">
-            <div class="split-top">
-              <div class="paper-glow g1"></div>
-              <div class="split-top-inner">
-                <div class="eyebrow-chip">${escapeHtml(seg.badge)}</div>
-                <h2 class="scene-headline ink-text">${buildHighlightedHeadline(seg.headline, seg.highlight, 'light')}</h2>
-              </div>
-            </div>
-            <div class="split-bottom">
-              <div class="split-divider"></div>
-              <div class="split-bottom-inner">
-                <div class="split-icon-badge">${buildSegmentSvgIcon('split', palette.accentLit)}</div>
-                ${
-                  seg.bullets.length
-                    ? `<div class="split-points">${seg.bullets.map((b) => `<div class="split-point"><span></span><p>${escapeHtml(b)}</p></div>`).join('')}</div>`
-                    : `<p class="split-copy">${escapeHtml(seg.subtext || brandSubtitle || 'Consistent execution compounds authority.')}</p>`
-                }
-              </div>
-            </div>
-          </div>`;
-      }
-
-      if (seg.variant === 'orbit') {
-        return `
-          <div class="beat beat-orbit" id="${seg.id}" data-variant="orbit">
-            <div class="beat-bg primary-surface">
-              <div class="primary-orb"></div>
-            </div>
-            <div class="beat-inner orbit-inner">
-              <div class="orbit-emblem">${buildSegmentSvgIcon('orbit', '#FFFFFF')}</div>
-              <div class="step-pill light">${escapeHtml(seg.badge)}</div>
-              <h2 class="scene-headline on-primary">${buildHighlightedHeadline(seg.headline, seg.highlight, 'dark')}</h2>
-              ${seg.subtext ? `<p class="scene-sub on-primary-sub">${escapeHtml(seg.subtext)}</p>` : ''}
             </div>
           </div>`;
       }
 
       return `
-        <div class="beat beat-editorial" id="${seg.id}" data-variant="editorial">
-          <div class="beat-bg paper-surface">
-            <div class="paper-glow g2"></div>
+        <div class="beat beat-story" id="${seg.id}" data-variant="${seg.variant}" data-surface="dark" style="--mod-accent:${accent}">
+          <div class="beat-bg dark-surface">
+            <div class="horizon-glow"></div>
           </div>
-          <div class="beat-inner editorial-inner">
-            <div class="editorial-rail"></div>
-            <div class="eyebrow-chip">${escapeHtml(seg.badge)}</div>
-            <h2 class="scene-headline ink-text">${buildHighlightedHeadline(seg.headline, seg.highlight, 'light')}</h2>
-            ${
-              seg.bullets.length
-                ? `<div class="editorial-list">${seg.bullets.map((b) => `<div class="editorial-row"><i></i><span>${escapeHtml(b)}</span></div>`).join('')}</div>`
-                : seg.subtext
-                  ? `<p class="hero-sub ink-muted">${escapeHtml(seg.subtext)}</p>`
-                  : ''
-            }
+          <div class="beat-inner story-inner">
+            <div class="step-pill">${buildThemeIconSvg(seg.variant, accent)}<span>${escapeHtml(seg.badge)}</span></div>
+            <h2 class="scene-headline">${buildHighlightedHeadline(seg.headline, seg.highlight, 'dark')}</h2>
+            ${seg.subtext ? `<p class="scene-sub">${escapeHtml(seg.subtext)}</p>` : ''}
+            <div class="perspective-wrap">${buildInteractiveModuleMarkup(seg, palette)}</div>
           </div>
         </div>`;
     })
@@ -303,9 +376,7 @@ export function buildBangMotionHtml({
   --accent-warm: ${palette.accentWarm};
   --dark-base: ${palette.darkBase};
   --dark-surface: ${palette.darkSurface};
-  --paper-base: ${palette.paperBase};
-  --paper-alt: ${palette.paperAlt};
-  --ink: ${palette.ink};
+  --mod-accent: ${palette.accentLit};
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body {
@@ -337,13 +408,8 @@ html, body {
   height: 1280px;
   pointer-events: none;
   z-index: 2;
-  mix-blend-mode: screen;
 }
-#beats {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-}
+#beats { position: absolute; inset: 0; z-index: 3; }
 .beat {
   position: absolute;
   inset: 0;
@@ -351,32 +417,7 @@ html, body {
   visibility: hidden;
   overflow: hidden;
 }
-.beat-bg {
-  position: absolute;
-  inset: -40px;
-}
-.paper-surface {
-  background: linear-gradient(165deg, var(--paper-base) 0%, var(--paper-alt) 100%);
-}
-.paper-glow {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.paper-glow.g1 {
-  width: 680px;
-  height: 680px;
-  left: -200px;
-  top: -180px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent-lit) 28%, transparent) 0%, transparent 68%);
-}
-.paper-glow.g2 {
-  width: 620px;
-  height: 620px;
-  right: -180px;
-  bottom: -140px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 68%);
-}
+.beat-bg { position: absolute; inset: -40px; }
 .dark-surface {
   background: radial-gradient(circle at 50% 24%, var(--dark-surface) 0%, var(--dark-base) 78%);
 }
@@ -386,98 +427,131 @@ html, body {
   right: -10%;
   bottom: -120px;
   height: 640px;
-  background: radial-gradient(70% 55% at 50% 90%, color-mix(in srgb, var(--accent-lit) 32%, transparent), transparent 72%);
+  background: radial-gradient(70% 55% at 50% 90%, color-mix(in srgb, var(--accent-lit) 28%, transparent), transparent 72%);
 }
-.primary-surface {
-  background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 88%, #020617) 0%, var(--dark-base) 92%);
-}
-.primary-orb {
+.hook-grid {
   position: absolute;
-  width: 640px;
-  height: 640px;
-  left: 40px;
-  top: 220px;
+  left: -20%;
+  right: -20%;
+  bottom: -6%;
+  height: 44%;
+  transform: perspective(560px) rotateX(62deg);
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.14) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+#creator-hud {
+  position: absolute;
+  top: 28px;
+  left: 34px;
+  right: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 26;
+}
+.creator-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+.creator-av {
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent-lit) 36%, transparent) 0%, transparent 68%);
+  background: rgba(16, 185, 129, 0.22);
+  border: 1.5px solid #10B981;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+}
+.creator-meta b { display: block; font-size: 13px; line-height: 1.1; }
+.creator-meta span { font-size: 11px; color: #94A3B8; }
+.live-eq {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+.live-eq i {
+  display: block;
+  width: 4px;
+  height: 12px;
+  border-radius: 99px;
+  background: var(--accent-lit);
 }
 .beat-inner {
   position: relative;
-  z-index: 3;
+  z-index: 4;
   height: 100%;
-  padding: 120px 52px 260px;
+  padding: 96px 40px 230px;
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
-.ink-text { color: var(--ink); }
-.ink-muted { color: color-mix(in srgb, var(--ink) 74%, transparent); }
-.eyebrow-chip {
-  align-self: flex-start;
-  padding: 10px 18px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border: 1.5px solid color-mix(in srgb, var(--accent) 32%, transparent);
-  color: var(--accent);
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  margin-bottom: 26px;
+.story-inner { justify-content: flex-start; padding-top: 110px; }
+.hook-inner { align-items: center; text-align: center; padding-top: 110px; }
+.hook-orb {
+  width: 78px;
+  height: 78px;
+  border-radius: 24px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 2px solid rgba(56, 189, 248, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+  box-shadow: 0 0 32px rgba(56, 189, 248, 0.28);
 }
+.ui-ico { width: 22px; height: 22px; flex-shrink: 0; }
+.hook-orb .ui-ico { width: 38px; height: 38px; }
 .step-pill {
   align-self: flex-start;
-  padding: 9px 18px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: var(--accent-lit);
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  margin-bottom: 22px;
-}
-.step-pill.light {
-  background: rgba(255, 255, 255, 0.14);
-  color: #FFFFFF;
-}
-.hero-headline {
-  font-size: 64px;
-  line-height: 1.07;
-  font-weight: 900;
-  letter-spacing: -0.025em;
-  margin-bottom: 26px;
-}
-.scene-headline {
-  font-size: 52px;
-  line-height: 1.1;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  margin-bottom: 24px;
-}
-.on-primary { color: #FFFFFF; }
-.on-primary-sub { color: rgba(255, 255, 255, 0.85); }
-.hero-sub, .scene-sub {
-  font-size: 26px;
-  line-height: 1.42;
-  font-weight: 500;
-  max-width: 590px;
-}
-.brand-foot-tag {
-  margin-top: 44px;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--ink);
-  opacity: 0.85;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid color-mix(in srgb, var(--mod-accent) 45%, transparent);
+  color: var(--mod-accent);
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 16px;
 }
-.brand-foot-tag .dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--accent);
+.hook-inner .step-pill { align-self: center; }
+.hero-headline {
+  font-size: 54px;
+  line-height: 1.08;
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  margin-bottom: 16px;
+}
+.scene-headline {
+  font-size: 44px;
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  margin-bottom: 10px;
+}
+.hero-sub, .scene-sub {
+  font-size: 21px;
+  line-height: 1.38;
+  font-weight: 500;
+  color: #CBD5E1;
+  margin-bottom: 18px;
 }
 .bm-wd {
   display: inline-block;
@@ -486,10 +560,7 @@ html, body {
   padding-bottom: 0.06em;
   margin-right: 0.14em;
 }
-.bm-ch {
-  display: inline-block;
-  will-change: transform, opacity;
-}
+.bm-ch { display: inline-block; will-change: transform, opacity; }
 .hl-pill {
   position: relative;
   display: inline-block;
@@ -502,262 +573,230 @@ html, body {
   border-radius: inherit;
   transform-origin: 0% 50%;
   transform: scaleX(0);
-}
-.hl-pill.light .hl-bg {
-  background: linear-gradient(100deg, var(--accent), var(--accent-lit));
-}
-.hl-pill.dark .hl-bg {
   background: linear-gradient(100deg, var(--accent-lit), var(--accent));
 }
-.hl-pill .hl-txt {
-  position: relative;
-  color: #FFFFFF;
+.hl-pill .hl-txt { position: relative; color: #FFFFFF; }
+.hook-engage-card {
+  width: 100%;
+  margin-top: 18px;
+  border-radius: 22px;
+  padding: 20px;
+  background: rgba(10, 18, 34, 0.88);
+  border: 1.5px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
 }
-.perspective-wrap {
-  perspective: 1400px;
-  margin-top: 12px;
+.eng-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 14px; }
+.eng-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1.5px solid #334155;
+  color: #E2E8F0;
 }
-.glass-card {
-  border-radius: 26px;
-  padding: 32px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
-  border: 1.5px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
-  transform-origin: 50% 60%;
+.eng-chip.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38BDF8;
+  color: #38BDF8;
 }
-.card-head {
+.eng-social {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 14px;
+  font-weight: 700;
+  color: #94A3B8;
+}
+.eng-social .tap-target {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid #10B981;
+  color: #34D399;
+}
+.perspective-wrap { perspective: 1200px; margin-top: 6px; }
+.ui-stage {
+  border-radius: 24px;
+  padding: 22px;
+  background: rgba(10, 16, 30, 0.92);
+  border: 2px solid color-mix(in srgb, var(--mod-accent) 45%, transparent);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.65);
+}
+.ui-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #CBD5E1;
+  letter-spacing: 0.08em;
 }
-.motif-svg { width: 52px; height: 52px; }
-.card-stat {
-  padding: 8px 16px;
+.ui-top-left { display: flex; align-items: center; gap: 8px; }
+.dots { display: flex; gap: 7px; }
+.dots i { width: 11px; height: 11px; border-radius: 50%; background: #EF4444; display: block; }
+.dots i:nth-child(2) { background: #F59E0B; }
+.dots i:nth-child(3) { background: #10B981; }
+.mono-tag { font-family: monospace; color: #94A3B8; }
+.tag-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; }
+.tag-pill.danger { background: rgba(239, 68, 68, 0.2); color: #FCA5A5; border: 1px solid #EF4444; }
+.tag-pill.ok { background: rgba(16, 185, 129, 0.2); color: #34D399; border: 1px solid #10B981; }
+.pulse-dot { width: 12px; height: 12px; border-radius: 50%; background: #EF4444; box-shadow: 0 0 14px #EF4444; }
+.chaos-card { border-color: rgba(239, 68, 68, 0.6); background: linear-gradient(155deg, rgba(69, 10, 10, 0.85), rgba(10, 16, 30, 0.94)); }
+.alert-stack { display: flex; flex-direction: column; gap: 11px; }
+.alert-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1.5px solid rgba(239, 68, 68, 0.48);
+}
+.al-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.22);
+  color: #FCA5A5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.alert-row b { font-size: 12px; color: #F87171; font-family: monospace; }
+.alert-row p { font-size: 16px; font-weight: 700; color: #F8FAFC; margin-top: 2px; }
+.code-bad {
+  padding: 10px 14px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--accent-lit) 20%, transparent);
-  color: var(--accent-lit);
-  font-size: 20px;
-  font-weight: 800;
+  background: rgba(239, 68, 68, 0.14);
+  border-left: 4px solid #EF4444;
+  color: #FCA5A5;
+  font-family: monospace;
+  font-size: 16px;
+  margin-bottom: 12px;
 }
-.card-badge {
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: var(--accent-lit);
-}
-.card-copy {
-  font-size: 27px;
-  line-height: 1.42;
-  color: rgba(248, 250, 252, 0.92);
-  font-weight: 500;
-}
-.card-bullets {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.card-bullets li {
-  font-size: 24px;
-  line-height: 1.35;
-  color: #F8FAFC;
-  padding-left: 24px;
-  position: relative;
-}
-.card-bullets li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 10px;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--accent-lit);
-}
-.beat-split {
-  display: flex;
-  flex-direction: column;
-}
-.split-top {
-  position: relative;
-  height: 56%;
-  background: linear-gradient(165deg, var(--paper-base), var(--paper-alt));
-  overflow: hidden;
-  display: flex;
-  align-items: flex-end;
-  padding: 96px 52px 44px;
-}
-.split-top-inner { position: relative; z-index: 2; }
-.split-bottom {
-  position: relative;
-  height: 44%;
-  background: linear-gradient(165deg, var(--dark-surface), var(--dark-base));
-  padding: 40px 52px 230px;
-}
-.split-divider {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-lit));
-  transform-origin: 0 50%;
-}
-.split-bottom-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.split-icon-badge {
-  width: 68px;
-  height: 68px;
-  border-radius: 18px;
+.code-good {
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.12);
+  border-left: 4px solid #10B981;
+  color: #6EE7B7;
+  font-family: monospace;
+  font-size: 17px;
+  font-weight: 700;
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
 }
-.split-copy {
-  font-size: 27px;
-  line-height: 1.42;
-  color: rgba(248, 250, 252, 0.92);
+.code-type-wrap { overflow: hidden; white-space: nowrap; display: inline-block; }
+.term-cur { display: inline-block; width: 3px; height: 20px; background: #FACC15; margin-left: 4px; }
+.ui-actions { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; }
+.check-badge {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid #10B981;
+  color: #34D399;
+  font-size: 13px;
+  font-weight: 900;
 }
-.split-points {
+.cursor-tap { font-size: 24px; color: #FACC15; }
+.race-row { margin-bottom: 14px; }
+.race-lbl { display: flex; justify-content: space-between; font-size: 15px; margin-bottom: 6px; }
+.race-lbl .bad { color: #FCA5A5; font-weight: 800; }
+.race-lbl .ok { color: #6EE7B7; font-weight: 800; }
+.race-track { height: 18px; border-radius: 99px; background: #1E293B; overflow: hidden; }
+.race-fill { height: 100%; border-radius: 99px; }
+.race-fill.bad { width: 28%; background: linear-gradient(90deg, #991B1B, #EF4444); }
+.race-fill.ok { width: 96%; background: linear-gradient(90deg, #059669, #38BDF8); }
+.spark-svg { width: 100%; height: 76px; margin-top: 4px; }
+.auto-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 11px; }
+.auto-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 14px;
+  border-radius: 14px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1.5px solid #10B981;
+  font-size: 14px;
+  font-weight: 900;
+}
+.auto-state { color: #34D399; font-size: 12px; }
+.net-svg { width: 100%; height: 225px; }
+.net-svg text { fill: #F8FAFC; font-size: 12px; font-weight: 800; font-family: sans-serif; }
+.flow-card { display: flex; flex-direction: column; gap: 12px; }
+.flow-row {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1.5px solid rgba(56, 189, 248, 0.5);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 4px;
 }
-.split-point {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  font-size: 24px;
-  line-height: 1.35;
-  color: #F8FAFC;
-}
-.split-point span {
-  width: 10px;
-  height: 10px;
-  margin-top: 10px;
-  border-radius: 50%;
-  background: var(--accent-lit);
-  flex-shrink: 0;
-}
-.orbit-inner { align-items: flex-start; }
-.orbit-emblem {
-  width: 92px;
-  height: 92px;
-  border-radius: 26px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1.5px solid rgba(255, 255, 255, 0.28);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 28px;
-}
-.editorial-inner { position: relative; padding-left: 72px; }
-.editorial-rail {
-  position: absolute;
-  left: 44px;
-  top: 150px;
-  bottom: 280px;
-  width: 5px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, var(--accent), var(--accent-lit));
-  transform-origin: 50% 0%;
-}
-.editorial-list {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  margin-top: 8px;
-}
-.editorial-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 25px;
-  line-height: 1.35;
-  color: var(--ink);
-  font-weight: 600;
-}
-.editorial-row i {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  background: var(--accent);
-  flex-shrink: 0;
-}
-.outro-inner {
-  align-items: center;
-  text-align: center;
-  padding: 120px 52px 240px;
-}
-.orbit-rings {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  z-index: 1;
-}
-.orbit-rings .ring {
-  position: absolute;
-  border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--accent-lit) 28%, transparent);
-}
+.flow-row.mid { border-color: rgba(250, 204, 21, 0.65); }
+.flow-row.ok { border-color: rgba(16, 185, 129, 0.7); }
+.flow-tag { font-size: 11px; font-weight: 900; color: var(--mod-accent); letter-spacing: 0.12em; }
+.flow-row b { font-size: 18px; color: #F8FAFC; }
+.module-foot { margin-top: 12px; text-align: center; font-size: 15px; font-weight: 800; color: var(--mod-accent); }
+.outro-inner { align-items: center; text-align: center; padding: 110px 44px 230px; }
+.orbit-rings { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1; }
+.orbit-rings .ring { position: absolute; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent-lit) 28%, transparent); }
 .orbit-rings .r1 { width: 340px; height: 340px; }
 .orbit-rings .r2 { width: 520px; height: 520px; border-style: dashed; }
 .orbit-rings .r3 { width: 700px; height: 700px; opacity: 0.55; }
 .brand-crest {
-  width: 112px;
-  height: 112px;
+  width: 108px;
+  height: 108px;
   border-radius: 30px;
   background: linear-gradient(145deg, var(--accent), var(--accent-lit));
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 40px;
+  font-size: 38px;
   font-weight: 900;
   color: #FFFFFF;
   box-shadow: 0 24px 48px color-mix(in srgb, var(--accent) 45%, transparent);
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
-.outro-brand {
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--accent-lit);
-  margin-bottom: 18px;
-}
-.outro-headline {
-  font-size: 48px;
-  line-height: 1.12;
-  font-weight: 800;
-  color: #FFFFFF;
-  margin-bottom: 34px;
-}
+.outro-brand { font-size: 18px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-lit); margin-bottom: 14px; }
+.outro-headline { font-size: 46px; line-height: 1.12; font-weight: 900; color: #FFFFFF; margin-bottom: 28px; }
 .cta-pill {
   position: relative;
   overflow: hidden;
   padding: 18px 36px;
   border-radius: 999px;
   background: linear-gradient(95deg, var(--accent), var(--accent-lit));
-  font-size: 23px;
-  font-weight: 800;
+  font-size: 22px;
+  font-weight: 900;
   color: #FFFFFF;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
 }
+.outro-social { margin-top: 24px; width: 100%; max-width: 460px; border-top: none; }
 .cta-sweep {
   position: absolute;
   inset: 0;
   width: 45%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
   transform: translateX(-140%) skewX(-18deg);
+}
+#progress-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 6px;
+  width: 0%;
+  background: linear-gradient(90deg, #10B981, #38BDF8, #FACC15);
+  box-shadow: 0 0 16px #38BDF8;
+  z-index: 40;
 }
 #light-sweep {
   position: absolute;
@@ -773,45 +812,39 @@ html, body {
   pointer-events: none;
   z-index: 25;
 }
-.vignette {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 20;
-  background: radial-gradient(ellipse 84% 76% at 50% 48%, transparent 56%, rgba(0, 0, 0, 0.34) 100%);
-}
 #caption-wrap {
   position: absolute;
-  left: 36px;
-  right: 36px;
-  bottom: 108px;
-  z-index: 30;
+  left: 32px;
+  right: 32px;
+  bottom: 120px;
+  z-index: 35;
   display: flex;
   justify-content: center;
   pointer-events: none;
   opacity: 0;
 }
 #caption-pill {
-  max-width: 648px;
-  padding: 14px 24px;
-  border-radius: 18px;
-  background: rgba(7, 14, 26, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
-  font-size: 27px;
-  line-height: 1.3;
-  font-weight: 800;
-  text-align: center;
-  color: rgba(248, 250, 252, 0.85);
+  max-width: 656px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 10px;
 }
 #caption-pill .cw {
-  display: inline-block;
-  margin: 0 5px;
-  transition: none;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.8);
+  font-size: 33px;
+  line-height: 1.15;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
 }
 #caption-pill .cw.active {
-  color: var(--accent-lit);
-  transform: scale(1.06);
+  background: #FACC15;
+  color: #020617;
+  transform: scale(1.12);
 }
 </style>
 </head>
@@ -827,9 +860,19 @@ html, body {
     <div id="beats">${beatMarkup}</div>
     <canvas id="bg-canvas" width="720" height="1280"></canvas>
   </div>
+  <div id="creator-hud">
+    <div class="creator-pill">
+      <div class="creator-av">${escapeHtml(getInitials(brandName))}</div>
+      <div class="creator-meta">
+        <b>${escapeHtml(brandName)}</b>
+        <span>${escapeHtml((brandSubtitle || 'AI & Automation').slice(0, 32))}</span>
+      </div>
+    </div>
+    <div class="live-eq"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
   <div id="light-sweep"></div>
-  <div class="vignette"></div>
   <div id="caption-wrap"><div id="caption-pill"></div></div>
+  <div id="progress-bar"></div>
 </div>
 
 <script>${gsapSource}</script>
@@ -844,45 +887,82 @@ html, body {
   const ctx = canvas.getContext('2d');
   const captionWrap = document.getElementById('caption-wrap');
   const captionPill = document.getElementById('caption-pill');
+  const progressBar = document.getElementById('progress-bar');
+  const eqBars = document.querySelectorAll('.live-eq i');
 
-  // Seeded particles drawn deterministically as f(t) so headless frame stepping is 100% consistent.
-  const particles = Array.from({ length: 34 }, (_, idx) => ({
-    x: ((idx * 173) % 680) + 20,
-    y: ((idx * 251) % 1200) + 40,
-    r: 1.8 + (idx % 4) * 0.9,
-    speed: 0.4 + (idx % 5) * 0.16,
+  // 56 seeded constellation particles with deterministic velocity & glowing network links
+  const particles = Array.from({ length: 56 }, (_, idx) => ({
+    baseX: ((idx * 173) % 690) + 15,
+    baseY: ((idx * 251) % 1240) + 20,
+    vx: ((idx % 7) - 3) * 14,
+    vy: 18 + (idx % 6) * 11,
+    r: 3.0 + (idx % 4) * 1.4,
     phase: idx * 0.77,
+    hue: idx % 3 === 0 ? '16, 185, 129' : idx % 3 === 1 ? '56, 189, 248' : '250, 204, 21',
   }));
 
   function drawProceduralAtmosphere(t) {
     ctx.clearRect(0, 0, W, H);
-    // Subtle breathing horizon grid lines
-    const gridAlpha = 0.055 + 0.025 * Math.sin(t * 0.9);
-    ctx.strokeStyle = 'rgba(148, 163, 184, ' + gridAlpha.toFixed(3) + ')';
-    ctx.lineWidth = 1;
-    const shiftY = (t * 22) % 72;
-    for (let y = shiftY; y < H; y += 72) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
+    const pts = particles.map((p) => ({
+      x: ((p.baseX + t * p.vx + Math.sin(t * 0.8 + p.phase) * 26) % W + W) % W,
+      y: ((p.baseY - t * p.vy) % H + H) % H,
+      r: p.r,
+      hue: p.hue,
+      phase: p.phase,
+    }));
+
+    // Connecting constellation edges between neighboring moving nodes
+    for (let i = 0; i < pts.length; i += 1) {
+      for (let j = i + 1; j < pts.length; j += 1) {
+        const dx = pts[i].x - pts[j].x;
+        const dy = pts[i].y - pts[j].y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 145) {
+          const alpha = (1 - dist / 145) * 0.42;
+          ctx.strokeStyle = 'rgba(56, 189, 248, ' + alpha.toFixed(3) + ')';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(pts[i].x, pts[i].y);
+          ctx.lineTo(pts[j].x, pts[j].y);
+          ctx.stroke();
+        }
+      }
     }
-    for (let x = 36; x < W; x += 90) {
+
+    for (const pt of pts) {
+      const glowAlpha = 0.55 + 0.4 * Math.abs(Math.sin(t * 1.6 + pt.phase));
+      ctx.fillStyle = 'rgba(' + pt.hue + ', ' + (glowAlpha * 0.25).toFixed(3) + ')';
       ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-      ctx.stroke();
-    }
-    // Floating ambient nodes driven strictly by time t
-    for (const p of particles) {
-      const py = (p.y - t * 28 * p.speed + H * 4) % H;
-      const px = p.x + Math.sin(t * 0.7 + p.phase) * 18;
-      const alpha = 0.18 + 0.28 * Math.abs(Math.sin(t * 1.1 + p.phase));
-      ctx.fillStyle = 'rgba(56, 189, 248, ' + alpha.toFixed(3) + ')';
+      ctx.arc(pt.x, pt.y, pt.r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(' + pt.hue + ', ' + glowAlpha.toFixed(3) + ')';
       ctx.beginPath();
-      ctx.arc(px, py, p.r, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Live audio equalizer & bottom progress
+    progressBar.style.width = ((Math.min(1, t / DURATION) * 100).toFixed(2)) + '%';
+    eqBars.forEach((bar, i) => {
+      const h = Math.round(6 + Math.abs(Math.sin(t * 7.5 + i * 0.9)) * 16);
+      bar.style.height = h + 'px';
+    });
+
+    // Continuous SVG network packet motion for active neural nodes
+    document.querySelectorAll('.net-wire').forEach((wire, i) => {
+      wire.setAttribute('stroke-dashoffset', String((i % 2 === 0 ? -1 : 1) * t * 72));
+    });
+    document.querySelectorAll('.pkt.p1').forEach((dot) => {
+      const u = (t * 0.7) % 1;
+      dot.setAttribute('cx', String(84 + u * 392));
+      dot.setAttribute('cy', String(68 + Math.sin(u * Math.PI) * 47));
+    });
+    document.querySelectorAll('.pkt.p2').forEach((dot) => {
+      const u = ((t * 0.7) + 0.5) % 1;
+      dot.setAttribute('cx', String(84 + u * 392));
+      dot.setAttribute('cy', String(166 - Math.sin(u * Math.PI) * 51));
+    });
   }
 
   function renderCaptions(t) {
@@ -896,14 +976,14 @@ html, body {
     let activeIdx = words.findIndex((w) => {
       const sMs = w.startMs ?? (w.startSec ?? 0) * 1000;
       const eMs = w.endMs ?? (w.endSec ?? 0) * 1000;
-      return relMs >= sMs && relMs < eMs;
+      return relMs >= sMs && relMs < eMs + 120;
     });
     if (activeIdx === -1) {
       activeIdx = words.findLastIndex((w) => relMs >= (w.startMs ?? (w.startSec ?? 0) * 1000));
     }
     if (activeIdx < 0) activeIdx = 0;
 
-    const windowSize = 5;
+    const windowSize = 4;
     const startIdx = Math.floor(activeIdx / windowSize) * windowSize;
     const slice = words.slice(startIdx, startIdx + windowSize);
     if (!slice.length) {
@@ -930,12 +1010,12 @@ html, body {
     const dur = seg.duration;
     const words = el.querySelectorAll('.bm-ch');
     const hlBg = el.querySelector('.hl-bg');
-    const badge = el.querySelector('.eyebrow-chip, .step-pill');
+    const badge = el.querySelector('.step-pill');
     const sub = el.querySelector('.hero-sub, .scene-sub');
+    const stage = el.querySelector('.ui-stage, .hook-engage-card');
 
     tl.set(el, { autoAlpha: 1, zIndex: 5 + idx }, at);
 
-    // Non-repetitive camera rig impulse & directional SVG blur pulse at beat entry
     const camAngles = [
       { fromScale: 1.07, toScale: 1.0, fromX: 0, fromY: 28, rot: 0.4 },
       { fromScale: 0.94, toScale: 1.02, fromX: -48, fromY: 0, rot: -0.6 },
@@ -946,11 +1026,9 @@ html, body {
     tl.fromTo(
       world,
       { scale: cam.fromScale, x: cam.fromX, y: cam.fromY, rotation: cam.rot },
-      { scale: cam.toScale, x: 0, y: 0, rotation: 0, duration: Math.min(1.1, dur * 0.45), ease: 'power3.out' },
+      { scale: cam.toScale, x: 0, y: 0, rotation: 0, duration: Math.min(1.0, dur * 0.42), ease: 'power3.out' },
       at
     );
-
-    // Slow camera creep during the hold so every frame breathes
     tl.to(
       world,
       { scale: cam.toScale + 0.025, duration: Math.max(0.5, dur - 0.35), ease: 'none' },
@@ -964,7 +1042,7 @@ html, body {
         blurProxy,
         {
           v: 0,
-          duration: 0.38,
+          duration: 0.36,
           ease: 'power2.out',
           onUpdate() {
             blurNode.setAttribute('stdDeviation', (blurProxy.v * 0.85).toFixed(2) + ' ' + (blurProxy.v * 0.15).toFixed(2));
@@ -972,75 +1050,60 @@ html, body {
         },
         at
       );
-      tl.set(el, { filter: 'none' }, at + 0.39);
+      tl.set(el, { filter: 'none' }, at + 0.38);
 
-      // Alternating light-sweep lens pass every other transition
       if (idx % 2 === 1) {
         tl.fromTo(
           sweep,
           { x: -340, y: -60, opacity: 0 },
-          { x: 520, y: 220, opacity: 0.42, duration: 0.45, ease: 'sine.out', immediateRender: false },
+          { x: 520, y: 220, opacity: 0.38, duration: 0.45, ease: 'sine.out', immediateRender: false },
           Math.max(0, at - 0.12)
         );
         tl.to(sweep, { opacity: 0, duration: 0.45, ease: 'sine.in' }, at + 0.32);
       }
     }
 
-    if (badge) {
-      tl.from(badge, { y: -22, opacity: 0, duration: 0.45, ease: 'back.out(1.6)' }, at + 0.06);
-    }
-
-    // Distinct text entrance doors (cycled across beats)
-    const door = idx % 4;
+    if (badge) tl.from(badge, { y: -20, opacity: 0, duration: 0.42, ease: 'back.out(1.6)' }, at + 0.05);
     if (words.length) {
-      if (door === 0) {
-        tl.from(words, { yPercent: 115, opacity: 0, duration: 0.55, stagger: 0.045, ease: 'power4.out' }, at + 0.12);
-      } else if (door === 1) {
-        tl.from(words, { x: -44, opacity: 0, duration: 0.5, stagger: 0.04, ease: 'power3.out' }, at + 0.14);
-      } else if (door === 2) {
-        tl.from(words, { scale: 0.74, opacity: 0, duration: 0.48, stagger: 0.042, ease: 'back.out(1.7)' }, at + 0.12);
-      } else {
-        tl.from(words, { yPercent: -110, rotationX: -65, opacity: 0, duration: 0.55, stagger: 0.045, ease: 'power3.out' }, at + 0.12);
-      }
+      tl.from(words, { yPercent: 110, opacity: 0, duration: 0.5, stagger: 0.04, ease: 'power4.out' }, at + 0.1);
+    }
+    if (hlBg) tl.fromTo(hlBg, { scaleX: 0 }, { scaleX: 1, duration: 0.48, ease: 'power3.inOut' }, at + 0.35);
+    if (sub) tl.from(sub, { y: 20, opacity: 0, duration: 0.48, ease: 'power2.out' }, at + 0.4);
+
+    if (stage) {
+      tl.from(stage, { y: 70, rotationX: 18, scale: 0.9, opacity: 0, duration: 0.65, ease: 'back.out(1.4)' }, at + 0.25);
     }
 
-    if (hlBg) {
-      tl.fromTo(hlBg, { scaleX: 0 }, { scaleX: 1, duration: 0.52, ease: 'power3.inOut' }, at + 0.38);
-    }
-    if (sub) {
-      tl.from(sub, { y: 24, opacity: 0, duration: 0.55, ease: 'power2.out' }, at + 0.45);
-    }
-
-    // Layout-specific choreography
-    if (seg.variant === 'card3d') {
-      const card = el.querySelector('.glass-card');
-      const rows = el.querySelectorAll('.card-bullets li');
-      if (card) {
-        tl.from(card, { y: 80, rotationX: 28, rotationY: -12, scale: 0.9, opacity: 0, duration: 0.7, ease: 'power3.out' }, at + 0.25);
-        tl.to(card, { rotationY: 4, rotationX: -3, duration: Math.max(0.8, dur - 0.8), ease: 'sine.inOut' }, at + 0.9);
-      }
-      if (rows.length) {
-        tl.from(rows, { x: -24, opacity: 0, duration: 0.45, stagger: 0.14, ease: 'power2.out' }, at + 0.55);
-      }
-    } else if (seg.variant === 'split') {
-      const top = el.querySelector('.split-top');
-      const bot = el.querySelector('.split-bottom');
-      const div = el.querySelector('.split-divider');
-      const pts = el.querySelectorAll('.split-point');
-      if (top) tl.from(top, { yPercent: -25, duration: 0.65, ease: 'power3.out' }, at);
-      if (bot) tl.from(bot, { yPercent: 30, duration: 0.65, ease: 'power3.out' }, at + 0.05);
-      if (div) tl.from(div, { scaleX: 0, duration: 0.6, ease: 'power3.inOut' }, at + 0.22);
-      if (pts.length) tl.from(pts, { x: 32, opacity: 0, duration: 0.45, stagger: 0.14, ease: 'power2.out' }, at + 0.42);
-    } else if (seg.variant === 'orbit') {
-      const emblem = el.querySelector('.orbit-emblem');
-      if (emblem) {
-        tl.from(emblem, { scale: 0.4, rotation: -35, opacity: 0, duration: 0.6, ease: 'back.out(1.8)' }, at + 0.08);
-      }
-    } else if (seg.variant === 'editorial') {
-      const rail = el.querySelector('.editorial-rail');
-      const rows = el.querySelectorAll('.editorial-row');
-      if (rail) tl.from(rail, { scaleY: 0, duration: 0.75, ease: 'power3.out' }, at + 0.08);
-      if (rows.length) tl.from(rows, { x: -28, opacity: 0, duration: 0.42, stagger: 0.15, ease: 'power2.out' }, at + 0.42);
+    // Per-module interactive GSAP animations
+    if (seg.variant === 'hook') {
+      const chips = el.querySelectorAll('.eng-chip');
+      const tap = el.querySelector('.tap-target');
+      if (chips.length) tl.from(chips, { scale: 0.7, opacity: 0, stagger: 0.1, duration: 0.4, ease: 'back.out(1.7)' }, at + 0.45);
+      if (tap) tl.to(tap, { scale: 1.08, duration: 0.35, yoyo: true, repeat: 1, ease: 'sine.inOut' }, at + 1.1);
+    } else if (seg.variant === 'PROBLEM_CHAOS') {
+      const alerts = el.querySelectorAll('.alert-row');
+      if (alerts.length) tl.from(alerts, { x: -34, opacity: 0, stagger: 0.18, duration: 0.45, ease: 'back.out(1.6)' }, at + 0.35);
+      if (stage) tl.to(stage, { x: 6, duration: 0.06, repeat: 5, yoyo: true, ease: 'none' }, at + 0.5);
+    } else if (seg.variant === 'CODE_TERMINAL') {
+      const typeWrap = el.querySelector('.code-type-wrap');
+      const passPill = el.querySelector('.check-badge');
+      const tap = el.querySelector('.cursor-tap');
+      if (typeWrap) tl.from(typeWrap, { width: 0, duration: Math.min(1.8, dur * 0.5), ease: 'steps(28)' }, at + 0.4);
+      if (passPill) tl.from(passPill, { scale: 0, opacity: 0, duration: 0.4, ease: 'back.out(2)' }, at + Math.min(1.6, dur * 0.55));
+      if (tap) tl.fromTo(tap, { x: 30, y: 20, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.4 }, at + Math.min(1.5, dur * 0.5));
+    } else if (seg.variant === 'GROWTH_METRICS') {
+      const badFill = el.querySelector('.race-fill.bad');
+      const okFill = el.querySelector('.race-fill.ok');
+      const spark = el.querySelector('.spark-line');
+      if (badFill) tl.fromTo(badFill, { width: '6%' }, { width: '28%', duration: 1.4, ease: 'power1.out' }, at + 0.35);
+      if (okFill) tl.fromTo(okFill, { width: '8%' }, { width: '96%', duration: 1.35, ease: 'power3.out' }, at + 0.4);
+      if (spark) tl.fromTo(spark, { strokeDasharray: 520, strokeDashoffset: 520 }, { strokeDashoffset: 0, duration: 1.4, ease: 'power2.out' }, at + 0.45);
+    } else if (seg.variant === 'AUTOMATION_PIPELINE') {
+      const nodes = el.querySelectorAll('.auto-node');
+      if (nodes.length) tl.from(nodes, { scale: 0.72, opacity: 0, stagger: 0.14, duration: 0.4, ease: 'back.out(1.7)' }, at + 0.35);
+    } else if (seg.variant === 'ARCHITECTURE_FLOW') {
+      const rows = el.querySelectorAll('.flow-row');
+      if (rows.length) tl.from(rows, { y: 36, opacity: 0, stagger: 0.2, duration: 0.48, ease: 'power3.out' }, at + 0.35);
     } else if (seg.variant === 'outro') {
       const rings = el.querySelectorAll('.orbit-rings .ring');
       const crest = el.querySelector('.brand-crest');
@@ -1051,8 +1114,8 @@ html, body {
         tl.to(rings, { rotation: 40, duration: dur, ease: 'none' }, at);
       }
       if (crest) tl.from(crest, { scale: 0.5, rotation: -12, opacity: 0, duration: 0.6, ease: 'back.out(1.9)' }, at + 0.1);
-      if (cta) tl.from(cta, { y: 30, scale: 0.88, opacity: 0, duration: 0.55, ease: 'back.out(1.7)' }, at + 0.5);
-      if (sweepCta) tl.to(sweepCta, { x: '280%', duration: 0.9, ease: 'power2.inOut' }, at + 1.05);
+      if (cta) tl.from(cta, { y: 30, scale: 0.88, opacity: 0, duration: 0.55, ease: 'back.out(1.7)' }, at + 0.45);
+      if (sweepCta) tl.to(sweepCta, { x: '280%', duration: 0.9, ease: 'power2.inOut' }, at + 0.95);
     }
 
     if (idx < DATA.segments.length - 1) {
