@@ -2,9 +2,24 @@ import { NextResponse } from 'next/server';
 
 const SESSION_COOKIE = 'la_session';
 const NOINDEX_PREFIXES = ['/app', '/login', '/api', '/offline'];
+const TIKTOK_VERIFY_PATTERN = /^\/tiktok[A-Za-z0-9_-]+\.txt$/;
 
 export function middleware(req) {
   const { pathname, search } = req.nextUrl;
+
+  if (TIKTOK_VERIFY_PATTERN.test(pathname)) {
+    const tokenValue =
+      process.env.TIKTOK_SITE_VERIFICATION ||
+      'tiktok-developers-site-verification=9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv';
+    return new NextResponse(tokenValue, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+      },
+    });
+  }
+
   const host = req.headers.get('host') ?? '';
   const canonicalHost = process.env.CANONICAL_HOST;
 

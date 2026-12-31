@@ -48,6 +48,10 @@ const envSchema = z.object({
   GITHUB_ACTIONS_REPO: z.string().optional().default('jawad-stack/social-media-automation'),
   GITHUB_ACTIONS_REF: z.string().optional().default('main'),
   PUBLIC_API_BASE_URL: z.string().optional().default('http://localhost:5000'),
+  TIKTOK_SITE_VERIFICATION: z
+    .string()
+    .optional()
+    .default('tiktok-developers-site-verification=9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv'),
 });
 
 /**

@@ -75,6 +75,13 @@ export function createApp(deps = {}) {
   const healthRouter = createHealthRouter({ checkDb: deps.checkDb });
   app.use('/health', healthRouter);
   app.use('/api/health', healthRouter);
+
+  // Serve TikTok Developer domain & URL-prefix verification file at root and /api/tiktok/
+  app.get(/^\/(?:api\/tiktok\/)?tiktok[A-Za-z0-9_-]+\.txt$/, (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('text/plain').status(200).send(env.TIKTOK_SITE_VERIFICATION);
+  });
+
   app.use('/api/auth', createAuthRouter());
   app.use('/api/brands', createBrandsRouter());
   app.use('/api/content', createContentRouter());

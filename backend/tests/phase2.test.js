@@ -134,3 +134,21 @@ test('unknown route returns structured 404 JSON', async () => {
   assert.equal(res.body.success, false);
   assert.equal(res.body.error.code, 'ROUTE_NOT_FOUND');
 });
+
+test('TikTok domain and URL-prefix verification routes serve plain-text token', async () => {
+  const app = createApp({
+    checkDb: async () => ({ ok: true, latencyMs: 1 }),
+  });
+
+  const rootRes = await request(app).get('/tiktok9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv.txt');
+  assert.equal(rootRes.statusCode, 200);
+  assert.match(rootRes.headers['content-type'], /text\/plain/);
+  assert.equal(
+    rootRes.text,
+    'tiktok-developers-site-verification=9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv'
+  );
+
+  const prefixRes = await request(app).get('/api/tiktok/tiktokAnyToken123.txt');
+  assert.equal(prefixRes.statusCode, 200);
+  assert.equal(prefixRes.text, rootRes.text);
+});
