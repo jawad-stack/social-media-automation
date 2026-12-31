@@ -44,6 +44,35 @@ export function createApp(deps = {}) {
 
   app.use(helmet());
   app.use(compression());
+
+  // Serve TikTok verification & robots.txt before CORS/API middleware so external Origin checks (e.g. developers.tiktok.com) never hit CORS_FORBIDDEN
+  const tikTokVerificationRoute = /(?:^|\/)(tiktok([A-Za-z0-9_-]+)\.txt)\/?$/;
+  app.options(tikTokVerificationRoute, (_req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.status(204).end();
+  });
+  app.get(tikTokVerificationRoute, (req, res) => {
+    const requestedToken = req.params[1];
+    const configured = String(env.TIKTOK_SITE_VERIFICATION || '')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    const matchingEntry = configured.find((entry) => entry.endsWith(`=${requestedToken}`));
+    const body = matchingEntry || configured[0] || '';
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.type('text/plain').status(200).send(body);
+  });
+
+  app.get('/robots.txt', (_req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('text/plain').status(200).send('User-agent: *\nAllow: /\n');
+  });
+
   app.use(
     cors({
       origin(origin, callback) {
@@ -59,20 +88,6 @@ export function createApp(deps = {}) {
   app.use(express.json({ limit: '4mb' }));
   app.use(cookieParser());
   app.use(requestLogger);
-
-  // Serve TikTok Developer domain & URL-prefix verification file across root, /api/, /api/media/, /api/tiktok/, etc. (with or without trailing slash)
-  app.get(/(?:^|\/)(tiktok([A-Za-z0-9_-]+)\.txt)\/?$/, (req, res) => {
-    const requestedToken = req.params[1];
-    const configured = String(env.TIKTOK_SITE_VERIFICATION || '')
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter(Boolean);
-    const matchingEntry = configured.find((entry) => entry.endsWith(`=${requestedToken}`));
-    const body = matchingEntry || configured[0] || '';
-    res.setHeader('Cache-Control', 'public, max-age=300');
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.type('text/plain').status(200).send(body);
-  });
 
   app.use('/api', (_req, res, next) => {
     res.set('X-Robots-Tag', 'noindex, nofollow');

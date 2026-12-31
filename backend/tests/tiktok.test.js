@@ -200,8 +200,11 @@ test('TikTok verification routes serve text/plain across root, /api/, /api/media
     for (const prefix of ['', '/api', '/api/media', '/api/tiktok']) {
       for (const suffix of ['', '/']) {
         const path = `${prefix}/tiktok${token}.txt${suffix}`;
-        const res = await request(app).get(path);
+        const res = await request(app)
+          .get(path)
+          .set('Origin', 'https://developers.tiktok.com');
         assert.equal(res.statusCode, 200, `Expected 200 for ${path}`);
+        assert.equal(res.headers['access-control-allow-origin'], '*');
         assert.match(res.headers['content-type'] || '', /text\/plain/);
         assert.equal(res.text, `tiktok-developers-site-verification=${token}`);
       }
