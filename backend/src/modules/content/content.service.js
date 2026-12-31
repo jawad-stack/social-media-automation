@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { getPrisma } from '../../config/prisma.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors.js';
 import { computeContentHash, findDuplicateOrSimilarPost } from '../../utils/textSimilarity.js';
@@ -439,10 +440,11 @@ export async function cloneContentForDestination(
   prisma,
   sourceContent,
   targetAccount,
-  { stripUrls = false } = {}
+  { stripUrls = false, copyBinaryInDb = false } = {}
 ) {
   let fullMedia = sourceContent.mediaAsset || null;
-  if (fullMedia && !fullMedia.binaryData && prisma.mediaAsset?.findUnique) {
+  const canCopyInDb = copyBinaryInDb && typeof prisma.$executeRaw === 'function';
+  if (fullMedia && !fullMedia.binaryData && !canCopyInDb && prisma.mediaAsset?.findUnique) {
     fullMedia = await prisma.mediaAsset.findUnique({ where: { id: fullMedia.id } });
   }
 
@@ -481,7 +483,16 @@ export async function cloneContentForDestination(
       },
     });
 
-    if (fullMedia && (hasBinary || isPendingVideo)) {
+    if (fullMedia && canCopyInDb && typeof tx.$executeRaw === 'function' && fullMedia.id) {
+      const clonedAssetId = `cmed_${crypto.randomBytes(10).toString('hex')}`;
+      const slideJson = clonedSlideData !== undefined ? JSON.stringify(clonedSlideData) : null;
+      await tx.$executeRaw`
+        INSERT INTO "MediaAsset" ("id", "contentId", "assetType", "title", "fileName", "mimeType", "sizeBytes", "slideData", "binaryData", "externalUrn", "createdAt", "updatedAt")
+        SELECT ${clonedAssetId}, ${cloned.id}, "assetType", "title", "fileName", "mimeType", "sizeBytes", COALESCE(CAST(${slideJson} AS jsonb), "slideData"), "binaryData", NULL, NOW(), NOW()
+        FROM "MediaAsset"
+        WHERE "id" = ${fullMedia.id}
+      `;
+    } else if (fullMedia && (hasBinary || isPendingVideo)) {
       await tx.mediaAsset.create({
         data: {
           contentId: cloned.id,
@@ -502,7 +513,20 @@ export async function cloneContentForDestination(
       include: {
         brand: true,
         socialAccount: true,
-        mediaAsset: true,
+        mediaAsset: canCopyInDb
+          ? {
+              select: {
+                id: true,
+                assetType: true,
+                title: true,
+                fileName: true,
+                mimeType: true,
+                sizeBytes: true,
+                slideData: true,
+                externalUrn: true,
+              },
+            }
+          : true,
       },
     });
   });

@@ -127,7 +127,11 @@ async function seedSharedPoolFromExistingContent(prisma, brand, sharedPool, now,
       scheduledAt: { gte: lookbackStart, lte: weekAhead },
       status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
     },
-    include: { mediaAsset: true },
+    include: {
+      mediaAsset: {
+        select: { id: true, assetType: true, sizeBytes: true, slideData: true },
+      },
+    },
     orderBy: { scheduledAt: 'asc' },
   });
 
@@ -914,11 +918,27 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
               if (reusable?.contentId) {
                 const sourceFull = await prisma.content.findFirst({
                   where: { id: reusable.contentId },
-                  include: { brand: true, socialAccount: true, mediaAsset: true },
+                  include: {
+                    brand: true,
+                    socialAccount: true,
+                    mediaAsset: {
+                      select: {
+                        id: true,
+                        assetType: true,
+                        title: true,
+                        fileName: true,
+                        mimeType: true,
+                        sizeBytes: true,
+                        slideData: true,
+                        externalUrn: true,
+                      },
+                    },
+                  },
                 });
                 if (sourceFull) {
                   const cloned = await cloneContentForDestination(prisma, sourceFull, metaAccount, {
                     stripUrls: isFacebook,
+                    copyBinaryInDb: true,
                   });
                   contentId = cloned.id;
                   feedResult.reused += 1;
@@ -956,11 +976,27 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
               if (reusableCarousel?.contentId) {
                 const sourceFull = await prisma.content.findFirst({
                   where: { id: reusableCarousel.contentId },
-                  include: { brand: true, socialAccount: true, mediaAsset: true },
+                  include: {
+                    brand: true,
+                    socialAccount: true,
+                    mediaAsset: {
+                      select: {
+                        id: true,
+                        assetType: true,
+                        title: true,
+                        fileName: true,
+                        mimeType: true,
+                        sizeBytes: true,
+                        slideData: true,
+                        externalUrn: true,
+                      },
+                    },
+                  },
                 });
                 if (sourceFull) {
                   const cloned = await cloneContentForDestination(prisma, sourceFull, metaAccount, {
                     stripUrls: isFacebook,
+                    copyBinaryInDb: true,
                   });
                   contentId = cloned.id;
                   feedResult.reused += 1;

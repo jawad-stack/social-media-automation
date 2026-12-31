@@ -39,7 +39,22 @@ export async function scheduleContentItem(
   if (uniqueMultiIds.length > 1) {
     const sourceContent = await prisma.content.findFirst({
       where: { id: contentId, brand: { userId } },
-      include: { brand: true, socialAccount: true, mediaAsset: true },
+      include: {
+        brand: true,
+        socialAccount: true,
+        mediaAsset: {
+          select: {
+            id: true,
+            assetType: true,
+            title: true,
+            fileName: true,
+            mimeType: true,
+            sizeBytes: true,
+            slideData: true,
+            externalUrn: true,
+          },
+        },
+      },
     });
     if (!sourceContent) {
       throw new NotFoundError('Content item not found', 'CONTENT_NOT_FOUND');
@@ -145,7 +160,9 @@ export async function scheduleContentItem(
     ];
 
     for (const secondaryAccount of ordered.slice(1)) {
-      const cloned = await cloneContentForDestination(prisma, sourceContent, secondaryAccount);
+      const cloned = await cloneContentForDestination(prisma, sourceContent, secondaryAccount, {
+        copyBinaryInDb: true,
+      });
       const secRes = await scheduleContentItem(
         userId,
         {
@@ -174,7 +191,22 @@ export async function scheduleContentItem(
     uniqueMultiIds.length === 1 ? uniqueMultiIds[0] : socialAccountId;
   const content = await prisma.content.findFirst({
     where: { id: contentId, brand: { userId } },
-    include: { brand: true, socialAccount: true, mediaAsset: true },
+    include: {
+      brand: true,
+      socialAccount: true,
+      mediaAsset: {
+        select: {
+          id: true,
+          assetType: true,
+          title: true,
+          fileName: true,
+          mimeType: true,
+          sizeBytes: true,
+          slideData: true,
+          externalUrn: true,
+        },
+      },
+    },
   });
 
   if (!content) {
