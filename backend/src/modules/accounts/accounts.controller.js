@@ -3,6 +3,7 @@ import {
   getSocialAccountById,
   listSocialAccounts,
   revalidateSocialAccount,
+  updateAccountAutoSchedule,
 } from './accounts.service.js';
 
 export async function handleListAccounts(req, res, next) {
@@ -35,6 +36,19 @@ export async function handleDisconnectAccount(req, res, next) {
 export async function handleValidateAccount(req, res, next) {
   try {
     const account = await revalidateSocialAccount(req.user.id, req.params.id);
+    res.status(200).json({ success: true, data: { account } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleUpdateAccountAutoSchedule(req, res, next) {
+  try {
+    const account = await updateAccountAutoSchedule(
+      req.user.id,
+      req.params.id,
+      req.body.autoScheduleEnabled
+    );
     res.status(200).json({ success: true, data: { account } });
   } catch (error) {
     next(error);

@@ -72,11 +72,13 @@ export const api = {
     apiRequest(`/content/${id}/mark-published`, { method: 'POST', body: JSON.stringify(body) }),
   publishNow: (id) => apiRequest(`/content/${id}/publish`, { method: 'POST' }),
 
-  // Media (Carousels, Graphic Cards & Uploads)
+  // Media (Carousels, Graphic Cards, Short Videos & Uploads)
   generateCarousel: (body) =>
     apiRequest('/media/carousel/generate', { method: 'POST', body: JSON.stringify(body) }),
   generateGraphicCard: (body) =>
     apiRequest('/media/graphic/generate', { method: 'POST', body: JSON.stringify(body) }),
+  generateVideo: (body) =>
+    apiRequest('/media/video/generate', { method: 'POST', body: JSON.stringify(body) }),
   uploadImage: (body) =>
     apiRequest('/media/upload', { method: 'POST', body: JSON.stringify(body) }),
   mediaFileUrl: (contentId, download = false) =>
@@ -117,6 +119,11 @@ export const api = {
   connectMeta: () => apiRequest('/meta/connect'),
   validateAccount: (id) => apiRequest(`/accounts/${id}/validate`, { method: 'POST' }),
   disconnectAccount: (id) => apiRequest(`/accounts/${id}/disconnect`, { method: 'POST' }),
+  setAccountAutoSchedule: (id, autoScheduleEnabled) =>
+    apiRequest(`/accounts/${id}/auto-schedule`, {
+      method: 'PATCH',
+      body: JSON.stringify({ autoScheduleEnabled }),
+    }),
 
   // Engagement Assistant
   listEngagements: () => apiRequest('/engagement'),

@@ -1,0 +1,294 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import request from 'supertest';
+
+process.env.NODE_ENV = 'test';
+process.env.PORT = '5001';
+process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/testdb';
+process.env.JWT_SECRET = 'test-jwt-secret-that-is-over-32-characters-long';
+process.env.TOKEN_ENCRYPTION_KEY =
+  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+process.env.WORKER_SECRET = 'test-worker-secret-that-is-over-32-characters-long';
+process.env.CORS_ALLOWED_ORIGINS = 'http://localhost:3000';
+process.env.META_APP_ID = 'meta-app-123';
+process.env.META_APP_SECRET = 'meta-secret-456';
+process.env.PUBLIC_API_BASE_URL = 'https://api.example.com';
+process.env.GEMINI_API_KEY = 'test-gemini-key';
+
+const { resetEnvCache, getEnv } = await import('../src/config/env.js');
+resetEnvCache();
+
+const { encryptSecret } = await import('../src/utils/crypto.js');
+const { renderVideoSceneFramePng, renderShortVideoMp4Buffer } = await import(
+  '../src/modules/media/video.renderer.js'
+);
+const { generateShortVideoPost } = await import('../src/modules/media/media.service.js');
+const { createMetaClient } = await import('../src/modules/meta/meta.client.js');
+const { publishContentToMetaAccount } = await import('../src/modules/meta/meta.service.js');
+const { createLinkedInClient } = await import('../src/modules/linkedin/linkedin.client.js');
+const { createApp } = await import('../src/app.js');
+
+test('renderVideoSceneFramePng renders a valid vertical PNG frame', () => {
+  const png = renderVideoSceneFramePng({
+    frameType: 'cover',
+    eyebrow: 'ENGINEERING REEL',
+    headline: 'Stop Blocking Event Loops in Node.js',
+    highlightPhrase: 'Event Loops',
+    bodyText: 'Three practical production rules for predictable API latency.',
+    stepIndex: 0,
+    totalSteps: 5,
+    brandName: 'Jawad Iqbal',
+    brandType: 'PERSONAL',
+  });
+  assert.ok(Buffer.isBuffer(png));
+  assert.equal(png.subarray(1, 4).toString('ascii'), 'PNG');
+  assert.ok(png.length > 5000);
+});
+
+test('renderShortVideoMp4Buffer renders a real H.264/AAC MP4 using ffmpeg-static cleanly', async () => {
+  const res = await renderShortVideoMp4Buffer({
+    videoScript: {
+      eyebrow: 'NODEJS TIPS',
+      videoTitle: 'Keep Queues Idempotent',
+      highlightPhrase: 'Idempotent',
+      subtitle: 'Practical reliability note.',
+      hookVoiceover: 'Always lock queued jobs atomically.',
+      scenes: [
+        {
+          badge: 'STEP 01',
+          headline: 'Use atomic locks',
+          highlightPhrase: 'atomic',
+          keyPoint: 'Only one worker should claim a due job.',
+          voiceover: 'Use atomic locks so workers never double-post.',
+        },
+        {
+          badge: 'STEP 02',
+          headline: 'Store external IDs',
+          highlightPhrase: 'external IDs',
+          keyPoint: 'Verify externalPostId before making an API call.',
+          voiceover: 'Store external IDs for full idempotency.',
+        },
+      ],
+      outroCta: 'Follow for engineering notes',
+      outroVoiceover: 'Follow for more practical engineering notes.',
+    },
+    brandName: 'Jawad Iqbal',
+    brandType: 'PERSONAL',
+    enableTts: false,
+  });
+
+  assert.ok(Buffer.isBuffer(res.buffer));
+  assert.equal(res.sceneCount, 4);
+  assert.ok(res.buffer.length > 10_000);
+  // Standard ISO BMFF MP4 container contains 'ftyp' in header
+  assert.equal(res.buffer.subarray(4, 8).toString('ascii'), 'ftyp');
+});
+
+test('generateShortVideoPost persists VIDEO Content and SHORT_VIDEO_MP4 MediaAsset', async () => {
+  const createdRecords = { content: null, asset: null };
+  const brand = {
+    id: 'b-1',
+    userId: 'u-1',
+    name: 'Personal LinkedIn',
+    description: 'Senior Software Engineer',
+    brandType: 'PERSONAL',
+    defaultAccountId: 'acc-ig',
+    toneOfVoice: 'Authentic and practical.',
+    targetAudience: 'Engineers',
+    contentPillars: ['Backend Architecture'],
+    topics: ['Node.js'],
+    hashtags: ['#NodeJS'],
+  };
+
+  const mockPrisma = {
+    brand: { findFirst: async () => brand },
+    socialAccount: {
+      findFirst: async () => ({ id: 'acc-ig', platform: 'INSTAGRAM' }),
+    },
+    content: {
+      create: async ({ data }) => {
+        createdRecords.content = { id: 'cnt-vid-1', ...data };
+        return createdRecords.content;
+      },
+    },
+    mediaAsset: {
+      create: async ({ data }) => {
+        createdRecords.asset = { id: 'med-vid-1', ...data };
+        return createdRecords.asset;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+    $transaction: async (fn) => fn(mockPrisma),
+  };
+
+  const fakeAiClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          title: 'Two Node.js Queue Habits',
+          hook: 'Why reliable workers start with database locks.',
+          body: 'Here are two practical habits that keep background publishing workers deterministic and resilient under retries in production.',
+          hashtags: ['#NodeJS', '#Backend'],
+          contentPillar: 'Backend Architecture',
+          eyebrow: 'BACKEND TIPS',
+          videoTitle: 'Two Queue Habits That Save Incidents',
+          highlightPhrase: 'Save Incidents',
+          subtitle: 'Reliable background jobs in Node.js.',
+          hookVoiceover: 'Two queue habits prevent duplicate worker posts.',
+          scenes: [
+            {
+              badge: 'STEP 01',
+              headline: 'Atomic claim updates',
+              highlightPhrase: 'Atomic',
+              keyPoint: 'Claim PENDING jobs in one conditional SQL update.',
+              voiceover: 'Claim pending jobs atomically inside one query.',
+            },
+            {
+              badge: 'STEP 02',
+              headline: 'Idempotent external checks',
+              highlightPhrase: 'Idempotent',
+              keyPoint: 'Skip external API calls when externalPostId exists.',
+              voiceover: 'Check external post IDs before publishing again.',
+            },
+          ],
+          outroCta: 'Follow for backend notes',
+          outroVoiceover: 'Follow for more backend notes.',
+          reasoning: 'Concise technical Reel.',
+        }),
+      }),
+    },
+  };
+
+  const res = await generateShortVideoPost(
+    'u-1',
+    { brandId: 'b-1', socialAccountId: 'acc-ig', sceneCount: 2, enableTts: false },
+    {
+      prisma: mockPrisma,
+      aiClient: fakeAiClient,
+      execFileAsync: async (_bin, args) => {
+        const outFile = args[args.length - 1];
+        const fs = await import('node:fs/promises');
+        await fs.writeFile(outFile, Buffer.from('00000018ftypmp42mockvideo', 'utf8'));
+      },
+    }
+  );
+
+  assert.equal(res.item.contentType, 'VIDEO');
+  assert.equal(res.item.targetPlatform, 'INSTAGRAM');
+  assert.equal(res.item.mediaAsset.assetType, 'SHORT_VIDEO_MP4');
+  assert.equal(res.item.mediaAsset.mimeType, 'video/mp4');
+  assert.equal(createdRecords.asset.slideData.sceneCount, 4);
+});
+
+test('Meta & LinkedIn clients support Reels/Video publishing cleanly', async () => {
+  const calls = [];
+  const mockMetaClient = createMetaClient({
+    fetchImpl: async (url, opts = {}) => {
+      calls.push({ url, method: opts.method || 'GET', body: opts.body });
+      if (url.includes('/page-1/videos')) {
+        return new Response(JSON.stringify({ id: 'fb-vid-99' }), { status: 200 });
+      }
+      if (url.includes('/ig-1/media_publish')) {
+        return new Response(JSON.stringify({ id: 'ig-reel-77' }), { status: 200 });
+      }
+      if (url.includes('/ig-1/media')) {
+        return new Response(JSON.stringify({ id: 'ctr-reel-1' }), { status: 200 });
+      }
+      if (url.includes('/ctr-reel-1')) {
+        return new Response(JSON.stringify({ status_code: 'FINISHED' }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    },
+  });
+
+  const encToken = encryptSecret('page-tok', getEnv().TOKEN_ENCRYPTION_KEY);
+  const videoContent = {
+    id: 'cnt-v1',
+    title: 'My Reel',
+    body: 'Watch this engineering breakdown.',
+    hashtags: ['#Tech'],
+    mediaAsset: {
+      assetType: 'SHORT_VIDEO_MP4',
+      mimeType: 'video/mp4',
+      binaryData: Buffer.from('mp4-bytes'),
+    },
+  };
+
+  const fbRes = await publishContentToMetaAccount({
+    content: videoContent,
+    account: {
+      platform: 'FACEBOOK',
+      platformAccountId: 'page-1',
+      connectionStatus: 'CONNECTED',
+      accessTokenEncrypted: encToken,
+    },
+    brand: { name: 'Jawad Iqbal Official' },
+    metaClient: mockMetaClient,
+  });
+  assert.equal(fbRes.externalPostId, 'fb-vid-99');
+
+  const igRes = await publishContentToMetaAccount({
+    content: videoContent,
+    account: {
+      platform: 'INSTAGRAM',
+      platformAccountId: 'ig-1',
+      connectionStatus: 'CONNECTED',
+      accessTokenEncrypted: encToken,
+    },
+    brand: { name: 'Jawad Iqbal' },
+    metaClient: mockMetaClient,
+  });
+  assert.equal(igRes.externalPostId, 'ig-reel-77');
+  const igCreateCall = calls.find((c) => c.url.includes('/ig-1/media') && !c.url.includes('publish'));
+  assert.ok(String(igCreateCall.body).includes('media_type=REELS'));
+
+  const liCalls = [];
+  const liClient = createLinkedInClient({
+    fetchImpl: async (url, opts = {}) => {
+      liCalls.push({ url, method: opts.method || 'GET' });
+      if (url.includes('videos?action=initializeUpload')) {
+        return new Response(
+          JSON.stringify({
+            value: {
+              video: 'urn:li:video:12345',
+              uploadToken: 'tok-1',
+              uploadInstructions: [
+                { uploadUrl: 'https://upload.linkedin.test/part1', firstByte: 0, lastByte: 3 },
+              ],
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('upload.linkedin.test')) {
+        return new Response('', { status: 200, headers: { etag: '"etag-1"' } });
+      }
+      if (url.includes('videos?action=finalizeUpload')) {
+        return new Response('{}', { status: 200 });
+      }
+      if (url.includes('/rest/videos/')) {
+        return new Response(JSON.stringify({ status: 'AVAILABLE' }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    },
+  });
+
+  const videoUrn = await liClient.uploadVideoAsset({
+    accessToken: 'li-tok',
+    ownerUrn: 'urn:li:person:123',
+    buffer: Buffer.from('abcd'),
+  });
+  assert.equal(videoUrn, 'urn:li:video:12345');
+  assert.equal(liCalls.length, 4);
+});
+
+test('Video generate and auto-schedule routes enforce authentication', async () => {
+  const app = createApp({ checkDb: async () => ({ ok: true, latencyMs: 1 }) });
+  const vRes = await request(app).post('/api/media/video/generate').send({ brandId: 'b-1' });
+  assert.equal(vRes.statusCode, 401);
+
+  const aRes = await request(app)
+    .patch('/api/accounts/acc-1/auto-schedule')
+    .send({ autoScheduleEnabled: false });
+  assert.equal(aRes.statusCode, 401);
+});

@@ -5,6 +5,7 @@ import { validate } from '../../middleware/validate.js';
 import {
   handleGenerateCarousel,
   handleGenerateGraphicCard,
+  handleGenerateVideo,
   handleGetMediaFile,
   handlePublicSignedMedia,
   handleUploadImage,
@@ -27,6 +28,16 @@ const graphicSchema = z.object({
   socialAccountId: z.string().optional(),
 });
 
+const videoSchema = z.object({
+  brandId: z.string().min(1),
+  pillar: z.string().max(120).optional(),
+  topic: z.string().max(240).optional(),
+  sceneCount: z.coerce.number().int().min(2).max(5).default(3),
+  language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
+  socialAccountId: z.string().optional(),
+  enableTts: z.boolean().optional().default(true),
+});
+
 const uploadSchema = z.object({
   contentId: z.string().min(1),
   dataUrl: z.string().min(30),
@@ -44,6 +55,7 @@ export function createMediaRouter() {
 
   router.post('/carousel/generate', validate({ body: carouselSchema }), handleGenerateCarousel);
   router.post('/graphic/generate', validate({ body: graphicSchema }), handleGenerateGraphicCard);
+  router.post('/video/generate', validate({ body: videoSchema }), handleGenerateVideo);
   router.post('/upload', validate({ body: uploadSchema }), handleUploadImage);
   router.get('/:contentId/file', handleGetMediaFile);
 

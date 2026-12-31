@@ -110,8 +110,8 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
     return json;
   }
 
-  async function waitForIgContainer(containerId, accessToken) {
-    for (let attempt = 0; attempt < 6; attempt += 1) {
+  async function waitForIgContainer(containerId, accessToken, { maxAttempts = 8, delayMs = 1500 } = {}) {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       const info = await graphGet(`/${containerId}`, {
         fields: 'status_code,status',
         access_token: accessToken,
@@ -125,8 +125,12 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
           category: 'VALIDATION',
         });
       }
-      await new Promise((r) => setTimeout(r, 1500));
+      await new Promise((r) => setTimeout(r, delayMs));
     }
+    throw new MetaApiError('Instagram media processing timed out; try retrying in a moment.', {
+      statusCode: 504,
+      category: 'TRANSIENT',
+    });
   }
 
   return {
@@ -292,10 +296,41 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
       return json;
     },
 
+    async uploadFacebookVideo({ pageId, pageAccessToken, buffer, description = '', title = '' }) {
+      const form = new FormData();
+      form.append('source', new Blob([buffer], { type: 'video/mp4' }), 'reel-video.mp4');
+      if (description) form.append('description', description);
+      if (title) form.append('title', title);
+      form.append('access_token', pageAccessToken);
+
+      const res = await fetchImpl(`${baseUrl}/${pageId}/videos`, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(60000),
+      });
+      const json = await parseJsonSafe(res);
+      if (!res.ok) throw classifyMetaError(res.status, json);
+      return json;
+    },
+
     /**
-     * Publish text, single image, or multi-photo carousel to a Facebook Page.
+     * Publish text, single image, multi-photo carousel, or MP4 video to a Facebook Page.
      */
-    async publishToFacebookPage({ pageId, pageAccessToken, message, images = [] }) {
+    async publishToFacebookPage({ pageId, pageAccessToken, message, images = [], video = null }) {
+      if (video?.buffer) {
+        const res = await this.uploadFacebookVideo({
+          pageId,
+          pageAccessToken,
+          buffer: video.buffer,
+          description: message,
+          title: video.title || '',
+        });
+        return {
+          externalPostId: res.id,
+          externalPostUrl: `https://www.facebook.com/${res.id}`,
+        };
+      }
+
       if (images.length === 0) {
         const res = await graphPostForm(`/${pageId}/feed`, {
           message,
@@ -353,18 +388,28 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
     },
 
     /**
-     * Publish single image or multi-slide PNG carousel to an Instagram Business/Creator account.
+     * Publish single image, multi-slide PNG carousel, or Reel MP4 video to Instagram Business.
      */
-    async publishToInstagram({ igUserId, accessToken, caption, imageUrls = [] }) {
-      if (!imageUrls.length) {
+    async publishToInstagram({ igUserId, accessToken, caption, imageUrls = [], videoUrl = null }) {
+      if (!videoUrl && !imageUrls.length) {
         throw new MetaApiError(
-          'Instagram requires at least one image or carousel slide (text-only posts are not supported on Instagram).',
+          'Instagram requires at least one image or carousel slide (or video Reel); text-only posts are not supported on Instagram.',
           { statusCode: 400, category: 'VALIDATION' }
         );
       }
 
       let creationId;
-      if (imageUrls.length === 1) {
+      if (videoUrl) {
+        const reel = await graphPostForm(`/${igUserId}/media`, {
+          media_type: 'REELS',
+          video_url: videoUrl,
+          caption,
+          share_to_feed: 'true',
+          access_token: accessToken,
+        });
+        creationId = reel.id;
+        await waitForIgContainer(creationId, accessToken, { maxAttempts: 24, delayMs: 2500 });
+      } else if (imageUrls.length === 1) {
         const single = await graphPostForm(`/${igUserId}/media`, {
           image_url: imageUrls[0],
           caption,

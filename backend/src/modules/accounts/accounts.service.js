@@ -72,3 +72,35 @@ export async function revalidateSocialAccount(userId, accountId, deps = {}) {
   }
   return validateAccountConnection(userId, accountId, deps);
 }
+
+export async function updateAccountAutoSchedule(
+  userId,
+  accountId,
+  autoScheduleEnabled,
+  prisma = getPrisma()
+) {
+  const existing = await prisma.socialAccount.findFirst({
+    where: { id: accountId, userId },
+  });
+  if (!existing) {
+    throw new NotFoundError('Social account not found', 'ACCOUNT_NOT_FOUND');
+  }
+
+  const updated = await prisma.socialAccount.update({
+    where: { id: accountId },
+    data: { autoScheduleEnabled: Boolean(autoScheduleEnabled) },
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'SOCIAL_ACCOUNT_AUTOSCHEDULE_UPDATED',
+      entityType: 'SocialAccount',
+      entityId: accountId,
+      metadata: { platform: existing.platform, autoScheduleEnabled: Boolean(autoScheduleEnabled) },
+    },
+    prisma
+  );
+
+  return sanitizeAccountForClient(updated);
+}

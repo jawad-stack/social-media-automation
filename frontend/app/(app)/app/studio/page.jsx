@@ -17,6 +17,7 @@ import {
   Send,
   Sparkles,
   Upload,
+  Video,
 } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
 import StatusBadge from '@/components/StatusBadge';
@@ -35,6 +36,8 @@ function StudioInner() {
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [formatMode, setFormatMode] = useState('TEXT');
   const [slideCount, setSlideCount] = useState(5);
+  const [sceneCount, setSceneCount] = useState(3);
+  const [enableTts, setEnableTts] = useState(true);
   const [pillar, setPillar] = useState('');
   const [topic, setTopic] = useState('');
   const [language, setLanguage] = useState('EN');
@@ -124,6 +127,21 @@ function StudioInner() {
         });
         loadPostIntoEditor(res.item);
         setBanner({ type: 'success', text: 'Generated Branded Graphic Card PNG & accompanying caption.' });
+      } else if (formatMode === 'VIDEO') {
+        const res = await api.generateVideo({
+          brandId: selectedBrandId,
+          pillar: pillar || undefined,
+          topic: topic || undefined,
+          sceneCount: Number(sceneCount) || 3,
+          language,
+          socialAccountId: selectedAccountId || undefined,
+          enableTts,
+        });
+        loadPostIntoEditor(res.item);
+        setBanner({
+          type: 'success',
+          text: 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
+        });
       } else {
         const res = await api.generateContent({
           brandId: selectedBrandId,
@@ -167,6 +185,21 @@ function StudioInner() {
         });
         loadPostIntoEditor({ ...activePost, ...res.item });
         setBanner({ type: 'success', text: 'Draft updated.' });
+      } else if (formatMode === 'VIDEO') {
+        const res = await api.generateVideo({
+          brandId: selectedBrandId,
+          pillar: pillar || undefined,
+          topic: topic || undefined,
+          sceneCount: Number(sceneCount) || 3,
+          language,
+          socialAccountId: selectedAccountId || undefined,
+          enableTts,
+        });
+        loadPostIntoEditor(res.item);
+        setBanner({
+          type: 'success',
+          text: 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
+        });
       } else {
         const res = await api.createContent({
           brandId: selectedBrandId,
@@ -276,7 +309,22 @@ function StudioInner() {
       } catch (err) {
         if (err.code === 'SAME_DAY_CONFLICT' && window.confirm(err.message)) {
           res = await api.scheduleContent({ ...payload, confirmSameDay: true });
-        } else {
+        } else if (formatMode === 'VIDEO') {
+        const res = await api.generateVideo({
+          brandId: selectedBrandId,
+          pillar: pillar || undefined,
+          topic: topic || undefined,
+          sceneCount: Number(sceneCount) || 3,
+          language,
+          socialAccountId: selectedAccountId || undefined,
+          enableTts,
+        });
+        loadPostIntoEditor(res.item);
+        setBanner({
+          type: 'success',
+          text: 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
+        });
+      } else {
           throw err;
         }
       }
@@ -348,6 +396,7 @@ function StudioInner() {
                 { id: 'TEXT', label: 'Text Post', icon: FileText },
                 { id: 'CAROUSEL', label: 'PDF Carousel', icon: Layers },
                 { id: 'GRAPHIC', label: 'Graphic Card PNG', icon: ImageIcon },
+                { id: 'VIDEO', label: 'Short Video Reel (Free MP4)', icon: Video },
               ].map((tab) => {
                 const Icon = tab.icon;
                 const active = formatMode === tab.id;
@@ -465,6 +514,31 @@ function StudioInner() {
                     />
                   </div>
                 )}
+
+                {formatMode === 'VIDEO' && (
+                  <div className="flex items-end gap-2">
+                    <div className="w-24">
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Scenes</label>
+                      <input
+                        type="number"
+                        min={2}
+                        max={5}
+                        value={sceneCount}
+                        onChange={(e) => setSceneCount(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={enableTts}
+                        onChange={(e) => setEnableTts(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#0a66c2]"
+                      />
+                      Free Voiceover
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -476,12 +550,16 @@ function StudioInner() {
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 {busy === 'generate'
-                  ? 'Generating...'
+                  ? formatMode === 'VIDEO'
+                    ? 'Rendering Free MP4 Video...'
+                    : 'Generating...'
                   : formatMode === 'CAROUSEL'
                     ? 'Generate PDF Carousel'
                     : formatMode === 'GRAPHIC'
                       ? 'Generate Graphic Card'
-                      : 'Generate Post'}
+                      : formatMode === 'VIDEO'
+                        ? 'Generate Free Short Video (MP4)'
+                        : 'Generate Post'}
               </button>
 
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
@@ -529,11 +607,45 @@ function StudioInner() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Download {asset.assetType === 'CAROUSEL_PDF' ? 'PDF' : 'Image'}
+                  Download{' '}
+                  {asset.assetType === 'CAROUSEL_PDF'
+                    ? 'PDF'
+                    : asset.assetType === 'SHORT_VIDEO_MP4'
+                      ? 'MP4 Video'
+                      : 'Image'}
                 </a>
               </div>
 
-              {asset.assetType === 'CAROUSEL_PDF' && asset.slideData?.slides ? (
+              {asset.assetType === 'SHORT_VIDEO_MP4' ? (
+                <div className="space-y-4">
+                  <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-950 p-2">
+                    <video
+                      key={`${activePost.id}-${mediaVersion}`}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      src={`${api.mediaFileUrl(activePost.id)}?v=${mediaVersion}`}
+                      className="mx-auto max-h-[420px] rounded-lg"
+                    />
+                  </div>
+                  {asset.slideData?.scenes && (
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {asset.slideData.scenes.map((scene, idx) => (
+                        <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                          <span className="text-[10px] font-semibold uppercase text-[#0a66c2]">
+                            {scene.badge || `Scene ${idx + 1}`}
+                          </span>
+                          <p className="mt-1 text-xs font-semibold text-slate-900">{scene.headline}</p>
+                          <p className="mt-1 text-[11px] text-slate-600">{scene.keyPoint}</p>
+                          <p className="mt-1.5 text-[10px] italic text-slate-500">
+                            Voice: &ldquo;{scene.voiceover}&rdquo;
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : asset.assetType === 'CAROUSEL_PDF' && asset.slideData?.slides ? (
                 <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                   <div className="rounded-lg bg-[#0F172A] p-3 text-white">
                     <span className="text-[10px] font-semibold uppercase text-sky-400">Cover</span>

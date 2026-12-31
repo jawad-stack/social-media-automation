@@ -13,6 +13,7 @@ import {
   buildPostGenerationPrompt,
   buildRewritePrompt,
   buildTopicAnalysisPrompt,
+  buildVideoScriptPrompt,
 } from './ai.prompts.js';
 import {
   CAROUSEL_RESPONSE_SCHEMA,
@@ -21,12 +22,14 @@ import {
   IDEAS_RESPONSE_SCHEMA,
   POST_RESPONSE_SCHEMA,
   TOPIC_ANALYSIS_RESPONSE_SCHEMA,
+  VIDEO_RESPONSE_SCHEMA,
 } from './ai.schemas.js';
 import {
   commentReplySchema,
   generatedCarouselSchema,
   generatedGraphicCardSchema,
   generatedIdeasSchema,
+  generatedVideoSchema,
   normalizeHashtags,
   topicAnalysisSchema,
   validateGeneratedPost,
@@ -356,6 +359,35 @@ export async function generateBrandGraphicCard(
   const parsed = generatedGraphicCardSchema.parse(data);
   return {
     graphic: {
+      ...parsed,
+      hashtags: normalizeHashtags(parsed.hashtags),
+    },
+    model,
+  };
+}
+
+/**
+ * Generate structured storyboard + voiceover narration + social caption for a vertical Short Video / Reel.
+ */
+export async function generateBrandVideoScript(
+  { brand, pillar, topic, sceneCount = 3, language = 'EN' },
+  deps = {}
+) {
+  const systemInstruction = buildBrandSystemInstruction(brand);
+  const prompt = buildVideoScriptPrompt({ brand, pillar, topic, sceneCount, language });
+
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction,
+      prompt,
+      responseJsonSchema: VIDEO_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  const parsed = generatedVideoSchema.parse(data);
+  return {
+    video: {
       ...parsed,
       hashtags: normalizeHashtags(parsed.hashtags),
     },

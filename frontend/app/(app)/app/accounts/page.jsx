@@ -186,6 +186,32 @@ function AccountsInner() {
                   </dd>
                 </div>
                 <div className="flex justify-between">
+                  <dt className="font-medium text-slate-500">Weekly Auto-Schedule</dt>
+                  <dd>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await api.setAccountAutoSchedule(acc.id, !acc.autoScheduleEnabled);
+                          await loadAccounts();
+                          setMessage(
+                            `${acc.accountName} weekly autopilot ${!acc.autoScheduleEnabled ? 'enabled' : 'paused'}.`
+                          );
+                        } catch (err) {
+                          setMessage(err.message);
+                        }
+                      }}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                        acc.autoScheduleEnabled !== false
+                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {acc.autoScheduleEnabled !== false ? 'Enabled (Click to Pause)' : 'Paused (Manual Only)'}
+                    </button>
+                  </dd>
+                </div>
+                <div className="flex justify-between">
                   <dt className="font-medium text-slate-500">Token Expiry</dt>
                   <dd>
                     {acc.tokenExpiresAt

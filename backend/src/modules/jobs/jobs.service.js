@@ -3,14 +3,19 @@ import { logger } from '../../utils/logger.js';
 import { computeContentHash } from '../../utils/textSimilarity.js';
 import { AIQuotaExhaustedError, generateBrandPost } from '../ai/ai.service.js';
 import { recordActivity } from '../logs/logs.service.js';
-import { generateCarouselPost, generateGraphicCardPost } from '../media/media.service.js';
+import {
+  generateCarouselPost,
+  generateGraphicCardPost,
+  generateShortVideoPost,
+} from '../media/media.service.js';
 import { discoverTopicsForBrand } from '../research/research.service.js';
 import { computeNextScheduleSlots } from '../scheduler/scheduler.timezone.js';
 import { scheduleContentItem } from '../scheduler/scheduler.service.js';
 import { runWeeklyPortfolioBlogGenerationJob } from '../blog-autopilot/blogAutopilot.service.js';
 
 const WEEKLY_FORMAT_ROTATION = ['CAROUSEL', 'IMAGE', 'TEXT'];
-const INSTAGRAM_FORMAT_ROTATION = ['CAROUSEL', 'IMAGE'];
+const META_WEEKLY_FORMAT_ROTATION = ['VIDEO', 'CAROUSEL', 'IMAGE'];
+const INSTAGRAM_FORMAT_ROTATION = ['VIDEO', 'CAROUSEL', 'IMAGE'];
 
 /**
  * Determine which post formats to generate for the remaining weekly slots,
@@ -137,7 +142,19 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       let createdContentId = null;
 
       try {
-        if (targetFormat === 'CAROUSEL') {
+        if (targetFormat === 'VIDEO') {
+          try {
+            const res = await generateShortVideoPost(
+              brand.userId,
+              { brandId: brand.id, pillar, topic: idea?.topic, sceneCount: 3, language: 'EN' },
+              { ...deps, prisma }
+            );
+            createdContentId = res.item.id;
+          } catch (mediaErr) {
+            if (mediaErr instanceof AIQuotaExhaustedError) throw mediaErr;
+            logger.warn('Video generation fallback to TEXT', { error: mediaErr.message });
+          }
+        } else if (targetFormat === 'CAROUSEL') {
           try {
             const res = await generateCarouselPost(
               brand.userId,
@@ -266,16 +283,20 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
         platform: { in: ['FACEBOOK', 'INSTAGRAM'] },
         connectionStatus: 'CONNECTED',
         publishingEnabled: true,
+        autoScheduleEnabled: true,
       },
       orderBy: { createdAt: 'asc' },
     });
 
     for (const metaAccount of connectedMetaAccounts) {
       if (defaultIds.has(metaAccount.id)) continue;
-      const hostBrand =
-        brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'COMPANY') ||
-        brands.find((b) => b.userId === metaAccount.userId) ||
-        brands[0];
+      const isPersonalNamed = /jawad/i.test(metaAccount.accountName || '');
+      const hostBrand = isPersonalNamed
+        ? brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'PERSONAL') ||
+          brands.find((b) => b.userId === metaAccount.userId)
+        : brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'COMPANY') ||
+          brands.find((b) => b.userId === metaAccount.userId) ||
+          brands[0];
       if (!hostBrand) continue;
 
       const existingMetaWeek = await prisma.content.findMany({
@@ -322,7 +343,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       const metaFormats = selectWeeklyFormats(
         existingMetaWeek.map((p) => p.contentType),
         metaSlots.length,
-        isInstagram ? INSTAGRAM_FORMAT_ROTATION : WEEKLY_FORMAT_ROTATION
+        isInstagram ? INSTAGRAM_FORMAT_ROTATION : META_WEEKLY_FORMAT_ROTATION
       );
 
       const recentMetaPosts = await prisma.content.findMany({
@@ -343,7 +364,20 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
         let contentId = null;
 
         try {
-          if (fmt === 'CAROUSEL') {
+          if (fmt === 'VIDEO') {
+            const res = await generateShortVideoPost(
+              hostBrand.userId,
+              {
+                brandId: hostBrand.id,
+                socialAccountId: metaAccount.id,
+                pillar,
+                sceneCount: 3,
+                language: 'EN',
+              },
+              { ...deps, prisma }
+            );
+            contentId = res.item.id;
+          } else if (fmt === 'CAROUSEL') {
             const res = await generateCarouselPost(
               hostBrand.userId,
               {

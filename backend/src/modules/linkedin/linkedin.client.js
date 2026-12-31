@@ -307,6 +307,110 @@ export function createLinkedInClient({ fetchImpl = fetch, apiVersion } = {}) {
     },
 
     /**
+     * Initialize, upload, and finalize an MP4 video asset via LinkedIn Videos API (/rest/videos).
+     */
+    async uploadVideoAsset({ accessToken, ownerUrn, buffer }) {
+      const initRes = await fetchImpl(`${LINKEDIN_REST_BASE}/videos?action=initializeUpload`, {
+        method: 'POST',
+        headers: buildRestHeaders(accessToken, version),
+        body: JSON.stringify({
+          initializeUploadRequest: {
+            owner: ownerUrn,
+            fileSizeBytes: buffer.length,
+            uploadCaptions: false,
+            uploadThumbnail: false,
+          },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      logDeprecationIfPresent(initRes, 'videos:initializeUpload');
+      const initJson = await parseJsonSafe(initRes);
+      if (!initRes.ok) {
+        throw classifyLinkedInError(initRes.status, initJson, initRes.headers);
+      }
+
+      const value = initJson?.value || {};
+      const videoUrn = value.video;
+      const instructions = value.uploadInstructions || [];
+      if (!videoUrn || instructions.length === 0) {
+        throw new LinkedInApiError('LinkedIn did not return video URN or uploadInstructions', {
+          statusCode: 502,
+          category: 'TRANSIENT',
+        });
+      }
+
+      const uploadedPartIds = [];
+      for (const part of instructions) {
+        const start = Number(part.firstByte) || 0;
+        const end =
+          part.lastByte !== undefined ? Number(part.lastByte) + 1 : buffer.length;
+        const slice = buffer.subarray(start, Math.min(end, buffer.length));
+
+        const putRes = await fetchImpl(part.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: slice,
+          signal: AbortSignal.timeout(60000),
+        });
+
+        if (!putRes.ok) {
+          const putJson = await parseJsonSafe(putRes);
+          throw classifyLinkedInError(putRes.status, putJson, putRes.headers);
+        }
+
+        const etag = putRes.headers?.get?.('etag') || putRes.headers?.get?.('ETag');
+        if (etag) uploadedPartIds.push(etag.replace(/"/g, ''));
+      }
+
+      const finalRes = await fetchImpl(`${LINKEDIN_REST_BASE}/videos?action=finalizeUpload`, {
+        method: 'POST',
+        headers: buildRestHeaders(accessToken, version),
+        body: JSON.stringify({
+          finalizeUploadRequest: {
+            video: videoUrn,
+            uploadToken: value.uploadToken || '',
+            uploadedPartIds,
+          },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      logDeprecationIfPresent(finalRes, 'videos:finalizeUpload');
+      const finalJson = await parseJsonSafe(finalRes);
+      if (!finalRes.ok) {
+        throw classifyLinkedInError(finalRes.status, finalJson, finalRes.headers);
+      }
+
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        try {
+          const checkRes = await fetchImpl(
+            `${LINKEDIN_REST_BASE}/videos/${encodeURIComponent(videoUrn)}`,
+            {
+              headers: buildRestHeaders(accessToken, version),
+              signal: AbortSignal.timeout(8000),
+            }
+          );
+          if (checkRes.ok) {
+            const vidInfo = await parseJsonSafe(checkRes);
+            if (vidInfo?.status === 'AVAILABLE') break;
+            if (vidInfo?.status === 'PROCESSING_FAILED') {
+              throw new LinkedInApiError('LinkedIn failed to process uploaded video', {
+                statusCode: 422,
+                category: 'VALIDATION',
+              });
+            }
+          }
+        } catch (err) {
+          if (err instanceof LinkedInApiError) throw err;
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+
+      return videoUrn;
+    },
+
+    /**
      * Publish a post (text, image, or PDF carousel) via the official LinkedIn Posts API (/rest/posts).
      * Never falls back to unofficial endpoints.
      */

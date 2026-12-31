@@ -490,12 +490,14 @@ export async function resolveAndUploadContentMedia({
   const urn =
     asset.assetType === 'CAROUSEL_PDF'
       ? await client.uploadDocumentAsset({ accessToken, ownerUrn, buffer })
-      : await client.uploadImageAsset({
-          accessToken,
-          ownerUrn,
-          buffer,
-          mimeType: asset.mimeType,
-        });
+      : asset.assetType === 'SHORT_VIDEO_MP4'
+        ? await client.uploadVideoAsset({ accessToken, ownerUrn, buffer })
+        : await client.uploadImageAsset({
+            accessToken,
+            ownerUrn,
+            buffer,
+            mimeType: asset.mimeType,
+          });
 
   if (prisma?.mediaAsset?.update) {
     await prisma.mediaAsset.update({
@@ -506,7 +508,10 @@ export async function resolveAndUploadContentMedia({
 
   return {
     id: urn,
-    title: asset.assetType === 'CAROUSEL_PDF' ? asset.title : undefined,
+    title:
+      asset.assetType === 'CAROUSEL_PDF' || asset.assetType === 'SHORT_VIDEO_MP4'
+        ? asset.title
+        : undefined,
   };
 }
 

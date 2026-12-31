@@ -36,12 +36,14 @@ enum ContentType {
   ARTICLE
   IMAGE
   CAROUSEL
+  VIDEO
 }
 
 enum MediaAssetType {
   CAROUSEL_PDF
   GRAPHIC_CARD_PNG
   UPLOADED_IMAGE
+  SHORT_VIDEO_MP4
 }
 
 enum ContentLanguage {
@@ -145,6 +147,7 @@ model SocialAccount {
   permissions           String[]         @default([])
   connectionStatus      ConnectionStatus @default(DISCONNECTED)
   publishingEnabled     Boolean          @default(false)
+  autoScheduleEnabled   Boolean          @default(true)
   capabilityReason      String?
   lastValidatedAt       DateTime?
   createdAt             DateTime         @default(now())

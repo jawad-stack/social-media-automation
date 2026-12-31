@@ -418,6 +418,18 @@ export async function publishContentToMetaAccount({ content, account, brand, pri
   const asset = content.mediaAsset;
 
   if (account.platform === 'FACEBOOK') {
+    if (asset?.assetType === 'SHORT_VIDEO_MP4' && asset.binaryData) {
+      return client.publishToFacebookPage({
+        pageId: account.platformAccountId,
+        pageAccessToken,
+        message: caption,
+        video: {
+          buffer: Buffer.from(asset.binaryData),
+          title: content.title,
+        },
+      });
+    }
+
     const images = [];
     if (asset?.assetType === 'CAROUSEL_PDF' && asset.slideData?.slides) {
       const totalSlides = 1 + asset.slideData.slides.length;
@@ -447,9 +459,19 @@ export async function publishContentToMetaAccount({ content, account, brand, pri
     const readiness = getMetaReadinessStatus(env);
     if (!readiness.isPublicMediaReady) {
       throw new MetaApiError(
-        `PUBLIC_API_BASE_URL ("${env.PUBLIC_API_BASE_URL}") must be a public HTTPS backend URL so Instagram Graph API can fetch rendered PNG images.`,
+        `PUBLIC_API_BASE_URL ("${env.PUBLIC_API_BASE_URL}") must be a public HTTPS backend URL so Instagram Graph API can fetch rendered media.`,
         { statusCode: 400, category: 'VALIDATION' }
       );
+    }
+
+    if (asset?.assetType === 'SHORT_VIDEO_MP4') {
+      const videoUrl = buildSignedPublicMediaUrl(content.id, 0);
+      return client.publishToInstagram({
+        igUserId: account.platformAccountId,
+        accessToken: pageAccessToken,
+        caption: caption.slice(0, 2200),
+        videoUrl,
+      });
     }
 
     const imageUrls = [];

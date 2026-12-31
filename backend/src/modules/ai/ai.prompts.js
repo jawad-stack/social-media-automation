@@ -272,3 +272,25 @@ export function buildGraphicCardPrompt({ brand, pillar, topic, language = 'EN' }
     '- footerTag: single relevant hashtag.',
   ].join('\n\n');
 }
+
+/**
+ * Build prompt for generating a 20-30s vertical 9:16 AI Short Video / Reel script + social caption.
+ */
+export function buildVideoScriptPrompt({ brand, pillar, topic, sceneCount = 3, language = 'EN' }) {
+  return [
+    `Create a crisp 20-30 second vertical Short Video / Reel storyboard (with spoken voiceover narration) and accompanying post caption for "${brand.name}".`,
+    pillar ? `Content pillar: ${pillar}.` : `Choose from pillars: ${(brand.contentPillars || []).join(', ')}.`,
+    topic ? `Focus topic: ${topic}.` : `Choose a practical topic from: ${(brand.topics || []).join(', ')}.`,
+    resolveLanguageDirective(language),
+    'Storyboard & voiceover rules:',
+    '- eyebrow: short 2-3 word uppercase category kicker (e.g., "PRODUCTION ENGINEERING" or "BUSINESS AUTOMATION").',
+    '- videoTitle: bold vertical hook headline (<= 58 chars).',
+    '- highlightPhrase: 1-3 exact consecutive words inside videoTitle to highlight in cyan.',
+    '- subtitle: concise 1-2 line context on screen (<= 115 chars).',
+    '- hookVoiceover: conversational spoken opening sentence matching Scene 1 (10-18 words).',
+    `- scenes: provide exactly ${sceneCount} punchy insight scenes, each with badge ("STEP 01", ...), on-screen headline (<= 68 chars), 1-2 word highlightPhrase from headline, practical keyPoint (<= 160 chars), and natural spoken voiceover (15-24 words).`,
+    '- outroCta: concise closing line (e.g., "Follow for practical engineering notes" <= 65 chars) + outroVoiceover (8-15 words).',
+    '- Do NOT use emojis inside video screen text or spoken narration. Never invent metrics or fake case studies.',
+    '- Write a natural accompanying caption (`body`) ready for LinkedIn, Facebook Reels, and Instagram Reels.',
+  ].join('\n\n');
+}

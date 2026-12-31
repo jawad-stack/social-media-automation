@@ -1,7 +1,7 @@
 import { getPrisma } from '../../config/prisma.js';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors.js';
 import { computeContentHash } from '../../utils/textSimilarity.js';
-import { generateBrandCarousel, generateBrandGraphicCard } from '../ai/ai.service.js';
+import { generateBrandCarousel, generateBrandGraphicCard, generateBrandVideoScript } from '../ai/ai.service.js';
 import { getBrandById } from '../brands/brands.service.js';
 import { sanitizeContentForClient } from '../content/content.service.js';
 import { recordActivity } from '../logs/logs.service.js';
@@ -11,6 +11,7 @@ import {
   renderCarouselSlidePngBuffer,
   renderGraphicCardPngBuffer,
 } from './media.renderer.js';
+import { renderShortVideoMp4Buffer } from './video.renderer.js';
 
 const MAX_UPLOAD_BYTES = 2.5 * 1024 * 1024;
 const ALLOWED_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp']);
@@ -204,6 +205,115 @@ export async function generateGraphicCardPost(
       entityType: 'Content',
       entityId: created.content.id,
       metadata: { brandId: brand.id, sizeBytes: pngBuffer.length },
+    },
+    prisma
+  );
+
+  return {
+    item: {
+      ...sanitizeContentForClient(created.content),
+      mediaAsset: sanitizeAssetMetadata(created.asset),
+    },
+  };
+}
+
+/**
+ * Generate a 100% free vertical 9:16 AI Short Video / Reel (script + voiceover + H.264/AAC MP4)
+ * and persist Content (VIDEO) + MediaAsset (SHORT_VIDEO_MP4).
+ */
+export async function generateShortVideoPost(
+  userId,
+  { brandId, pillar, topic, sceneCount = 3, language = 'EN', socialAccountId, enableTts = true },
+  deps = {}
+) {
+  const prisma = deps.prisma || getPrisma();
+  const brand = await getBrandById(userId, brandId, prisma);
+  let targetAccountId = brand.defaultAccountId;
+  let targetPlatform = 'LINKEDIN';
+  if (socialAccountId) {
+    const acc = await prisma.socialAccount.findFirst({ where: { id: socialAccountId, userId } });
+    if (acc) {
+      targetAccountId = acc.id;
+      targetPlatform = acc.platform;
+    }
+  }
+
+  const { video, model } = await generateBrandVideoScript(
+    { brand, pillar, topic, sceneCount, language },
+    deps
+  );
+
+  const rendered = await renderShortVideoMp4Buffer(
+    {
+      videoScript: video,
+      brandName: brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name,
+      authorSubtitle: brand.description,
+      brandType: brand.brandType,
+      enableTts,
+    },
+    deps
+  );
+
+  const mp4Buffer = rendered.buffer;
+
+  const created = await prisma.$transaction(async (tx) => {
+    const content = await tx.content.create({
+      data: {
+        brandId: brand.id,
+        socialAccountId: targetAccountId,
+        targetPlatform,
+        title: video.title,
+        hook: video.hook,
+        body: video.body,
+        hashtags: video.hashtags,
+        contentPillar: video.contentPillar,
+        contentType: 'VIDEO',
+        language,
+        status: 'DRAFT',
+        aiGenerated: true,
+        aiModel: model,
+        aiReasoning: video.reasoning,
+        contentHash: computeContentHash(video.body),
+      },
+    });
+
+    const asset = await tx.mediaAsset.create({
+      data: {
+        contentId: content.id,
+        assetType: 'SHORT_VIDEO_MP4',
+        title: video.videoTitle,
+        fileName: slugifyFileName(video.videoTitle, 'mp4'),
+        mimeType: 'video/mp4',
+        sizeBytes: mp4Buffer.length,
+        slideData: {
+          eyebrow: video.eyebrow,
+          videoTitle: video.videoTitle,
+          highlightPhrase: video.highlightPhrase,
+          subtitle: video.subtitle,
+          hookVoiceover: video.hookVoiceover,
+          scenes: video.scenes,
+          outroCta: video.outroCta,
+          outroVoiceover: video.outroVoiceover,
+          sceneCount: rendered.sceneCount,
+        },
+        binaryData: mp4Buffer,
+      },
+    });
+
+    return { content, asset };
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'AI_VIDEO_GENERATED',
+      entityType: 'Content',
+      entityId: created.content.id,
+      metadata: {
+        brandId: brand.id,
+        sceneCount: rendered.sceneCount,
+        sizeBytes: mp4Buffer.length,
+      },
     },
     prisma
   );

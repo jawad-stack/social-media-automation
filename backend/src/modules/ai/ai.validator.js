@@ -97,6 +97,34 @@ export const generatedGraphicCardSchema = z.object({
   reasoning: z.string().trim().min(5).max(800),
 });
 
+export const generatedVideoSchema = z.object({
+  title: z.string().trim().min(5).max(160),
+  hook: z.string().trim().min(10).max(320),
+  body: z.string().trim().min(60).max(MAX_LINKEDIN_POST_CHARS),
+  hashtags: z.array(z.string().trim().min(2).max(50)).min(1).max(8),
+  contentPillar: z.string().trim().min(2).max(120),
+  eyebrow: z.string().trim().min(2).max(45),
+  videoTitle: z.string().trim().min(5).max(80),
+  highlightPhrase: z.string().trim().max(40).optional().default(''),
+  subtitle: z.string().trim().min(5).max(160),
+  hookVoiceover: z.string().trim().min(8).max(240),
+  scenes: z
+    .array(
+      z.object({
+        badge: z.string().trim().min(2).max(32),
+        headline: z.string().trim().min(5).max(90),
+        highlightPhrase: z.string().trim().max(40).optional().default(''),
+        keyPoint: z.string().trim().min(10).max(220),
+        voiceover: z.string().trim().min(12).max(300),
+      })
+    )
+    .min(2)
+    .max(5),
+  outroCta: z.string().trim().min(5).max(90),
+  outroVoiceover: z.string().trim().min(6).max(220),
+  reasoning: z.string().trim().min(5).max(800),
+});
+
 /**
  * Normalize hashtag format (#PascalCase / no spaces) and deduplicate case-insensitively.
  * @param {string[]} tags
