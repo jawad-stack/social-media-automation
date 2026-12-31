@@ -5,6 +5,7 @@ import {
   scheduleContentItem,
 } from './scheduler.service.js';
 import { runPublishingQueueWorker } from '../publishing/publishing.service.js';
+import { runWeeklyContentGenerationJob } from '../jobs/jobs.service.js';
 
 export async function handleScheduleContent(req, res, next) {
   try {
@@ -45,6 +46,18 @@ export async function handleRetryJob(req, res, next) {
 export async function handleRunQueueNow(_req, res, next) {
   try {
     const summary = await runPublishingQueueWorker();
+    res.status(200).json({ success: true, data: summary });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleGenerateWeek(req, res, next) {
+  try {
+    const summary = await runWeeklyContentGenerationJob({
+      platforms: req.body?.platforms,
+      ignorePause: req.body?.ignorePause !== false,
+    });
     res.status(200).json({ success: true, data: summary });
   } catch (error) {
     next(error);

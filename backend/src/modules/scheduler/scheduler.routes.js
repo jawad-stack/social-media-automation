@@ -4,6 +4,7 @@ import { requireAuth } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import {
   handleCancelJob,
+  handleGenerateWeek,
   handleListQueue,
   handleRetryJob,
   handleRunQueueNow,
@@ -26,12 +27,29 @@ const listQueueSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
+const generateWeekSchema = z.object({
+  platforms: z
+    .array(
+      z.enum([
+        'LINKEDIN',
+        'INSTAGRAM',
+        'INSTAGRAM_STORIES',
+        'FACEBOOK',
+        'TIKTOK',
+        'YOUTUBE',
+      ])
+    )
+    .optional(),
+  ignorePause: z.boolean().optional().default(true),
+});
+
 export function createSchedulerRouter() {
   const router = Router();
   router.use(requireAuth);
 
   router.get('/queue', validate({ query: listQueueSchema }), handleListQueue);
   router.post('/schedule', validate({ body: scheduleSchema }), handleScheduleContent);
+  router.post('/generate-week', validate({ body: generateWeekSchema }), handleGenerateWeek);
   router.post('/jobs/:jobId/cancel', handleCancelJob);
   router.post('/jobs/:jobId/retry', handleRetryJob);
   router.post('/run-now', handleRunQueueNow);

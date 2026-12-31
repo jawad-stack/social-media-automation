@@ -11,6 +11,7 @@ import {
 } from '../../utils/errors.js';
 import { formatCopyReadyPost, sanitizeContentForClient } from '../content/content.service.js';
 import { recordActivity } from '../logs/logs.service.js';
+import { normalizeAccountScheduleConfig } from '../scheduler/scheduler.config.js';
 import { buildAuthorizationUrl, createLinkedInClient, LinkedInApiError } from './linkedin.client.js';
 
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -47,6 +48,10 @@ export function sanitizeAccountForClient(account) {
 
   return {
     ...safeAccount,
+    effectiveScheduleConfig: normalizeAccountScheduleConfig(
+      safeAccount.platform,
+      safeAccount.scheduleConfig
+    ),
     isTokenExpired: expiresAtMs ? expiresAtMs <= now : false,
     expiresInDays,
     hasRefreshToken: Boolean(_ref),

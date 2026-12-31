@@ -1,3 +1,5 @@
+import { MIN_PLATFORM_GAP_HOURS } from './scheduler.config.js';
+
 /**
  * Utilities for converting wall-clock schedules in an IANA timezone (e.g. Asia/Karachi)
  * into exact UTC Date instances without extra external timezone dependencies.
@@ -68,9 +70,10 @@ export function zonedWallClockToUtc({ year, month, day, hour, minute }, timeZone
 }
 
 /**
- * Calculate the next `count` open UTC schedule slots for a brand based on its
+ * Calculate the next `count` open UTC schedule slots for a brand/platform based on its
  * `postingDays` (0=Sun..6=Sat), `postingTime` ("HH:MM"), and `timezone`.
- * Guarantees at most one post per calendar day in `timezone`.
+ * Enforces both optional 1-post-per-day within the lane AND a minimum hour gap (`minGapHours`,
+ * default 6h) against all occupied timestamps on the same platform.
  */
 export function computeNextScheduleSlots({
   postingDays = [1, 3, 5],
@@ -79,6 +82,10 @@ export function computeNextScheduleSlots({
   fromDate = new Date(),
   count = 3,
   occupiedTimestamps = [],
+  occupiedGapTimestamps = [],
+  minGapHours = MIN_PLATFORM_GAP_HOURS,
+  fallbackHours = [],
+  enforceDailyLimit = true,
   lookaheadDays = 35,
 }) {
   if (!Array.isArray(postingDays) || postingDays.length === 0) {
@@ -89,15 +96,25 @@ export function computeNextScheduleSlots({
   const hour = Number(hourStr);
   const minute = Number(minuteStr);
   const allowedDays = new Set(postingDays);
+  const minGapMs = Math.max(0, Number(minGapHours) || 0) * 60 * 60 * 1000;
 
-  // Enforce strict 1-post-per-calendar-day limit in brand timezone
   const occupiedDayKeys = new Set(
     occupiedTimestamps.filter(Boolean).map((d) => getDateKeyInTimeZone(d, timezone))
   );
+  const occupiedInstants = [...occupiedTimestamps, ...occupiedGapTimestamps]
+    .filter(Boolean)
+    .map((d) => new Date(d).getTime())
+    .filter((ms) => Number.isFinite(ms));
+
+  const satisfiesMinGap = (candidateMs) => {
+    if (minGapMs <= 0) return true;
+    return occupiedInstants.every((existingMs) => Math.abs(candidateMs - existingMs) >= minGapMs);
+  };
 
   const slots = [];
   const startParts = getZonedParts(fromDate, timezone);
   const baseUtcDay = Date.UTC(startParts.year, startParts.month - 1, startParts.day);
+  const candidateHours = [hour, ...fallbackHours.filter((h) => Number.isInteger(h) && h !== hour)];
 
   for (let dayOffset = 0; dayOffset < lookaheadDays && slots.length < count; dayOffset += 1) {
     const probe = new Date(baseUtcDay + dayOffset * 24 * 60 * 60 * 1000);
@@ -108,14 +125,25 @@ export function computeNextScheduleSlots({
 
     if (!allowedDays.has(weekday)) continue;
 
-    const slotUtc = zonedWallClockToUtc({ year, month, day, hour, minute }, timezone);
-    if (slotUtc.getTime() <= fromDate.getTime() + 60 * 1000) continue;
+    for (const candidateHour of candidateHours) {
+      const candidateMinute = candidateHour === hour ? minute : 0;
+      const slotUtc = zonedWallClockToUtc(
+        { year, month, day, hour: candidateHour, minute: candidateMinute },
+        timezone
+      );
+      if (slotUtc.getTime() <= fromDate.getTime() + 60 * 1000) continue;
 
-    const dayKey = getDateKeyInTimeZone(slotUtc, timezone);
-    if (occupiedDayKeys.has(dayKey)) continue;
+      const dayKey = getDateKeyInTimeZone(slotUtc, timezone);
+      if (enforceDailyLimit && occupiedDayKeys.has(dayKey)) break;
+      if (!satisfiesMinGap(slotUtc.getTime())) continue;
 
-    slots.push(slotUtc);
-    occupiedDayKeys.add(dayKey);
+      slots.push(slotUtc);
+      occupiedInstants.push(slotUtc.getTime());
+      if (enforceDailyLimit) {
+        occupiedDayKeys.add(dayKey);
+      }
+      break;
+    }
   }
 
   return slots;

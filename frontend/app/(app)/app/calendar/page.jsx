@@ -158,7 +158,7 @@ export default function CalendarPage() {
             <option value="INSTAGRAM">Instagram</option>
             <option value="FACEBOOK">Facebook</option>
             <option value="TIKTOK">TikTok</option>
-            <option value="YOUTUBE">YouTube Shorts</option>
+            <option value="YOUTUBE">YouTube (Shorts &amp; Long-Form)</option>
           </select>
 
           <div className="inline-flex rounded-lg border border-slate-200 p-0.5">
@@ -218,7 +218,15 @@ export default function CalendarPage() {
                               PLATFORM_PILL[plat] || 'bg-slate-200 text-slate-700'
                             }`}
                           >
-                            {plat} · {post.contentType}
+                            {plat} ·{' '}
+                            {plat === 'YOUTUBE' &&
+                            (post.mediaAsset?.slideData?.aspectRatio === '16:9' ||
+                              Number(post.mediaAsset?.slideData?.estimatedDurationSec || 0) >= 90)
+                              ? 'LONG 16:9'
+                              : post.contentType === 'STORY' &&
+                                  post.mediaAsset?.slideData?.storyType === 'YOUTUBE_PROMO'
+                                ? 'YT PROMO'
+                                : post.contentType}
                           </span>
                           <Eye className="h-3 w-3 shrink-0 text-slate-400 group-hover:text-[#0a66c2]" />
                         </div>

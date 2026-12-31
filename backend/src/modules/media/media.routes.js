@@ -5,6 +5,7 @@ import { validate } from '../../middleware/validate.js';
 import {
   handleGenerateCarousel,
   handleGenerateGraphicCard,
+  handleGeneratePromoStoryFromVideo,
   handleGenerateVideo,
   handleGetCarouselSlide,
   handleGetMediaFile,
@@ -50,6 +51,11 @@ const uploadSchema = z.object({
   title: z.string().max(160).optional(),
 });
 
+const promoStoryFromVideoSchema = z.object({
+  videoContentId: z.string().min(1),
+  socialAccountId: z.string().optional(),
+});
+
 export function createMediaRouter() {
   const router = Router();
 
@@ -61,6 +67,11 @@ export function createMediaRouter() {
   router.post('/carousel/generate', validate({ body: carouselSchema }), handleGenerateCarousel);
   router.post('/graphic/generate', validate({ body: graphicSchema }), handleGenerateGraphicCard);
   router.post('/video/generate', validate({ body: videoSchema }), handleGenerateVideo);
+  router.post(
+    '/story/from-video',
+    validate({ body: promoStoryFromVideoSchema }),
+    handleGeneratePromoStoryFromVideo
+  );
   router.post('/upload', validate({ body: uploadSchema }), handleUploadImage);
   router.get('/:contentId/file', handleGetMediaFile);
   router.get('/:contentId/slide/:slideIndex', handleGetCarouselSlide);

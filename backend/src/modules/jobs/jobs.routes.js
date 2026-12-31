@@ -46,9 +46,11 @@ export function createJobsRouter() {
           error: { code: 'INVALID_DATE', message: 'Invalid optional now timestamp' },
         });
       }
-      const summary = await runWeeklyContentGenerationJob(
-        overrideNow ? { now: overrideNow } : {}
-      );
+      const summary = await runWeeklyContentGenerationJob({
+        ...(overrideNow ? { now: overrideNow } : {}),
+        ...(Array.isArray(req.body?.platforms) ? { platforms: req.body.platforms } : {}),
+        ...(req.body?.ignorePause ? { ignorePause: true } : {}),
+      });
       res.status(200).json({ success: true, data: summary });
     } catch (error) {
       next(error);

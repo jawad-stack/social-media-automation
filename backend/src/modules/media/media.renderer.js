@@ -608,12 +608,17 @@ export function renderStoryCardPngBuffer({
       : authorSubtitle || 'Technology & Automation Solutions';
 
   const storyType = story?.storyType || 'QUICK_TIP';
-  const modeLabel =
-    storyType === 'POLL'
+  const isYouTubePromo = storyType === 'YOUTUBE_PROMO';
+  const modeLabel = isYouTubePromo
+    ? 'NEW YOUTUBE VIDEO'
+    : storyType === 'POLL'
       ? 'COMMUNITY POLL'
       : storyType === 'BEHIND_THE_SCENES'
         ? 'BEHIND THE SCENES'
         : 'QUICK TIP';
+  const badgeColor = isYouTubePromo ? '#EF4444' : palette.emerald;
+  const ctaFillColor = isYouTubePromo ? '#EF4444' : palette.emerald;
+  const ctaTextColor = isYouTubePromo ? '#FFFFFF' : '#04150e';
   const eyebrow = sanitizePdfText(story?.eyebrow || 'ENGINEERING NOTE').toUpperCase();
 
   const headlineLines = tokenizeHighlightedLines(
@@ -681,8 +686,8 @@ export function renderStoryCardPngBuffer({
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
       <rect width="1080" height="1920" fill="${palette.bg}" />
-      <rect x="88" y="180" width="320" height="44" rx="22" fill="${palette.surface}" stroke="${palette.emerald}" stroke-width="2" />
-      <text x="248" y="209" text-anchor="middle" fill="${palette.emerald}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="800" letter-spacing="2.5">${escapeXml(
+      <rect x="88" y="180" width="340" height="44" rx="22" fill="${palette.surface}" stroke="${badgeColor}" stroke-width="2" />
+      <text x="258" y="209" text-anchor="middle" fill="${badgeColor}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="800" letter-spacing="2.5">${escapeXml(
         modeLabel
       )}</text>
       <text x="88" y="280" fill="${palette.cyan}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="3">${escapeXml(
@@ -691,8 +696,8 @@ export function renderStoryCardPngBuffer({
       ${headlineSvg}
       ${bodySvg}
       ${optionsSvg}
-      <rect x="88" y="1510" width="${ctaWidth}" height="68" rx="16" fill="${palette.emerald}" />
-      <text x="${88 + ctaWidth / 2}" y="1553" text-anchor="middle" fill="#04150e" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" font-weight="800" letter-spacing="1.8">${escapeXml(
+      <rect x="88" y="1510" width="${ctaWidth}" height="68" rx="16" fill="${ctaFillColor}" />
+      <text x="${88 + ctaWidth / 2}" y="1553" text-anchor="middle" fill="${ctaTextColor}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" font-weight="800" letter-spacing="1.8">${escapeXml(
         ctaPill
       )}</text>
       <line x1="88" y1="1685" x2="992" y2="1685" stroke="${palette.divider}" stroke-width="2" />

@@ -81,6 +81,8 @@ export const api = {
     apiRequest('/media/graphic/generate', { method: 'POST', body: JSON.stringify(body) }),
   generateVideo: (body) =>
     apiRequest('/media/video/generate', { method: 'POST', body: JSON.stringify(body) }),
+  generatePromoStoryFromVideo: (body) =>
+    apiRequest('/media/story/from-video', { method: 'POST', body: JSON.stringify(body) }),
   uploadImage: (body) =>
     apiRequest('/media/upload', { method: 'POST', body: JSON.stringify(body) }),
   mediaFileUrl: (contentId, download = false) =>
@@ -114,6 +116,8 @@ export const api = {
   cancelJob: (jobId) => apiRequest(`/scheduler/jobs/${jobId}/cancel`, { method: 'POST' }),
   retryJob: (jobId) => apiRequest(`/scheduler/jobs/${jobId}/retry`, { method: 'POST' }),
   runQueueNow: () => apiRequest('/scheduler/run-now', { method: 'POST' }),
+  generateWeekSchedule: (body = {}) =>
+    apiRequest('/scheduler/generate-week', { method: 'POST', body: JSON.stringify(body) }),
 
   // Social Accounts & OAuth (LinkedIn + Meta)
   listAccounts: () => apiRequest('/accounts'),
@@ -131,6 +135,11 @@ export const api = {
     apiRequest(`/accounts/${id}/auto-schedule`, {
       method: 'PATCH',
       body: JSON.stringify({ autoScheduleEnabled }),
+    }),
+  setAccountScheduleConfig: (id, scheduleConfig) =>
+    apiRequest(`/accounts/${id}/schedule-config`, {
+      method: 'PATCH',
+      body: JSON.stringify(scheduleConfig),
     }),
 
   // Engagement Assistant

@@ -2,10 +2,19 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Building2, Link2, RefreshCw, ShieldCheck, Unlink, User } from 'lucide-react';
+import {
+  Building2,
+  CalendarPlus,
+  Link2,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Unlink,
+  User,
+} from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
 import StatusBadge from '@/components/StatusBadge';
-import { formatDateTime } from '@/lib/formatters';
+import { formatDateTime, WEEKDAY_NAMES } from '@/lib/formatters';
 import { api } from '@/services/api';
 
 function AccountsInner() {
@@ -18,6 +27,9 @@ function AccountsInner() {
   const [metaStatus, setMetaStatus] = useState(null);
   const [tiktokStatus, setTiktokStatus] = useState(null);
   const [youtubeStatus, setYoutubeStatus] = useState(null);
+  const [scheduleForms, setScheduleForms] = useState({});
+  const [savingScheduleId, setSavingScheduleId] = useState('');
+  const [schedulingNow, setSchedulingNow] = useState('');
   const [message, setMessage] = useState('');
 
   async function loadAccounts() {
@@ -27,10 +39,104 @@ function AccountsInner() {
       api.getTikTokStatus().catch(() => null),
       api.getYouTubeStatus().catch(() => null),
     ]);
-    setAccounts(accRes.accounts || []);
+    const list = accRes.accounts || [];
+    setAccounts(list);
+    const cfgMap = {};
+    for (const acc of list) {
+      cfgMap[acc.id] = { ...(acc.effectiveScheduleConfig || acc.scheduleConfig || {}) };
+    }
+    setScheduleForms(cfgMap);
     if (mRes) setMetaStatus(mRes);
     if (tRes) setTiktokStatus(tRes);
     if (yRes) setYoutubeStatus(yRes);
+  }
+
+  function updateScheduleField(accountId, key, value) {
+    setScheduleForms((prev) => ({
+      ...prev,
+      [accountId]: { ...(prev[accountId] || {}), [key]: value },
+    }));
+  }
+
+  function toggleScheduleDay(accountId, key, dayIdx) {
+    const current = scheduleForms[accountId]?.[key] || [];
+    const next = current.includes(dayIdx)
+      ? current.filter((d) => d !== dayIdx)
+      : [...current, dayIdx].sort((a, b) => a - b);
+    if (next.length > 0) {
+      updateScheduleField(accountId, key, next);
+    }
+  }
+
+  async function handleSaveScheduleConfig(acc) {
+    const cfg = scheduleForms[acc.id];
+    if (!cfg) return;
+    setSavingScheduleId(acc.id);
+    setMessage('');
+    try {
+      const payload =
+        acc.platform === 'YOUTUBE'
+          ? {
+              minGapHours: Math.max(6, Number(cfg.minGapHours) || 6),
+              shortsEnabled: cfg.shortsEnabled !== false,
+              shortsPostsPerWeek: Number(cfg.shortsPostsPerWeek) || 6,
+              shortsPostingDays: cfg.shortsPostingDays || [1, 2, 3, 4, 5, 6],
+              shortsPostingTime: cfg.shortsPostingTime || '11:00',
+              longFormEnabled: cfg.longFormEnabled !== false,
+              longFormPostsPerWeek: Number(cfg.longFormPostsPerWeek) || 2,
+              longFormDays: cfg.longFormDays || [3, 0],
+              longFormTime: cfg.longFormTime || '19:00',
+              longFormDurationSec: Number(cfg.longFormDurationSec) || 150,
+              longFormRenderEngine: cfg.longFormRenderEngine || 'BANG_MOTION',
+              shareLongFormToIgStory: cfg.shareLongFormToIgStory !== false,
+            }
+          : {
+              minGapHours: Math.max(6, Number(cfg.minGapHours) || 6),
+              shortsPostsPerWeek: Number(cfg.shortsPostsPerWeek) || 6,
+              shortsPostingDays: cfg.shortsPostingDays || [1, 2, 3, 4, 5, 6],
+              shortsPostingTime: cfg.shortsPostingTime || '15:00',
+            };
+      await api.setAccountScheduleConfig(acc.id, payload);
+      await loadAccounts();
+      setMessage(
+        `Saved ${acc.platform} cadence settings (>=${payload.minGapHours}h same-platform upload gap enforced).`
+      );
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setSavingScheduleId('');
+    }
+  }
+
+  async function handleRunWeekSchedule(mode) {
+    setSchedulingNow(mode);
+    setMessage('');
+    try {
+      const body =
+        mode === 'TT_YT'
+          ? { platforms: ['TIKTOK', 'YOUTUBE', 'INSTAGRAM_STORIES'], ignorePause: true }
+          : { ignorePause: true };
+      const res = await api.generateWeekSchedule(body);
+      const parts = [];
+      for (const m of res?.metaAccounts || []) {
+        const longCount = m.longForm?.scheduled ? ` + ${m.longForm.scheduled} Long-Form` : '';
+        const storyCount = m.stories?.scheduled ? ` + ${m.stories.scheduled} IG Stories` : '';
+        if (m.scheduled || m.longForm?.scheduled || m.stories?.scheduled) {
+          parts.push(
+            `${m.platform}: ${m.scheduled || 0} scheduled${m.reused ? ` (${m.reused} reused)` : ''}${longCount}${storyCount}`
+          );
+        }
+      }
+      setMessage(
+        parts.length
+          ? `Autopilot scheduled -> ${parts.join(' | ')}`
+          : 'Weekly schedule check completed (all active slots already filled).'
+      );
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setSchedulingNow('');
+    }
   }
 
   useEffect(() => {
@@ -123,6 +229,44 @@ function AccountsInner() {
           {message}
         </div>
       )}
+
+      {/* Weekly Cross-Platform Cadence Actions */}
+      <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Cross-Platform Autopilot Cadence (6h Min Platform Gap)
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Short-Form Reels/Shorts/TikToks reuse the shared weekly video &amp; topic pool (5–7/wk,
+              min 6h between same-platform uploads). YouTube Long-Form publishes on configurable fixed
+              days &amp; auto-creates Instagram Promo Stories.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleRunWeekSchedule('TT_YT')}
+              disabled={Boolean(schedulingNow)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a66c2] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#004182] disabled:opacity-60"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {schedulingNow === 'TT_YT'
+                ? 'Scheduling TikTok & YouTube...'
+                : 'Schedule TikTok & YouTube Now'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRunWeekSchedule('ALL')}
+              disabled={Boolean(schedulingNow)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <CalendarPlus className="h-3.5 w-3.5" />
+              {schedulingNow === 'ALL' ? 'Filling All...' : 'Fill Full Week (All Platforms)'}
+            </button>
+          </div>
+        </div>
+      </div>
 
       {/* Meta (Facebook Pages & Instagram Business) Connect Banner */}
       <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
@@ -310,8 +454,8 @@ function AccountsInner() {
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
                   {isYouTubeConnected
-                    ? `${activeYouTube.capabilityReason || 'YouTube Shorts upload ready.'}`
-                    : 'Connect your YouTube channel to auto-publish your 3 shared 9:16 Bang Motion videos/week as YouTube Shorts.'}
+                    ? `${activeYouTube.capabilityReason || 'YouTube upload ready.'}`
+                    : 'Connect your YouTube channel to auto-publish 5–7 YouTube Shorts/wk + 2 configurable Long-Form (16:9) videos/wk.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -477,6 +621,214 @@ function AccountsInner() {
                   </dd>
                 </div>
               </dl>
+
+              {(isTikTok || isYouTube) && scheduleForms[acc.id] && (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold text-slate-900">
+                      {isYouTube
+                        ? 'YouTube Shorts + Long-Form Fixed Schedule'
+                        : 'TikTok Short-Form Cadence'}
+                    </h3>
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      Min {scheduleForms[acc.id].minGapHours || 6}h gap enforced
+                    </span>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                        Short-Form Posts / Week (5–7)
+                      </label>
+                      <select
+                        value={scheduleForms[acc.id].shortsPostsPerWeek || 6}
+                        onChange={(e) => {
+                          const count = Number(e.target.value);
+                          updateScheduleField(acc.id, 'shortsPostsPerWeek', count);
+                          if (count >= 7) {
+                            updateScheduleField(acc.id, 'shortsPostingDays', [0, 1, 2, 3, 4, 5, 6]);
+                          }
+                        }}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <option value={5}>5 Shorts / week</option>
+                        <option value={6}>6 Shorts / week (Mon–Sat)</option>
+                        <option value={7}>7 Shorts / week (Daily)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                        Shorts Time (24h)
+                      </label>
+                      <input
+                        type="time"
+                        value={scheduleForms[acc.id].shortsPostingTime || (isYouTube ? '11:00' : '15:00')}
+                        onChange={(e) =>
+                          updateScheduleField(acc.id, 'shortsPostingTime', e.target.value)
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                      Short-Form Days
+                    </label>
+                    <div className="flex flex-wrap gap-1">
+                      {WEEKDAY_NAMES.map((dayName, idx) => {
+                        const active = (scheduleForms[acc.id].shortsPostingDays || []).includes(idx);
+                        return (
+                          <button
+                            key={dayName}
+                            type="button"
+                            onClick={() =>
+                              toggleScheduleDay(acc.id, 'shortsPostingDays', idx)
+                            }
+                            className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                              active
+                                ? 'border-[#0a66c2] bg-blue-50 text-[#0a66c2]'
+                                : 'border-slate-200 bg-white text-slate-600'
+                            }`}
+                          >
+                            {dayName.slice(0, 3)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {isYouTube && (
+                    <div className="space-y-3 border-t border-slate-200 pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={scheduleForms[acc.id].longFormEnabled !== false}
+                            onChange={(e) =>
+                              updateScheduleField(acc.id, 'longFormEnabled', e.target.checked)
+                            }
+                          />
+                          YouTube Long-Form (16:9 Widescreen)
+                        </label>
+                        <label className="flex items-center gap-1.5 text-[11px] font-medium text-pink-700">
+                          <input
+                            type="checkbox"
+                            checked={scheduleForms[acc.id].shareLongFormToIgStory !== false}
+                            onChange={(e) =>
+                              updateScheduleField(
+                                acc.id,
+                                'shareLongFormToIgStory',
+                                e.target.checked
+                              )
+                            }
+                          />
+                          Auto-share to IG Stories
+                        </label>
+                      </div>
+
+                      {scheduleForms[acc.id].longFormEnabled !== false && (
+                        <>
+                          <div className="grid gap-2.5 sm:grid-cols-3">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                                Long Videos / Week
+                              </label>
+                              <select
+                                value={scheduleForms[acc.id].longFormPostsPerWeek || 2}
+                                onChange={(e) =>
+                                  updateScheduleField(
+                                    acc.id,
+                                    'longFormPostsPerWeek',
+                                    Number(e.target.value)
+                                  )
+                                }
+                                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                              >
+                                <option value={1}>1 / week</option>
+                                <option value={2}>2 / week (Recommended)</option>
+                                <option value={3}>3 / week</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                                Fixed Release Time
+                              </label>
+                              <input
+                                type="time"
+                                value={scheduleForms[acc.id].longFormTime || '19:00'}
+                                onChange={(e) =>
+                                  updateScheduleField(acc.id, 'longFormTime', e.target.value)
+                                }
+                                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                                Style &amp; Length
+                              </label>
+                              <select
+                                value={scheduleForms[acc.id].longFormRenderEngine || 'BANG_MOTION'}
+                                onChange={(e) =>
+                                  updateScheduleField(
+                                    acc.id,
+                                    'longFormRenderEngine',
+                                    e.target.value
+                                  )
+                                }
+                                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                              >
+                                <option value="BANG_MOTION">Bang Motion (150s)</option>
+                                <option value="CARTOON_3D">Cartoon 3D Diorama</option>
+                                <option value="REMOTION">Remotion Explainer</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                              Fixed Long-Form Days (default Wed &amp; Sun)
+                            </label>
+                            <div className="flex flex-wrap gap-1">
+                              {WEEKDAY_NAMES.map((dayName, idx) => {
+                                const active = (scheduleForms[acc.id].longFormDays || []).includes(
+                                  idx
+                                );
+                                return (
+                                  <button
+                                    key={dayName}
+                                    type="button"
+                                    onClick={() => toggleScheduleDay(acc.id, 'longFormDays', idx)}
+                                    className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                                      active
+                                        ? 'border-red-600 bg-red-50 text-red-700'
+                                        : 'border-slate-200 bg-white text-slate-600'
+                                    }`}
+                                  >
+                                    {dayName.slice(0, 3)}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleSaveScheduleConfig(acc)}
+                      disabled={savingScheduleId === acc.id}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      {savingScheduleId === acc.id ? 'Saving...' : 'Save Cadence'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
                 <button

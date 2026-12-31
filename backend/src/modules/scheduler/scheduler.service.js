@@ -3,7 +3,23 @@ import { getPrisma } from '../../config/prisma.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors.js';
 import { cloneContentForDestination, sanitizeContentForClient } from '../content/content.service.js';
 import { recordActivity } from '../logs/logs.service.js';
+import { MIN_PLATFORM_GAP_HOURS, MIN_PLATFORM_GAP_MS } from './scheduler.config.js';
 import { computeNextScheduleSlots, getDateKeyInTimeZone } from './scheduler.timezone.js';
+
+function getVideoAspectRatio(item) {
+  const ratio = item?.mediaAsset?.slideData?.aspectRatio;
+  if (ratio === '16:9' || ratio === '9:16') return ratio;
+  if (Number(item?.mediaAsset?.slideData?.estimatedDurationSec || 0) >= 90) return '16:9';
+  return null;
+}
+
+function findMinGapViolation(occupiedItems, targetDate, minGapMs = MIN_PLATFORM_GAP_MS) {
+  const targetMs = targetDate.getTime();
+  return occupiedItems.find((item) => {
+    const existingMs = item?.scheduledAt ? new Date(item.scheduledAt).getTime() : NaN;
+    return Number.isFinite(existingMs) && Math.abs(targetMs - existingMs) < minGapMs;
+  });
+}
 
 /**
  * Schedule an existing Content item (or clone and schedule simultaneously across multiple
@@ -53,9 +69,18 @@ export async function scheduleContentItem(
         'TIKTOK_VIDEO_REQUIRED'
       );
     }
+    if (
+      ordered.some((a) => a.platform === 'YOUTUBE') &&
+      sourceContent.mediaAsset?.assetType !== 'SHORT_VIDEO_MP4'
+    ) {
+      throw new BadRequestError(
+        'YouTube Shorts require a Short Video Reel (MP4) before scheduling.',
+        'YOUTUBE_VIDEO_REQUIRED'
+      );
+    }
 
-    // Pre-check same-day conflicts cleanly before creating sibling clones
-    if (scheduledAt && !confirmSameDay) {
+    // Pre-check minimum 6-hour same-platform gap & same-day conflicts before creating clones
+    if (scheduledAt) {
       const targetDate = new Date(scheduledAt);
       if (Number.isNaN(targetDate.getTime())) {
         throw new BadRequestError('Invalid scheduledAt timestamp', 'INVALID_SCHEDULE_TIME');
@@ -66,20 +91,41 @@ export async function scheduleContentItem(
           brandId: sourceContent.brandId,
           id: { not: sourceContent.id },
           socialAccountId: { in: ordered.map((a) => a.id) },
+          contentType: sourceContent.contentType === 'STORY' ? 'STORY' : { not: 'STORY' },
           status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
           scheduledAt: { not: null },
         },
-        select: { title: true, scheduledAt: true, socialAccountId: true },
+        select: {
+          title: true,
+          scheduledAt: true,
+          socialAccountId: true,
+          mediaAsset: { select: { slideData: true } },
+        },
       });
-      const sameDayMatch = conflictItems.find(
-        (item) => getDateKeyInTimeZone(item.scheduledAt, sourceContent.brand.timezone) === targetDayKey
-      );
-      if (sameDayMatch) {
-        const conflictAcc = byId.get(sameDayMatch.socialAccountId);
+
+      const minGapMatch = findMinGapViolation(conflictItems, targetDate);
+      if (minGapMatch) {
+        const conflictAcc = byId.get(minGapMatch.socialAccountId);
+        const nextAllowed = new Date(
+          new Date(minGapMatch.scheduledAt).getTime() + MIN_PLATFORM_GAP_MS
+        ).toISOString();
         throw new ConflictError(
-          `${conflictAcc?.accountName || sourceContent.brand.name} already has a post ("${sameDayMatch.title}") scheduled on ${targetDayKey}. Confirm to schedule anyway.`,
-          'SAME_DAY_CONFLICT'
+          `Minimum ${MIN_PLATFORM_GAP_HOURS}-hour gap required between uploads on ${conflictAcc?.platform || 'the same platform'} ("${minGapMatch.title}" at ${new Date(minGapMatch.scheduledAt).toISOString()}; earliest valid time after it: ${nextAllowed}).`,
+          'PLATFORM_MIN_GAP_CONFLICT'
         );
+      }
+
+      if (!confirmSameDay) {
+        const sameDayMatch = conflictItems.find(
+          (item) => getDateKeyInTimeZone(item.scheduledAt, sourceContent.brand.timezone) === targetDayKey
+        );
+        if (sameDayMatch) {
+          const conflictAcc = byId.get(sameDayMatch.socialAccountId);
+          throw new ConflictError(
+            `${conflictAcc?.accountName || sourceContent.brand.name} already has a post ("${sameDayMatch.title}") scheduled on ${targetDayKey}. Confirm to schedule anyway.`,
+            'SAME_DAY_CONFLICT'
+          );
+        }
       }
     }
 
@@ -189,7 +235,12 @@ export async function scheduleContentItem(
       status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
       scheduledAt: { not: null },
     },
-    select: { id: true, title: true, scheduledAt: true },
+    select: {
+      id: true,
+      title: true,
+      scheduledAt: true,
+      mediaAsset: { select: { slideData: true } },
+    },
   });
 
   let targetDate;
@@ -199,10 +250,32 @@ export async function scheduleContentItem(
       throw new BadRequestError('Invalid scheduledAt timestamp', 'INVALID_SCHEDULE_TIME');
     }
 
+    const nearConflict = !isStoryLane ? findMinGapViolation(occupied, targetDate) : null;
+    if (nearConflict) {
+      const nextAllowed = new Date(
+        new Date(nearConflict.scheduledAt).getTime() + MIN_PLATFORM_GAP_MS
+      ).toISOString();
+      throw new ConflictError(
+        `Minimum ${MIN_PLATFORM_GAP_HOURS}-hour gap required between uploads on ${targetPlatform} to prevent spam flags or view cannibalization. "${nearConflict.title}" is scheduled at ${new Date(nearConflict.scheduledAt).toISOString()}; earliest valid time after it is ${nextAllowed}.`,
+        'PLATFORM_MIN_GAP_CONFLICT'
+      );
+    }
+
     const targetDayKey = getDateKeyInTimeZone(targetDate, content.brand.timezone);
-    const sameDayPost = occupied.find(
-      (item) => getDateKeyInTimeZone(item.scheduledAt, content.brand.timezone) === targetDayKey
-    );
+    const newRatio = getVideoAspectRatio(content);
+    const sameDayPost = occupied.find((item) => {
+      if (getDateKeyInTimeZone(item.scheduledAt, content.brand.timezone) !== targetDayKey) {
+        return false;
+      }
+      // Allow YouTube 9:16 Short + 16:9 Long-Form on the same calendar day once >= 6h gap passed above
+      if (targetPlatform === 'YOUTUBE' && newRatio) {
+        const existingRatio = getVideoAspectRatio(item);
+        if (existingRatio && existingRatio !== newRatio) {
+          return false;
+        }
+      }
+      return true;
+    });
 
     if (sameDayPost && !confirmSameDay) {
       throw new ConflictError(
@@ -216,6 +289,7 @@ export async function scheduleContentItem(
       postingTime: content.brand.postingTime,
       timezone: content.brand.timezone,
       occupiedTimestamps: occupied.map((r) => r.scheduledAt),
+      minGapHours: isStoryLane ? 0 : MIN_PLATFORM_GAP_HOURS,
       count: 1,
     });
 

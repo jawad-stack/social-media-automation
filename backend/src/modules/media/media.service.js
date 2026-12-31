@@ -310,6 +310,160 @@ export async function generateInstagramStoryPost(
 }
 
 /**
+ * Create a 1080x1920 vertical 9:16 Instagram Promo Story card derived directly from a
+ * YouTube video (typically 16:9 Long-Form) with zero extra AI token cost.
+ */
+export async function generateInstagramPromoStoryFromVideo(
+  userId,
+  { videoContentId, socialAccountId },
+  deps = {}
+) {
+  const prisma = deps.prisma || getPrisma();
+  const videoContent = await prisma.content.findFirst({
+    where: { id: videoContentId, brand: { userId } },
+    include: { brand: true, mediaAsset: true },
+  });
+
+  if (!videoContent) {
+    throw new NotFoundError('Source video content not found', 'CONTENT_NOT_FOUND');
+  }
+
+  let targetAccountId = socialAccountId || null;
+  if (targetAccountId && prisma.socialAccount?.findFirst) {
+    const acc = await prisma.socialAccount.findFirst({
+      where: { id: targetAccountId, userId, platform: 'INSTAGRAM' },
+    });
+    if (!acc) targetAccountId = null;
+  }
+  if (!targetAccountId && prisma.socialAccount?.findMany) {
+    const igAccs = await prisma.socialAccount.findMany({
+      where: { userId, platform: 'INSTAGRAM', connectionStatus: 'CONNECTED' },
+      orderBy: { createdAt: 'asc' },
+    });
+    targetAccountId = igAccs[0]?.id || null;
+  }
+
+  const brand = videoContent.brand;
+  const videoSlide =
+    videoContent.mediaAsset?.slideData && typeof videoContent.mediaAsset.slideData === 'object'
+      ? videoContent.mediaAsset.slideData
+      : {};
+  const scenes = Array.isArray(videoSlide.scenes) ? videoSlide.scenes : [];
+  const takeawayBullets = scenes
+    .slice(0, 2)
+    .map((s) => (s?.headline || s?.keyPoint || '').trim())
+    .filter(Boolean);
+
+  const youtubeUrl = videoContent.externalPostUrl || null;
+  const headline = String(videoSlide.videoTitle || videoContent.title || 'New YouTube Deep Dive').slice(
+    0,
+    65
+  );
+  const firstBodySentence = String(
+    videoContent.hook || videoSlide.subtitle || videoContent.body || ''
+  )
+    .replace(/https?:\/\/\S+/gi, '')
+    .trim()
+    .slice(0, 175);
+
+  const story = {
+    title: `IG Promo Story: ${headline}`.slice(0, 120),
+    storyType: 'YOUTUBE_PROMO',
+    eyebrow: videoSlide.aspectRatio === '16:9' ? 'FULL YOUTUBE DEEP DIVE' : 'NEW ON YOUTUBE',
+    headline,
+    highlightPhrase: String(videoSlide.highlightPhrase || '').trim() || headline.split(' ').slice(-2).join(' '),
+    body: firstBodySentence || 'Full engineering breakdown now live on YouTube.',
+    pollOptions:
+      takeawayBullets.length >= 2
+        ? takeawayBullets
+        : [
+            takeawayBullets[0] || 'Architecture walkthrough & code trade-offs',
+            youtubeUrl ? 'Full breakdown live — link in bio / YouTube' : 'Watch full episode on YouTube channel',
+          ],
+    ctaPill: 'WATCH FULL VIDEO ON YOUTUBE',
+    contentPillar: videoContent.contentPillar || 'YouTube Deep Dive',
+    hashtags: Array.isArray(videoContent.hashtags) ? videoContent.hashtags.slice(0, 5) : [],
+    reasoning: `Cross-platform Instagram Story promotion for YouTube video ${videoContent.id}`,
+    promotedContentId: videoContent.id,
+    youtubeUrl,
+  };
+
+  const pngBuffer = renderStoryCardPngBuffer({
+    story,
+    brandName: brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name,
+    authorSubtitle: brand.description,
+    brandType: brand.brandType,
+  });
+
+  const promoCaption = [
+    `New YouTube Deep Dive: ${headline}`,
+    firstBodySentence,
+    youtubeUrl ? `Watch full video: ${youtubeUrl}` : 'Watch the full episode on my YouTube channel (link in bio).',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const created = await prisma.$transaction(async (tx) => {
+    const content = await tx.content.create({
+      data: {
+        brandId: brand.id,
+        socialAccountId: targetAccountId,
+        targetPlatform: 'INSTAGRAM',
+        title: story.title,
+        hook: story.headline,
+        body: promoCaption,
+        hashtags: story.hashtags,
+        contentPillar: story.contentPillar,
+        contentType: 'STORY',
+        language: videoContent.language || 'EN',
+        status: 'DRAFT',
+        aiGenerated: true,
+        aiModel: 'cross-promo-story-builder',
+        aiReasoning: story.reasoning,
+        contentHash: computeContentHash(`${story.headline} ${videoContent.id}`),
+      },
+    });
+
+    const asset = await tx.mediaAsset.create({
+      data: {
+        contentId: content.id,
+        assetType: 'GRAPHIC_CARD_PNG',
+        title: story.headline,
+        fileName: slugifyFileName(`yt-promo-${story.headline}`, 'png'),
+        mimeType: 'image/png',
+        sizeBytes: pngBuffer.length,
+        slideData: story,
+        binaryData: pngBuffer,
+      },
+    });
+
+    return { content, asset };
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'YOUTUBE_PROMO_STORY_CREATED',
+      entityType: 'Content',
+      entityId: created.content.id,
+      metadata: {
+        promotedContentId: videoContent.id,
+        brandId: brand.id,
+        sizeBytes: pngBuffer.length,
+      },
+    },
+    prisma
+  );
+
+  return {
+    item: {
+      ...sanitizeContentForClient(created.content),
+      mediaAsset: sanitizeAssetMetadata(created.asset),
+    },
+  };
+}
+
+/**
  * Generate a 100% free vertical 9:16 AI Short Video / Reel (script + voiceover + H.264/AAC MP4)
  * and persist Content (VIDEO) + MediaAsset (SHORT_VIDEO_MP4).
  * When `async: true`, returns immediately (HTTP 202) after creating storyboard + placeholder asset

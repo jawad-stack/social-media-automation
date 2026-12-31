@@ -5,6 +5,7 @@ import { validateMetaAccountConnection } from '../meta/meta.service.js';
 import { validateTikTokAccountConnection } from '../tiktok/tiktok.service.js';
 import { validateYouTubeAccountConnection } from '../youtube/youtube.service.js';
 import { recordActivity } from '../logs/logs.service.js';
+import { normalizeAccountScheduleConfig } from '../scheduler/scheduler.config.js';
 
 export async function listSocialAccounts(userId, prisma = getPrisma()) {
   const accounts = await prisma.socialAccount.findMany({
@@ -106,6 +107,45 @@ export async function updateAccountAutoSchedule(
       entityType: 'SocialAccount',
       entityId: accountId,
       metadata: { platform: existing.platform, autoScheduleEnabled: Boolean(autoScheduleEnabled) },
+    },
+    prisma
+  );
+
+  return sanitizeAccountForClient(updated);
+}
+
+export async function updateAccountScheduleConfig(
+  userId,
+  accountId,
+  scheduleConfig,
+  prisma = getPrisma()
+) {
+  const existing = await prisma.socialAccount.findFirst({
+    where: { id: accountId, userId },
+  });
+  if (!existing) {
+    throw new NotFoundError('Social account not found', 'ACCOUNT_NOT_FOUND');
+  }
+
+  const normalized = normalizeAccountScheduleConfig(existing.platform, {
+    ...(existing.scheduleConfig && typeof existing.scheduleConfig === 'object'
+      ? existing.scheduleConfig
+      : {}),
+    ...(scheduleConfig || {}),
+  });
+
+  const updated = await prisma.socialAccount.update({
+    where: { id: accountId },
+    data: { scheduleConfig: normalized },
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'SOCIAL_ACCOUNT_SCHEDULE_CONFIG_UPDATED',
+      entityType: 'SocialAccount',
+      entityId: accountId,
+      metadata: { platform: existing.platform, scheduleConfig: normalized },
     },
     prisma
   );

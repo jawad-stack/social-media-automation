@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Bookmark,
   Check,
@@ -46,11 +47,13 @@ function formatPlatformLabel(platform) {
 }
 
 export default function PostPreviewModal({ item, onClose }) {
+  const router = useRouter();
   const [fullItem, setFullItem] = useState(item || null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [activeTab, setActiveTab] = useState('look'); // 'look' | 'details'
   const [slideIdx, setSlideIdx] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [creatingStory, setCreatingStory] = useState(false);
 
   useEffect(() => {
     setFullItem(item || null);
@@ -106,6 +109,20 @@ export default function PostPreviewModal({ item, onClose }) {
     await navigator.clipboard.writeText(fullCopyText);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  }
+
+  async function handleShareVideoToIgStory() {
+    if (!fullItem?.id || creatingStory) return;
+    setCreatingStory(true);
+    try {
+      const res = await api.generatePromoStoryFromVideo({ videoContentId: fullItem.id });
+      if (res?.item?.id) {
+        onClose?.();
+        router.push(`/app/studio?contentId=${res.item.id}`);
+      }
+    } finally {
+      setCreatingStory(false);
+    }
   }
 
   function renderVisualMedia() {
@@ -651,16 +668,29 @@ export default function PostPreviewModal({ item, onClose }) {
             </button>
 
             {asset && !isVideoRendering && !isVideoFailed && asset.sizeBytes > 0 && (
-              <a
-                href={api.mediaFileUrl(fullItem.id, true)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download{' '}
-                {isCarousel ? 'PDF' : isVideo ? 'MP4' : 'Image'}
-              </a>
+              <>
+                {isVideo && (
+                  <button
+                    type="button"
+                    onClick={handleShareVideoToIgStory}
+                    disabled={creatingStory}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-pink-200 bg-pink-50 px-3 py-1.5 text-xs font-medium text-pink-700 hover:bg-pink-100 disabled:opacity-60"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    {creatingStory ? 'Creating IG Story...' : 'Share to IG Story'}
+                  </button>
+                )}
+                <a
+                  href={api.mediaFileUrl(fullItem.id, true)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download{' '}
+                  {isCarousel ? 'PDF' : isVideo ? 'MP4' : 'Image'}
+                </a>
+              </>
             )}
           </div>
 

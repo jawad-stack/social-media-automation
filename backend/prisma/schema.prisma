@@ -152,6 +152,7 @@ model SocialAccount {
   connectionStatus      ConnectionStatus @default(DISCONNECTED)
   publishingEnabled     Boolean          @default(false)
   autoScheduleEnabled   Boolean          @default(true)
+  scheduleConfig        Json?
   capabilityReason      String?
   lastValidatedAt       DateTime?
   createdAt             DateTime         @default(now())

@@ -9,11 +9,16 @@ import { recordActivity } from '../logs/logs.service.js';
 import {
   generateCarouselPost,
   generateGraphicCardPost,
+  generateInstagramPromoStoryFromVideo,
   generateInstagramStoryPost,
   generateShortVideoPost,
 } from '../media/media.service.js';
 import { discoverTopicsForBrand } from '../research/research.service.js';
-import { computeNextScheduleSlots } from '../scheduler/scheduler.timezone.js';
+import {
+  MIN_PLATFORM_GAP_HOURS,
+  normalizeAccountScheduleConfig,
+} from '../scheduler/scheduler.config.js';
+import { computeNextScheduleSlots, getDateKeyInTimeZone } from '../scheduler/scheduler.timezone.js';
 import { scheduleContentItem } from '../scheduler/scheduler.service.js';
 import { runWeeklyPortfolioBlogGenerationJob } from '../blog-autopilot/blogAutopilot.service.js';
 
@@ -88,55 +93,143 @@ function buildSharedWeeklyTopicPool(brand, availableIdeas = []) {
     }
   }
 
-  return pool.slice(0, 8);
+  return pool.slice(0, 12);
+}
+
+function isLongFormVideoContent(item) {
+  const slide = item?.mediaAsset?.slideData;
+  return (
+    slide?.aspectRatio === '16:9' || Number(slide?.estimatedDurationSec || 0) >= 90
+  );
+}
+
+function takeNextReusableVideo(sharedPool, accountId) {
+  if (!sharedPool?.videos?.length) return null;
+  const candidate = sharedPool.videos.find(
+    (entry) => entry?.contentId && !entry.usedByAccountIds?.has(accountId)
+  );
+  if (!candidate) return null;
+  if (!candidate.usedByAccountIds) {
+    candidate.usedByAccountIds = new Set();
+  }
+  candidate.usedByAccountIds.add(accountId);
+  return candidate;
+}
+
+async function seedSharedPoolFromExistingContent(prisma, brand, sharedPool, now, weekAhead) {
+  if (!prisma.content?.findMany || !sharedPool || sharedPool.seededFromDb) return;
+  sharedPool.seededFromDb = true;
+  const lookbackStart = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const existingBrandItems = await prisma.content.findMany({
+    where: {
+      brandId: brand.id,
+      contentType: 'VIDEO',
+      scheduledAt: { gte: lookbackStart, lte: weekAhead },
+      status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
+    },
+    include: { mediaAsset: true },
+    orderBy: { scheduledAt: 'asc' },
+  });
+
+  for (const item of existingBrandItems || []) {
+    const asset = item?.mediaAsset;
+    if (asset?.assetType !== 'SHORT_VIDEO_MP4') continue;
+    const isLong = isLongFormVideoContent(item);
+    if (isLong) {
+      if (!sharedPool.longFormVideos.some((v) => v.contentId === item.id)) {
+        sharedPool.longFormVideos.push({
+          contentId: item.id,
+          topic: item.title,
+          scheduledAt: item.scheduledAt,
+          accountId: item.socialAccountId,
+          shareToIgStory: true,
+        });
+      }
+      continue;
+    }
+
+    const rootId = asset.slideData?.sharedFromContentId || item.id;
+    let entry = sharedPool.videos.find((v) => v.contentId === rootId);
+    if (!entry) {
+      entry = {
+        contentId: rootId,
+        topic: item.title,
+        pillar: item.contentPillar,
+        usedByAccountIds: new Set(),
+      };
+      sharedPool.videos.push(entry);
+    }
+    if (item.socialAccountId) {
+      entry.usedByAccountIds.add(item.socialAccountId);
+    }
+  }
 }
 
 function getMetaAccountWeeklyPlan(metaAccount, hostBrand) {
   const isPersonal = hostBrand.brandType === 'PERSONAL';
   const isInstagram = metaAccount.platform === 'INSTAGRAM';
   const isFacebook = metaAccount.platform === 'FACEBOOK';
+  const cfg = normalizeAccountScheduleConfig(metaAccount.platform, metaAccount.scheduleConfig, hostBrand);
 
   if (isPersonal && isInstagram) {
     return {
-      targetPerWeek: 5,
-      postingDays: [1, 2, 3, 5, 6],
-      postingTime: '09:30',
+      targetPerWeek: cfg.feedPostsPerWeek || 5,
+      postingDays: cfg.postingDays || [1, 2, 3, 5, 6],
+      postingTime: cfg.postingTime || '09:30',
       rotation: INSTAGRAM_PERSONAL_FEED_ROTATION,
       carouselSlideCount: 5,
       includeDailyStories: true,
+      storiesPerWeek: cfg.storiesPerWeek || 7,
+      storyPostingTime: cfg.storyPostingTime || '14:00',
+      minGapHours: cfg.minGapHours || MIN_PLATFORM_GAP_HOURS,
     };
   }
 
   if (isPersonal && isFacebook) {
     return {
-      targetPerWeek: 6,
-      postingDays: [1, 2, 3, 4, 5, 6],
-      postingTime: '11:00',
+      targetPerWeek: cfg.postsPerWeek || 6,
+      postingDays: cfg.postingDays || [1, 2, 3, 4, 5, 6],
+      postingTime: cfg.postingTime || '11:00',
       rotation: FACEBOOK_PERSONAL_ROTATION,
       carouselSlideCount: 5,
       includeDailyStories: false,
+      minGapHours: cfg.minGapHours || MIN_PLATFORM_GAP_HOURS,
     };
   }
 
   if (isPersonal && metaAccount.platform === 'TIKTOK') {
+    const targetPerWeek = cfg.shortsPostsPerWeek || 6;
     return {
-      targetPerWeek: 3,
-      postingDays: [2, 3, 6],
-      postingTime: '15:00',
-      rotation: TIKTOK_PERSONAL_ROTATION,
+      targetPerWeek,
+      postingDays: cfg.shortsPostingDays || (targetPerWeek >= 7 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6]),
+      postingTime: cfg.shortsPostingTime || '15:00',
+      rotation: Array.from({ length: targetPerWeek }, () => 'VIDEO'),
       carouselSlideCount: 5,
       includeDailyStories: false,
+      minGapHours: cfg.minGapHours || MIN_PLATFORM_GAP_HOURS,
     };
   }
 
   if (isPersonal && metaAccount.platform === 'YOUTUBE') {
+    const shortsCount = cfg.shortsPostsPerWeek || 6;
     return {
-      targetPerWeek: 3,
-      postingDays: [2, 4, 6],
-      postingTime: '17:00',
-      rotation: YOUTUBE_PERSONAL_ROTATION,
+      shortsEnabled: cfg.shortsEnabled !== false,
+      targetPerWeek: cfg.shortsEnabled === false ? 0 : shortsCount,
+      postingDays: cfg.shortsPostingDays || (shortsCount >= 7 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6]),
+      postingTime: cfg.shortsPostingTime || '11:00',
+      rotation: Array.from({ length: shortsCount }, () => 'VIDEO'),
       carouselSlideCount: 5,
       includeDailyStories: false,
+      minGapHours: cfg.minGapHours || MIN_PLATFORM_GAP_HOURS,
+      longForm: {
+        enabled: cfg.longFormEnabled !== false,
+        postsPerWeek: cfg.longFormPostsPerWeek || 2,
+        days: cfg.longFormDays || [3, 0],
+        time: cfg.longFormTime || '19:00',
+        durationSec: cfg.longFormDurationSec || 150,
+        renderEngine: cfg.longFormRenderEngine || 'BANG_MOTION',
+        shareLongFormToIgStory: cfg.shareLongFormToIgStory !== false,
+      },
     };
   }
 
@@ -147,6 +240,7 @@ function getMetaAccountWeeklyPlan(metaAccount, hostBrand) {
     rotation: isInstagram ? INSTAGRAM_FORMAT_ROTATION : META_WEEKLY_FORMAT_ROTATION,
     carouselSlideCount: 5,
     includeDailyStories: false,
+    minGapHours: MIN_PLATFORM_GAP_HOURS,
   };
 }
 
@@ -191,6 +285,11 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
   const prisma = deps.prisma || getPrisma();
   const now = deps.now || new Date();
   const weekAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const targetPlatforms =
+    Array.isArray(deps.platforms) && deps.platforms.length > 0
+      ? new Set(deps.platforms.map((p) => String(p).toUpperCase()))
+      : null;
+  const ignorePause = Boolean(deps.ignorePause);
 
   const brands = await prisma.brand.findMany({
     where: { isActive: true },
@@ -202,15 +301,38 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
   const sharedByUser = new Map();
   const getSharedPool = (userId) => {
     if (!sharedByUser.has(userId)) {
-      sharedByUser.set(userId, { topics: [], videos: [], carousels: [] });
+      sharedByUser.set(userId, {
+        topics: [],
+        videos: [],
+        carousels: [],
+        longFormVideos: [],
+        seededFromDb: false,
+      });
     }
     return sharedByUser.get(userId);
   };
 
   for (const brand of brands) {
     const sharedPool = brand.brandType === 'PERSONAL' ? getSharedPool(brand.userId) : null;
+    if (sharedPool) {
+      await seedSharedPoolFromExistingContent(prisma, brand, sharedPool, now, weekAhead);
+    }
+
+    if (targetPlatforms && !targetPlatforms.has('LINKEDIN')) {
+      if (sharedPool && sharedPool.topics.length === 0) {
+        const seedIdeas = await prisma.contentIdea.findMany({
+          where: { brandId: brand.id, status: { in: ['NEW', 'APPROVED'] } },
+          orderBy: [{ relevanceScore: 'desc' }, { createdAt: 'desc' }],
+          take: 6,
+        });
+        sharedPool.topics = buildSharedWeeklyTopicPool(brand, seedIdeas);
+      }
+      summary.push({ brandSlug: brand.slug, needed: 0, created: 0, skipped: 'FILTERED_PLATFORM' });
+      continue;
+    }
+
     // Respect brand-level auto-schedule start/resume date (e.g., Personal paused until next Sunday)
-    if (brand.autoScheduleStartAt && now < new Date(brand.autoScheduleStartAt)) {
+    if (!ignorePause && brand.autoScheduleStartAt && now < new Date(brand.autoScheduleStartAt)) {
       summary.push({
         brandSlug: brand.slug,
         needed: 0,
@@ -327,7 +449,14 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
             );
             createdContentId = res.item.id;
             if (sharedPool) {
-              sharedPool.videos.push({ contentId: res.item.id, topic: focusTopic, pillar });
+              sharedPool.videos.push({
+                contentId: res.item.id,
+                topic: focusTopic,
+                pillar,
+                usedByAccountIds: new Set(
+                  brand.defaultAccountId ? [brand.defaultAccountId] : []
+                ),
+              });
             }
           } catch (mediaErr) {
             if (mediaErr instanceof AIQuotaExhaustedError) throw mediaErr;
@@ -483,8 +612,161 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Process Instagram before Facebook, TikTok & YouTube so shared Reels generated during Instagram feed pass
-    // are ready for zero-token cloning on Facebook, TikTok, and YouTube Shorts!
+    // Pre-pass: generate YouTube Long-Form (2/wk on fixed configurable days/times) BEFORE Instagram Stories
+    // so IG daily Stories automatically promote newly scheduled YouTube deep-dives and YouTube Shorts enforces >=6h gap!
+    const longFormSummaryByAccountId = new Map();
+    const resolveHostBrand = (metaAccount) => {
+      const isPersonalNamed =
+        metaAccount.platform === 'TIKTOK' ||
+        metaAccount.platform === 'YOUTUBE' ||
+        metaAccount.accountType === 'PERSONAL' ||
+        /jawad/i.test(metaAccount.accountName || '');
+      return isPersonalNamed
+        ? brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'PERSONAL') ||
+            brands.find((b) => b.userId === metaAccount.userId)
+        : brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'COMPANY') ||
+            brands.find((b) => b.userId === metaAccount.userId) ||
+            brands[0];
+    };
+
+    for (const metaAccount of connectedMetaAccounts) {
+      if (defaultIds.has(metaAccount.id)) continue;
+      if (metaAccount.platform !== 'YOUTUBE') continue;
+      if (targetPlatforms && !targetPlatforms.has('YOUTUBE')) continue;
+
+      const hostBrand = resolveHostBrand(metaAccount);
+      if (!hostBrand) continue;
+      if (!ignorePause && hostBrand.autoScheduleStartAt && now < new Date(hostBrand.autoScheduleStartAt)) {
+        continue;
+      }
+
+      const sharedPool = hostBrand.brandType === 'PERSONAL' ? getSharedPool(hostBrand.userId) : null;
+      if (sharedPool) {
+        await seedSharedPoolFromExistingContent(prisma, hostBrand, sharedPool, now, weekAhead);
+        if (sharedPool.topics.length === 0) {
+          sharedPool.topics = buildSharedWeeklyTopicPool(hostBrand, []);
+        }
+      }
+
+      const metaPlan = getMetaAccountWeeklyPlan(metaAccount, hostBrand);
+      if (!metaPlan.longForm?.enabled) continue;
+
+      const existingYtWeek = await prisma.content.findMany({
+        where: {
+          socialAccountId: metaAccount.id,
+          contentType: { not: 'STORY' },
+          scheduledAt: { gte: now, lte: weekAhead },
+          status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED'] },
+        },
+        include: { mediaAsset: { select: { slideData: true } } },
+      });
+      const existingLongOnly = (existingYtWeek || []).filter(isLongFormVideoContent);
+      const existingShortOnly = (existingYtWeek || []).filter((p) => !isLongFormVideoContent(p));
+      const neededLong = Math.max(0, metaPlan.longForm.postsPerWeek - existingLongOnly.length);
+      const longResult = {
+        needed: neededLong,
+        created: 0,
+        scheduled: 0,
+        days: metaPlan.longForm.days,
+        time: metaPlan.longForm.time,
+      };
+
+      if (neededLong > 0) {
+        const occupiedAllYt = await prisma.content.findMany({
+          where: {
+            socialAccountId: metaAccount.id,
+            contentType: { not: 'STORY' },
+            status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED'] },
+            scheduledAt: { not: null },
+          },
+          include: { mediaAsset: { select: { slideData: true } } },
+        });
+        const occupiedLongTimestamps = (occupiedAllYt || [])
+          .filter(isLongFormVideoContent)
+          .map((o) => o.scheduledAt);
+        const occupiedShortTimestamps = (occupiedAllYt || [])
+          .filter((p) => !isLongFormVideoContent(p))
+          .map((o) => o.scheduledAt);
+
+        const longSlots = computeNextScheduleSlots({
+          postingDays: metaPlan.longForm.days,
+          postingTime: metaPlan.longForm.time,
+          timezone: hostBrand.timezone || 'Asia/Karachi',
+          fromDate: now,
+          count: neededLong,
+          occupiedTimestamps: occupiedLongTimestamps,
+          occupiedGapTimestamps: occupiedShortTimestamps.length ? occupiedShortTimestamps : existingShortOnly.map((p) => p.scheduledAt),
+          minGapHours: metaPlan.minGapHours,
+          fallbackHours: [19, 20, 21, 9, 10],
+        });
+
+        const useAsyncRemotion = shouldUseAsyncRemotionVideo(deps);
+        const pillarsYt = hostBrand.contentPillars?.length ? hostBrand.contentPillars : [undefined];
+
+        for (let i = 0; i < longSlots.length; i += 1) {
+          const slot = longSlots[i];
+          const topicOffset = 6 + i;
+          const sharedEntry =
+            sharedPool?.topics?.length > 0
+              ? sharedPool.topics[topicOffset % sharedPool.topics.length]
+              : null;
+          const focusTopic = sharedEntry?.topic;
+          const pillar = pillarsYt[(i + 1) % pillarsYt.length];
+          try {
+            const res = await generateShortVideoPost(
+              hostBrand.userId,
+              {
+                brandId: hostBrand.id,
+                socialAccountId: metaAccount.id,
+                pillar,
+                topic: focusTopic,
+                targetDurationSec: metaPlan.longForm.durationSec,
+                aspectRatio: '16:9',
+                language: 'EN',
+                renderEngine: useAsyncRemotion ? metaPlan.longForm.renderEngine : 'FFMPEG_LOCAL',
+                async: useAsyncRemotion,
+              },
+              { ...deps, prisma }
+            );
+            longResult.created += 1;
+            await scheduleContentItem(
+              hostBrand.userId,
+              {
+                contentId: res.item.id,
+                socialAccountId: metaAccount.id,
+                scheduledAt: slot.toISOString(),
+                confirmSameDay: false,
+              },
+              prisma
+            );
+            longResult.scheduled += 1;
+            if (sharedPool) {
+              sharedPool.longFormVideos.push({
+                contentId: res.item.id,
+                topic: focusTopic || res.item.title,
+                scheduledAt: slot,
+                accountId: metaAccount.id,
+                shareToIgStory: metaPlan.longForm.shareLongFormToIgStory,
+              });
+            }
+          } catch (error) {
+            if (error instanceof AIQuotaExhaustedError) {
+              anyQuotaExhausted = true;
+              break;
+            }
+            logger.warn('YouTube Long-Form weekly slot generation failed', {
+              accountName: metaAccount.accountName,
+              error: error.message,
+            });
+          }
+        }
+      }
+      longFormSummaryByAccountId.set(metaAccount.id, longResult);
+      if (anyQuotaExhausted) break;
+    }
+
+    // Main order: Instagram first -> Facebook -> TikTok -> YouTube Shorts so shared 9:16 Reels
+    // cascade across platforms with minimum extra renders and >= 6h platform gaps.
     connectedMetaAccounts.sort((a, b) => {
       const rank = { INSTAGRAM: 0, FACEBOOK: 1, TIKTOK: 2, YOUTUBE: 3 };
       return (rank[a.platform] ?? 9) - (rank[b.platform] ?? 9);
@@ -492,20 +774,19 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
 
     for (const metaAccount of connectedMetaAccounts) {
       if (defaultIds.has(metaAccount.id)) continue;
-      const isPersonalNamed =
-        metaAccount.platform === 'TIKTOK' ||
-        metaAccount.platform === 'YOUTUBE' ||
-        metaAccount.accountType === 'PERSONAL' ||
-        /jawad/i.test(metaAccount.accountName || '');
-      const hostBrand = isPersonalNamed
-        ? brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'PERSONAL') ||
-          brands.find((b) => b.userId === metaAccount.userId)
-        : brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'COMPANY') ||
-          brands.find((b) => b.userId === metaAccount.userId) ||
-          brands[0];
+      if (anyQuotaExhausted) break;
+
+      const allowAccountFeed = !targetPlatforms || targetPlatforms.has(metaAccount.platform);
+      const allowIgStoryOnly =
+        metaAccount.platform === 'INSTAGRAM' &&
+        targetPlatforms &&
+        (targetPlatforms.has('INSTAGRAM_STORIES') || targetPlatforms.has('YOUTUBE'));
+      if (!allowAccountFeed && !allowIgStoryOnly) continue;
+
+      const hostBrand = resolveHostBrand(metaAccount);
       if (!hostBrand) continue;
 
-      if (hostBrand.autoScheduleStartAt && now < new Date(hostBrand.autoScheduleStartAt)) {
+      if (!ignorePause && hostBrand.autoScheduleStartAt && now < new Date(hostBrand.autoScheduleStartAt)) {
         metaAccountsSummary.push({
           platform: metaAccount.platform,
           accountName: metaAccount.accountName,
@@ -523,17 +804,26 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       }
 
       const metaPlan = getMetaAccountWeeklyPlan(metaAccount, hostBrand);
-      const existingMetaWeek = await prisma.content.findMany({
-        where: {
-          socialAccountId: metaAccount.id,
-          contentType: { not: 'STORY' },
-          scheduledAt: { gte: now, lte: weekAhead },
-          status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED'] },
-        },
-        select: { contentType: true },
-      });
+      const existingMetaWeekRaw = allowAccountFeed
+        ? await prisma.content.findMany({
+            where: {
+              socialAccountId: metaAccount.id,
+              contentType: { not: 'STORY' },
+              scheduledAt: { gte: now, lte: weekAhead },
+              status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED'] },
+            },
+            select: { contentType: true, scheduledAt: true, mediaAsset: { select: { slideData: true } } },
+          })
+        : [];
 
-      const neededMeta = Math.max(0, metaPlan.targetPerWeek - existingMetaWeek.length);
+      const existingMetaWeek =
+        metaAccount.platform === 'YOUTUBE'
+          ? existingMetaWeekRaw.filter((p) => !isLongFormVideoContent(p))
+          : existingMetaWeekRaw;
+
+      const neededMeta = allowAccountFeed
+        ? Math.max(0, metaPlan.targetPerWeek - existingMetaWeek.length)
+        : 0;
       let feedResult = {
         platform: metaAccount.platform,
         accountName: metaAccount.accountName,
@@ -542,17 +832,24 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
         scheduled: 0,
         reused: 0,
         formats: [],
+        ...(longFormSummaryByAccountId.has(metaAccount.id)
+          ? { longForm: longFormSummaryByAccountId.get(metaAccount.id) }
+          : {}),
       };
 
       const pillarsMeta = hostBrand.contentPillars?.length ? hostBrand.contentPillars : [undefined];
-      const recentMetaPosts = await prisma.content.findMany({
-        where: { brandId: hostBrand.id },
-        select: { id: true, title: true, hook: true, body: true, contentHash: true },
-        orderBy: { createdAt: 'desc' },
-        take: 25,
-      });
+      const recentMetaPosts = allowAccountFeed
+        ? await prisma.content.findMany({
+            where: { brandId: hostBrand.id },
+            select: { id: true, title: true, hook: true, body: true, contentHash: true },
+            orderBy: { createdAt: 'desc' },
+            take: 25,
+          })
+        : [];
 
-      if (neededMeta === 0) {
+      if (!allowAccountFeed) {
+        feedResult.skipped = 'STORIES_PROMO_ONLY';
+      } else if (neededMeta === 0) {
         feedResult.skipped = 'WEEK_ALREADY_FILLED';
       } else {
         const occupiedMeta = await prisma.content.findMany({
@@ -562,8 +859,17 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
             status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED'] },
             scheduledAt: { not: null },
           },
-          select: { scheduledAt: true },
+          select: { scheduledAt: true, mediaAsset: { select: { slideData: true } } },
         });
+
+        const occupiedForLane =
+          metaAccount.platform === 'YOUTUBE'
+            ? (occupiedMeta || []).filter((o) => !isLongFormVideoContent(o)).map((o) => o.scheduledAt)
+            : (occupiedMeta || []).map((o) => o.scheduledAt);
+        const occupiedForGap =
+          metaAccount.platform === 'YOUTUBE'
+            ? (occupiedMeta || []).filter(isLongFormVideoContent).map((o) => o.scheduledAt)
+            : [];
 
         const metaSlots = computeNextScheduleSlots({
           postingDays: metaPlan.postingDays,
@@ -571,7 +877,11 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
           timezone: hostBrand.timezone || 'Asia/Karachi',
           fromDate: now,
           count: neededMeta,
-          occupiedTimestamps: occupiedMeta.map((o) => o.scheduledAt),
+          occupiedTimestamps: occupiedForLane,
+          occupiedGapTimestamps: occupiedForGap,
+          minGapHours: metaPlan.minGapHours,
+          fallbackHours:
+            metaAccount.platform === 'YOUTUBE' ? [11, 10, 8, 12, 14, 17, 20, 21] : [],
         });
 
         const isInstagram = metaAccount.platform === 'INSTAGRAM';
@@ -585,7 +895,6 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
 
         const useAsyncRemotion = shouldUseAsyncRemotionVideo(deps);
         const preferredPersonalEngine = hostBrand.brandType === 'PERSONAL' ? 'BANG_MOTION' : 'REMOTION';
-        let videoCursor = 0;
         let carouselCursor = 0;
 
         for (let i = 0; i < metaSlots.length; i += 1) {
@@ -601,8 +910,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
 
           try {
             if (fmt === 'VIDEO') {
-              const reusable = sharedPool?.videos?.[videoCursor];
-              videoCursor += 1;
+              const reusable = takeNextReusableVideo(sharedPool, metaAccount.id);
               if (reusable?.contentId) {
                 const sourceFull = await prisma.content.findFirst({
                   where: { id: reusable.contentId },
@@ -634,7 +942,12 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
                 );
                 contentId = res.item.id;
                 if (sharedPool) {
-                  sharedPool.videos.push({ contentId: res.item.id, topic: focusTopic, pillar });
+                  sharedPool.videos.push({
+                    contentId: res.item.id,
+                    topic: focusTopic,
+                    pillar,
+                    usedByAccountIds: new Set([metaAccount.id]),
+                  });
                 }
               }
             } else if (fmt === 'CAROUSEL') {
@@ -765,9 +1078,10 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
             scheduledAt: { gte: now, lte: weekAhead },
             status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED'] },
           },
-          select: { contentType: true },
+          select: { contentType: true, mediaAsset: { select: { slideData: true } } },
         });
-        const neededStories = Math.max(0, 7 - existingStoriesWeek.length);
+        const storiesTarget = metaPlan.storiesPerWeek || 7;
+        const neededStories = Math.max(0, storiesTarget - existingStoriesWeek.length);
         const storySummary = { needed: neededStories, created: 0, scheduled: 0, storyTypes: [] };
 
         if (neededStories > 0) {
@@ -783,18 +1097,87 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
 
           const storySlots = computeNextScheduleSlots({
             postingDays: [0, 1, 2, 3, 4, 5, 6],
-            postingTime: '14:00',
+            postingTime: metaPlan.storyPostingTime || '14:00',
             timezone: hostBrand.timezone || 'Asia/Karachi',
             fromDate: now,
             count: neededStories,
             occupiedTimestamps: occupiedStories.map((o) => o.scheduledAt),
+            minGapHours: 0,
           });
 
-          for (let s = 0; s < storySlots.length; s += 1) {
+          const promotedIds = new Set(
+            (existingStoriesWeek || [])
+              .map((s) => s?.mediaAsset?.slideData?.promotedContentId)
+              .filter(Boolean)
+          );
+          const unpromotedLongForm = (sharedPool?.longFormVideos || []).filter(
+            (lf) =>
+              lf?.contentId &&
+              lf.shareToIgStory !== false &&
+              !promotedIds.has(lf.contentId)
+          );
+          const tz = hostBrand.timezone || 'Asia/Karachi';
+
+          // Reserve matching release-day slots for YouTube Long-Form Promo Stories first
+          const slotAssignments = storySlots.map((s) => ({ slot: s, promo: null }));
+          for (const lf of unpromotedLongForm) {
+            const lfDayKey = lf.scheduledAt ? getDateKeyInTimeZone(lf.scheduledAt, tz) : null;
+            let slotIdx = lfDayKey
+              ? slotAssignments.findIndex(
+                  (a) => !a.promo && getDateKeyInTimeZone(a.slot, tz) === lfDayKey
+                )
+              : -1;
+            if (slotIdx === -1) {
+              slotIdx = slotAssignments.findIndex((a) => !a.promo);
+            }
+            if (slotIdx !== -1) {
+              slotAssignments[slotIdx].promo = lf;
+            }
+          }
+
+          let regularCursor = 0;
+          for (let s = 0; s < slotAssignments.length; s += 1) {
+            const { slot, promo } = slotAssignments[s];
+            if (!allowAccountFeed && !promo) continue;
+
+            if (promo) {
+              storySummary.storyTypes.push('YOUTUBE_PROMO');
+              try {
+                const storyRes = await generateInstagramPromoStoryFromVideo(
+                  hostBrand.userId,
+                  {
+                    videoContentId: promo.contentId,
+                    socialAccountId: metaAccount.id,
+                  },
+                  { ...deps, prisma }
+                );
+                storySummary.created += 1;
+                await scheduleContentItem(
+                  hostBrand.userId,
+                  {
+                    contentId: storyRes.item.id,
+                    socialAccountId: metaAccount.id,
+                    scheduledAt: slot.toISOString(),
+                    confirmSameDay: false,
+                  },
+                  prisma
+                );
+                storySummary.scheduled += 1;
+              } catch (storyErr) {
+                logger.warn('YouTube Long-Form promo IG Story failed', {
+                  accountName: metaAccount.accountName,
+                  promotedContentId: promo.contentId,
+                  error: storyErr.message,
+                });
+              }
+              continue;
+            }
+
             const storyType =
               INSTAGRAM_STORY_ROTATION[
-                (existingStoriesWeek.length + s) % INSTAGRAM_STORY_ROTATION.length
+                (existingStoriesWeek.length + regularCursor) % INSTAGRAM_STORY_ROTATION.length
               ];
+            regularCursor += 1;
             const sharedEntry =
               sharedPool?.topics?.length > 0
                 ? sharedPool.topics[s % sharedPool.topics.length]
@@ -820,7 +1203,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
                 {
                   contentId: storyRes.item.id,
                   socialAccountId: metaAccount.id,
-                  scheduledAt: storySlots[s].toISOString(),
+                  scheduledAt: slot.toISOString(),
                   confirmSameDay: false,
                 },
                 prisma
@@ -849,7 +1232,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
   }
 
   let portfolioBlogs = { sites: [] };
-  if (!anyQuotaExhausted && prisma.personalSiteConfig) {
+  if (!anyQuotaExhausted && !targetPlatforms && prisma.personalSiteConfig) {
     try {
       portfolioBlogs = await runWeeklyPortfolioBlogGenerationJob(deps);
     } catch (error) {

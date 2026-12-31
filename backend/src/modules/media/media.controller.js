@@ -2,6 +2,7 @@ import {
   attachUploadedImageToContent,
   generateCarouselPost,
   generateGraphicCardPost,
+  generateInstagramPromoStoryFromVideo,
   generateShortVideoPost,
   getAuthenticatedMediaSlidePng,
   getMediaAssetFile,
@@ -59,6 +60,15 @@ export async function handleGenerateCarousel(req, res, next) {
 export async function handleGenerateGraphicCard(req, res, next) {
   try {
     const result = await generateGraphicCardPost(req.user.id, req.body);
+    res.status(201).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleGeneratePromoStoryFromVideo(req, res, next) {
+  try {
+    const result = await generateInstagramPromoStoryFromVideo(req.user.id, req.body);
     res.status(201).json({ success: true, data: result });
   } catch (error) {
     next(error);

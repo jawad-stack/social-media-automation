@@ -284,3 +284,432 @@ test('YouTube client uploads 16:9 long-form video (>8MB) via multi-chunk PUT wit
   assert.equal(published.externalPostUrl, 'https://www.youtube.com/watch?v=ytLongId99');
   assert.doesNotMatch(initBody.snippet.description, /#Shorts/i);
 });
+
+test('scheduler enforces minimum 6-hour same-platform gap while allowing YouTube Short + Long-Form >=6h apart', async () => {
+  const { scheduleContentItem } = await import('../src/modules/scheduler/scheduler.service.js');
+  const { computeNextScheduleSlots } = await import('../src/modules/scheduler/scheduler.timezone.js');
+
+  const occupied = [
+    {
+      id: 'cnt-yt-short-1',
+      title: 'Morning Short',
+      scheduledAt: new Date('2027-01-06T06:00:00.000Z'), // 11:00 PKT
+      mediaAsset: { slideData: { aspectRatio: '9:16', estimatedDurationSec: 45 } },
+    },
+  ];
+  const createdJobs = [];
+  const makePrisma = (newRatio) => ({
+    $transaction: async (fn) => fn(makePrisma(newRatio)),
+    content: {
+      findFirst: async () => ({
+        id: 'cnt-yt-new',
+        brandId: 'b-1',
+        socialAccountId: 'acc-yt-1',
+        targetPlatform: 'YOUTUBE',
+        contentType: 'VIDEO',
+        status: 'DRAFT',
+        brand: { id: 'b-1', userId: 'u-1', name: 'Personal', timezone: 'Asia/Karachi' },
+        socialAccount: { id: 'acc-yt-1', userId: 'u-1', platform: 'YOUTUBE' },
+        mediaAsset: {
+          id: 'med-yt-new',
+          assetType: 'SHORT_VIDEO_MP4',
+          slideData: {
+            aspectRatio: newRatio,
+            estimatedDurationSec: newRatio === '16:9' ? 150 : 45,
+          },
+        },
+      }),
+      findMany: async () => occupied,
+      update: async ({ data }) => ({ id: 'cnt-yt-new', ...data }),
+    },
+    socialAccount: {
+      findFirst: async () => ({ id: 'acc-yt-1', userId: 'u-1', platform: 'YOUTUBE' }),
+    },
+    publishingJob: {
+      updateMany: async () => ({ count: 0 }),
+      create: async ({ data }) => {
+        createdJobs.push(data);
+        return { id: `job-${createdJobs.length}`, ...data };
+      },
+    },
+    activityLog: { create: async () => ({}) },
+  });
+
+  // 14:30 PKT is only 3.5h after 11:00 PKT -> must reject with PLATFORM_MIN_GAP_CONFLICT even with confirmSameDay=true
+  await assert.rejects(
+    () =>
+      scheduleContentItem(
+        'u-1',
+        {
+          contentId: 'cnt-yt-new',
+          scheduledAt: '2027-01-06T09:30:00.000Z',
+          confirmSameDay: true,
+        },
+        makePrisma('16:9')
+      ),
+    (err) => err.code === 'PLATFORM_MIN_GAP_CONFLICT'
+  );
+
+  // 19:00 PKT (14:00Z) is 8h after 11:00 PKT -> Long-Form 16:9 coexists on same day cleanly without conflict
+  const okLong = await scheduleContentItem(
+    'u-1',
+    {
+      contentId: 'cnt-yt-new',
+      scheduledAt: '2027-01-06T14:00:00.000Z',
+      confirmSameDay: false,
+    },
+    makePrisma('16:9')
+  );
+  assert.equal(okLong.content.status, 'SCHEDULED');
+
+  // Auto-slot computation with fallbackHours slides conflicting Wed Short to >=6h away from 14:00 PKT
+  const wedLong = new Date('2027-01-06T09:00:00.000Z'); // 14:00 PKT
+  const computed = computeNextScheduleSlots({
+    postingDays: [3],
+    postingTime: '11:00',
+    timezone: 'Asia/Karachi',
+    fromDate: new Date('2027-01-05T18:00:00.000Z'),
+    count: 1,
+    occupiedTimestamps: [],
+    occupiedGapTimestamps: [wedLong],
+    minGapHours: 6,
+    fallbackHours: [8, 20, 21],
+  });
+  assert.equal(computed.length, 1);
+  assert.ok(Math.abs(computed[0].getTime() - wedLong.getTime()) >= 6 * 60 * 60 * 1000);
+});
+
+test('weekly job schedules 6 TikTok Shorts, 6 YouTube Shorts + 2 configurable Long-Form + 2 auto IG Promo Stories with 6h gap & reuse', async () => {
+  const { runWeeklyContentGenerationJob } = await import('../src/modules/jobs/jobs.service.js');
+  const { generateInstagramPromoStoryFromVideo } = await import(
+    '../src/modules/media/media.service.js'
+  );
+  const { updateAccountScheduleConfig } = await import('../src/modules/accounts/accounts.service.js');
+
+  const createdContents = [];
+  const createdAssets = [];
+  const createdJobs = [];
+  let seq = 0;
+
+  const personalBrand = {
+    id: 'b-personal',
+    slug: 'personal-linkedin',
+    name: 'Personal LinkedIn',
+    description: 'Senior Full-Stack & AI Engineer',
+    userId: 'u-1',
+    brandType: 'PERSONAL',
+    defaultAccountId: 'acc-li',
+    isActive: true,
+    autoScheduleStartAt: null,
+    postsPerWeek: 4,
+    postingDays: [1, 3, 5, 6],
+    postingTime: '13:00',
+    timezone: 'Asia/Karachi',
+    contentPillars: ['Backend Architecture', 'AI Agents'],
+    topics: ['Node.js', 'Next.js', 'TypeScript', 'PostgreSQL', 'AI Agents', 'Remotion'],
+    hashtags: ['#SoftwareEngineering'],
+  };
+
+  const accounts = [
+    { id: 'acc-li', userId: 'u-1', platform: 'LINKEDIN', accountName: 'Muhammad Jawad Iqbal', connectionStatus: 'CONNECTED', publishingEnabled: true, autoScheduleEnabled: true },
+    { id: 'acc-ig', userId: 'u-1', platform: 'INSTAGRAM', accountName: '@jawadiqbal362', connectionStatus: 'CONNECTED', publishingEnabled: true, autoScheduleEnabled: true },
+    { id: 'acc-fb', userId: 'u-1', platform: 'FACEBOOK', accountName: 'Jawad Iqbal Official', connectionStatus: 'CONNECTED', publishingEnabled: true, autoScheduleEnabled: true },
+    { id: 'acc-tt', userId: 'u-1', platform: 'TIKTOK', accountName: 'Jawad TikTok', connectionStatus: 'CONNECTED', publishingEnabled: true, autoScheduleEnabled: true, scheduleConfig: { shortsPostsPerWeek: 6, shortsPostingDays: [1, 2, 3, 4, 5, 6], shortsPostingTime: '15:00', minGapHours: 6 } },
+    {
+      id: 'acc-yt',
+      userId: 'u-1',
+      platform: 'YOUTUBE',
+      accountName: 'Jawad YouTube',
+      connectionStatus: 'CONNECTED',
+      publishingEnabled: true,
+      autoScheduleEnabled: true,
+      scheduleConfig: {
+        shortsPostsPerWeek: 6,
+        shortsPostingDays: [1, 2, 3, 4, 5, 6],
+        shortsPostingTime: '11:00',
+        longFormEnabled: true,
+        longFormPostsPerWeek: 2,
+        longFormDays: [3, 0],
+        longFormTime: '19:00',
+        longFormDurationSec: 150,
+        shareLongFormToIgStory: true,
+        minGapHours: 6,
+      },
+    },
+  ];
+
+  const mockAiClient = {
+    models: {
+      generateContent: async ({ config }) => {
+        const idx = ++seq;
+        const props = config?.responseJsonSchema?.properties || {};
+        if (props.slides) {
+          return {
+            text: JSON.stringify({
+              title: `Carousel ${idx}`,
+              hook: `Opening carousel hook ${idx}`,
+              body: `Carousel body ${idx} for production teams building scalable software.`.repeat(2),
+              hashtags: ['#Backend'],
+              contentPillar: 'Backend Architecture',
+              eyebrow: 'ENGINEERING',
+              carouselTitle: `Rule ${idx}`,
+              highlightPhrase: 'Rule',
+              subtitle: `Subtitle ${idx}`,
+              slides: Array.from({ length: 5 }, (_, s) => ({
+                badge: `STEP 0${s + 1}`,
+                headline: `Step ${s + 1}`,
+                highlightPhrase: 'Step',
+                body: `Details for step ${s + 1}.`,
+                takeaway: `Takeaway ${s + 1}.`,
+              })),
+              reasoning: 'Balanced carousel.',
+            }),
+          };
+        }
+        if (props.card) {
+          return {
+            text: JSON.stringify({
+              title: `Graphic ${idx}`,
+              hook: `Graphic hook ${idx}`,
+              body: `Native takeaway ${idx} for builders shipping reliable cloud systems.`.repeat(2),
+              hashtags: ['#NextJS'],
+              contentPillar: 'Backend Architecture',
+              card: {
+                eyebrow: 'DEV TIP',
+                headline: `Insight ${idx}`,
+                highlightPhrase: 'Insight',
+                subtext: 'Keep queues idempotent.',
+                bullets: ['Atomic locks', '6h cooldown'],
+                ctaBadge: 'YOUR TAKE?',
+                footerTag: '#Engineering',
+              },
+              reasoning: 'Card.',
+            }),
+          };
+        }
+        if (props.storyType) {
+          return {
+            text: JSON.stringify({
+              title: `Story ${idx}`,
+              storyType: 'POLL',
+              eyebrow: 'DAILY NOTE',
+              headline: `Story Topic ${idx}`,
+              highlightPhrase: 'Topic',
+              body: `Daily dev check-in ${idx}.`,
+              pollOptions: ['Option A', 'Option B'],
+              ctaPill: 'VOTE',
+              contentPillar: 'AI Agents',
+              hashtags: ['#SoftwareEngineering'],
+              reasoning: 'Story.',
+            }),
+          };
+        }
+        if (props.scenes) {
+          return {
+            text: JSON.stringify({
+              title: `Video Topic ${idx}`,
+              hook: `Video hook ${idx}`,
+              body: `Practical walkthrough ${idx} for production systems, queues, and architecture.`.repeat(2),
+              hashtags: ['#NodeJS', '#SystemDesign'],
+              contentPillar: 'Backend Architecture',
+              eyebrow: 'DEEP DIVE',
+              videoTitle: `System Design ${idx}`,
+              highlightPhrase: 'System',
+              subtitle: 'Real production lessons.',
+              hookVoiceover: 'Here is how we prevent queue spikes in production.',
+              scenes: [
+                {
+                  badge: 'THE PAIN',
+                  headline: 'Race Spike',
+                  highlightPhrase: 'Race',
+                  keyPoint: 'Duplicate jobs triggered',
+                  visualTheme: 'PROBLEM_CHAOS',
+                  visualAccent: 'CYAN',
+                  visualCodeOrStat: '2x jobs',
+                  voiceover: 'Two workers grabbed the same row at the same time.',
+                },
+                {
+                  badge: 'THE FIX',
+                  headline: 'Atomic Guard',
+                  highlightPhrase: 'Atomic',
+                  keyPoint: 'Zero double-publish',
+                  visualTheme: 'ARCHITECTURE_FLOW',
+                  visualAccent: 'EMERALD',
+                  visualCodeOrStat: '6h gap OK',
+                  voiceover: 'Add atomic locks and enforce 6 hour upload cooldowns.',
+                },
+              ],
+              outroCta: 'Follow for more',
+              outroVoiceover: 'Subscribe for full system breakdowns.',
+              reasoning: 'Relatable engineering breakdown.',
+            }),
+          };
+        }
+          return {
+            text: JSON.stringify({
+              title: `Question ${idx}`,
+              hook: `Question hook ${idx}: How do you handle upload cooldowns?`,
+              body: `Engineering question ${idx}: How do you enforce per-platform upload gaps in production worker queues for distributed teams?`,
+              hashtags: ['#Backend'],
+              contentPillar: 'Backend Architecture',
+              suggestedPostingTime: '11:00',
+              reasoning: 'Question.',
+            }),
+          };
+      },
+    },
+  };
+
+  const mockPrisma = {
+    $transaction: async (fn) => fn(mockPrisma),
+    brand: {
+      findMany: async () => [personalBrand],
+      findFirst: async () => personalBrand,
+    },
+    socialAccount: {
+      findMany: async () => accounts,
+      findFirst: async ({ where }) => accounts.find((a) => a.id === where.id) || null,
+      update: async ({ where, data }) => {
+        const idx = accounts.findIndex((a) => a.id === where.id);
+        accounts[idx] = { ...accounts[idx], ...data };
+        return accounts[idx];
+      },
+    },
+    contentIdea: { findMany: async () => [] },
+    content: {
+      findFirst: async ({ where }) => createdContents.find((c) => c.id === where.id) || null,
+      findMany: async ({ where }) =>
+        createdContents.filter((c) => {
+          if (where.id?.not && c.id === where.id.not) return false;
+          if (where.brandId && c.brandId !== where.brandId) return false;
+          if (where.socialAccountId && c.socialAccountId !== where.socialAccountId) return false;
+          if (where.targetPlatform && c.targetPlatform !== where.targetPlatform) return false;
+          if (where.contentType === 'VIDEO' && c.contentType !== 'VIDEO') return false;
+          if (where.contentType === 'STORY' && c.contentType !== 'STORY') return false;
+          if (where.contentType?.not === 'STORY' && c.contentType === 'STORY') return false;
+          if (where.status?.in && !where.status.in.includes(c.status)) return false;
+          return true;
+        }),
+      create: async ({ data }) => {
+        const row = {
+          id: `cnt-${createdContents.length + 1}`,
+          ...data,
+          brand: personalBrand,
+          socialAccount: accounts.find((a) => a.id === data.socialAccountId) || null,
+          mediaAsset: null,
+        };
+        createdContents.push(row);
+        return row;
+      },
+      update: async ({ where, data }) => {
+        const idx = createdContents.findIndex((c) => c.id === where.id);
+        createdContents[idx] = { ...createdContents[idx], ...data };
+        return createdContents[idx];
+      },
+    },
+    mediaAsset: {
+      findUnique: async ({ where }) => createdAssets.find((a) => a.id === where.id) || null,
+      findFirst: async ({ where }) => {
+        const asset = createdAssets.find((a) => a.contentId === where.contentId) || null;
+        if (!asset) return null;
+        return { ...asset, content: createdContents.find((c) => c.id === asset.contentId) };
+      },
+      findMany: async ({ where }) =>
+        createdAssets.filter((a) => {
+          if (where?.id?.not && a.id === where.id.not) return false;
+          if (where?.assetType && a.assetType !== where.assetType) return false;
+          return true;
+        }),
+      create: async ({ data }) => {
+        const asset = { id: `med-${createdAssets.length + 1}`, ...data };
+        createdAssets.push(asset);
+        const owner = createdContents.find((c) => c.id === data.contentId);
+        if (owner) owner.mediaAsset = asset;
+        return asset;
+      },
+      update: async ({ where, data }) => {
+        const idx = createdAssets.findIndex((a) => a.id === where.id);
+        if (idx !== -1) createdAssets[idx] = { ...createdAssets[idx], ...data };
+        return createdAssets[idx] || { id: where.id, ...data };
+      },
+    },
+    publishingJob: {
+      updateMany: async () => ({ count: 0 }),
+      create: async ({ data }) => {
+        const job = { id: `job-${createdJobs.length + 1}`, ...data };
+        createdJobs.push(job);
+        return job;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  let dispatchCount = 0;
+  const result = await runWeeklyContentGenerationJob({
+    prisma: mockPrisma,
+    aiClient: mockAiClient,
+    now: new Date('2027-01-03T13:00:00.000Z'), // Sunday 18:00 PKT -> Mon..Sun week ahead
+    githubToken: 'gh-tok',
+    fetchImpl: async () => {
+      dispatchCount += 1;
+      return new Response(null, { status: 204 });
+    },
+    feeds: [],
+  });
+
+  // Total renders dispatched: 6 shared 9:16 Shorts + 2 YouTube 16:9 Long-Form = 8 (zero duplicate Shorts renders!)
+  assert.equal(dispatchCount, 8);
+
+  const ttRes = result.metaAccounts.find((m) => m.platform === 'TIKTOK');
+  assert.equal(ttRes.scheduled, 6);
+  assert.equal(ttRes.reused, 3);
+
+  const ytRes = result.metaAccounts.find((m) => m.platform === 'YOUTUBE');
+  assert.equal(ytRes.scheduled, 6);
+  assert.equal(ytRes.reused, 6); // All 6 Shorts reused from LI/IG/TT pool!
+  assert.equal(ytRes.longForm.scheduled, 2);
+
+  // Verify ALL non-story uploads on YOUTUBE respect >= 6h minimum gap
+  const ytScheduled = createdContents
+    .filter((c) => c.socialAccountId === 'acc-yt' && c.status === 'SCHEDULED')
+    .map((c) => new Date(c.scheduledAt).getTime())
+    .sort((a, b) => a - b);
+  assert.equal(ytScheduled.length, 8);
+  for (let i = 1; i < ytScheduled.length; i += 1) {
+    assert.ok(
+      ytScheduled[i] - ytScheduled[i - 1] >= 6 * 60 * 60 * 1000,
+      `YouTube gap violation between index ${i - 1} and ${i}`
+    );
+  }
+
+  // Verify Instagram scheduled 7 Stories including 2 YOUTUBE_PROMO cards linking YouTube Long-Form videos
+  const igRes = result.metaAccounts.find((m) => m.platform === 'INSTAGRAM');
+  assert.equal(igRes.stories.scheduled, 7);
+  assert.equal(
+    igRes.stories.storyTypes.filter((t) => t === 'YOUTUBE_PROMO').length,
+    2
+  );
+
+  // Verify 1-click Story generator works on a Long-Form YouTube video + scheduleConfig updates cleanly
+  const ytLong = createdContents.find(
+    (c) => c.socialAccountId === 'acc-yt' && c.mediaAsset?.slideData?.aspectRatio === '16:9'
+  );
+  const manualPromo = await generateInstagramPromoStoryFromVideo(
+    'u-1',
+    { videoContentId: ytLong.id, socialAccountId: 'acc-ig' },
+    { prisma: mockPrisma }
+  );
+  assert.equal(manualPromo.item.contentType, 'STORY');
+  assert.equal(manualPromo.item.mediaAsset.slideData.storyType, 'YOUTUBE_PROMO');
+  assert.equal(manualPromo.item.mediaAsset.slideData.promotedContentId, ytLong.id);
+
+  const updatedAcc = await updateAccountScheduleConfig(
+    'u-1',
+    'acc-yt',
+    { longFormDays: [2, 5], longFormTime: '20:30', minGapHours: 8, shortsPostsPerWeek: 7 },
+    mockPrisma
+  );
+  assert.deepEqual(updatedAcc.scheduleConfig.longFormDays, [2, 5]);
+  assert.equal(updatedAcc.scheduleConfig.longFormTime, '20:30');
+  assert.equal(updatedAcc.scheduleConfig.minGapHours, 8);
+});

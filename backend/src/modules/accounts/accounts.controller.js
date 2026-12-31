@@ -4,6 +4,7 @@ import {
   listSocialAccounts,
   revalidateSocialAccount,
   updateAccountAutoSchedule,
+  updateAccountScheduleConfig,
 } from './accounts.service.js';
 
 export async function handleListAccounts(req, res, next) {
@@ -49,6 +50,15 @@ export async function handleUpdateAccountAutoSchedule(req, res, next) {
       req.params.id,
       req.body.autoScheduleEnabled
     );
+    res.status(200).json({ success: true, data: { account } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleUpdateAccountScheduleConfig(req, res, next) {
+  try {
+    const account = await updateAccountScheduleConfig(req.user.id, req.params.id, req.body);
     res.status(200).json({ success: true, data: { account } });
   } catch (error) {
     next(error);

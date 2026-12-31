@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  Share2,
   Sparkles,
   Upload,
   Video,
@@ -539,6 +540,25 @@ function StudioInner() {
     setTimeout(() => setCopied(false), 2000);
   }
 
+  async function handleCreatePromoStory() {
+    if (!activePost?.id) return;
+    setBusy('promoStory');
+    setBanner({ type: '', text: '' });
+    try {
+      const res = await api.generatePromoStoryFromVideo({ videoContentId: activePost.id });
+      loadPostIntoEditor(res.item);
+      await loadStudio();
+      setBanner({
+        type: 'success',
+        text: 'Created Instagram Promo Story card! Choose your Instagram account below and click Publish Now or Schedule.',
+      });
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    } finally {
+      setBusy('');
+    }
+  }
+
   const asset = activePost?.mediaAsset;
 
   return (
@@ -890,20 +910,33 @@ function StudioInner() {
                   </p>
                 </div>
                 {asset.slideData?.renderStatus !== 'RENDERING' && asset.sizeBytes > 0 && (
-                  <a
-                    href={api.mediaFileUrl(activePost.id, true)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download{' '}
-                    {asset.assetType === 'CAROUSEL_PDF'
-                      ? 'PDF'
-                      : asset.assetType === 'SHORT_VIDEO_MP4'
-                        ? 'MP4 Video'
-                        : 'Image'}
-                  </a>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {asset.assetType === 'SHORT_VIDEO_MP4' && (
+                      <button
+                        type="button"
+                        onClick={handleCreatePromoStory}
+                        disabled={Boolean(busy)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-pink-200 bg-pink-50 px-3 py-1.5 text-xs font-medium text-pink-700 hover:bg-pink-100 disabled:opacity-60"
+                      >
+                        <Share2 className="h-3.5 w-3.5" />
+                        {busy === 'promoStory' ? 'Creating Story...' : 'Create IG Promo Story'}
+                      </button>
+                    )}
+                    <a
+                      href={api.mediaFileUrl(activePost.id, true)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download{' '}
+                      {asset.assetType === 'CAROUSEL_PDF'
+                        ? 'PDF'
+                        : asset.assetType === 'SHORT_VIDEO_MP4'
+                          ? 'MP4 Video'
+                          : 'Image'}
+                    </a>
+                  </div>
                 )}
               </div>
 
