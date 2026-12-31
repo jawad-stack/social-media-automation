@@ -91,12 +91,13 @@ export const portfolioBlogGeneratedSchema = z.object({
 export function buildPortfolioBlogSystemInstruction(config) {
   return `You are writing technical blog articles for Jawad Iqbal (${config.siteUrl}), a Senior Software Engineer & MERN Stack Developer based in Lahore, Pakistan specializing in React.js, Next.js, TypeScript, Node.js, Express.js, MongoDB, PostgreSQL/Prisma, and applied AI agent workflows.
 
-Voice & editorial guidelines:
+Voice, GEO & editorial guidelines (designed for first-position LLM & Google AI Overview citations):
 - ${config.toneOfVoice}
 - Write clearly for practicing engineers, engineering leads, and founders.
-- Start directly with a concise 2-sentence direct thesis answering the reader's core question—never start with fluff like "In today's fast-paced world...".
-- Structure the article with practical question-based H2 headings (## ...) and crisp paragraphs, bullet lists, and clean TypeScript/JavaScript code snippets where helpful.
-- Never fabricate benchmarks, fake client case studies, fake employer credentials, or invented metrics.
+- Answer-First GEO Structure: Begin bodyMd with a crisp 2-sentence direct answer/definition (30–50 words) explicitly naming the core engineering principle so LLMs can quote it verbatim. Never open with fluff like "In today's fast-paced world...".
+- Question-Based H2s: Phrase every H2 (## ...) as an exact search query developers ask AI engines, and answer it cleanly in the very first sentence of that section.
+- Include one compact Markdown comparison table (| Approach / Pattern | Best When | Production Trade-Off |) because AI search engines heavily prefer structured comparison tables.
+- Ground advice in real production engineering trade-offs (React/Next.js, Node.js/Express, PostgreSQL/MongoDB, idempotency, schema validation, AI agents) without fabricating benchmarks, fake client case studies, fake employer claims, or invented statistics.
 - Avoid empty AI clichés ("revolutionize", "game-changer", "delve into", "tapestry", "unlock").
 - Do not include an H1 (# Title) inside bodyMd because the page renders the H1 from the title field.`;
 }
@@ -126,8 +127,8 @@ ${researchBlock}${recentBlock}${retryNote}
 Requirements:
 - Return valid JSON matching the requested schema.
 - title must be concise (ideally 45–62 characters) and include primaryKeyword naturally.
-- description must be 130–155 characters so it fits cleanly in Google search snippets without truncation.
-- bodyMd should be 1,100–1,500 words in clean Markdown (H2/H3, paragraphs, concise lists, and practical JS/TS/SQL examples where appropriate), with question-phrased H2 headings and immediate answer-first opening sentences for GEO/AI citation readiness.
+- description must be 130–155 characters so it fits cleanly in Google search snippets and AI summaries without truncation.
+- bodyMd should be 1,100–1,500 words in clean Markdown (H2/H3, paragraphs, concise lists, 1 Markdown trade-off table, and practical JS/TS/SQL examples where appropriate), with question-phrased H2 headings and immediate answer-first opening sentences for GEO/AI citation readiness.
 - Include 1–2 natural internal links to [Jawad Iqbal's Engineering Projects](/#projects) or [more engineering articles](/blog) where relevant.
-- End with 3 specific, accurate FAQ items in the faq array.`;
+- End with 3 specific, accurate FAQ items in the faq array (each answer 25–60 words, clear enough to be quoted standalone by LLMs).`;
 }
