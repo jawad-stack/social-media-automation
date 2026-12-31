@@ -66,6 +66,7 @@ export function buildMetaAuthorizationUrl({
     params.set('override_default_response_type', 'true');
   } else {
     params.set('scope', scopes.join(','));
+    params.set('auth_type', 'rerequest');
   }
 
   return `${META_OAUTH_DIALOG}/${graphVersion}/dialog/oauth?${params.toString()}`;
@@ -212,6 +213,52 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
       }
 
       return Array.from(byId.values());
+    },
+
+    async inspectOAuthDiagnostics(userAccessToken, { appId, appSecret } = {}) {
+      const diag = {
+        me: null,
+        grantedPermissions: [],
+        declinedPermissions: [],
+        businessesCount: null,
+        businessesError: null,
+        granularScopes: [],
+      };
+      try {
+        diag.me = await graphGet('/me', { fields: 'id,name', access_token: userAccessToken });
+      } catch (e) {
+        diag.meError = e.message;
+      }
+      try {
+        const perms = await graphGet('/me/permissions', { access_token: userAccessToken });
+        for (const p of perms?.data || []) {
+          if (p.status === 'granted') diag.grantedPermissions.push(p.permission);
+          else diag.declinedPermissions.push(`${p.permission}:${p.status}`);
+        }
+      } catch (e) {
+        diag.permissionsError = e.message;
+      }
+      try {
+        const biz = await graphGet('/me/businesses', { fields: 'id,name', access_token: userAccessToken });
+        diag.businessesCount = (biz?.data || []).length;
+      } catch (e) {
+        diag.businessesError = e.message;
+      }
+      if (appId && appSecret) {
+        try {
+          const dbg = await graphGet('/debug_token', {
+            input_token: userAccessToken,
+            access_token: `${appId}|${appSecret}`,
+          });
+          diag.granularScopes = (dbg?.data?.granular_scopes || []).map((g) => ({
+            scope: g.scope,
+            targetCount: Array.isArray(g.target_ids) ? g.target_ids.length : 0,
+          }));
+        } catch (e) {
+          diag.debugError = e.message;
+        }
+      }
+      return diag;
     },
 
     async verifyPageAccess({ pageId, pageAccessToken }) {

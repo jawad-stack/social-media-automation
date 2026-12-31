@@ -308,13 +308,23 @@ export async function handleMetaCallback({ code, state, error, errorDescription 
   });
 
   if (!pages.length) {
+    const diagnostics = client.inspectOAuthDiagnostics
+      ? await client.inspectOAuthDiagnostics(userToken, {
+          appId: env.META_APP_ID,
+          appSecret: env.META_APP_SECRET,
+        })
+      : null;
+
     await recordActivity(
       {
         userId: existingState.userId,
         level: 'WARN',
         action: 'META_NO_MANAGED_PAGES',
         entityType: 'SocialAccount',
-        metadata: { hadConfigId: Boolean(env.META_LOGIN_CONFIG_ID?.trim()) },
+        metadata: {
+          hadConfigId: Boolean(env.META_LOGIN_CONFIG_ID?.trim()),
+          diagnostics,
+        },
       },
       prisma
     );
@@ -353,6 +363,24 @@ export async function handleMetaCallback({ code, state, error, errorDescription 
       });
       connectedAccounts.push(sanitizeAccountForClient(igAcc));
     }
+  }
+
+  if (connectedAccounts.length === 0) {
+    await recordActivity(
+      {
+        userId: existingState.userId,
+        level: 'WARN',
+        action: 'META_PAGES_MISSING_TOKEN',
+        entityType: 'SocialAccount',
+        metadata: { pagesCount: pages.length, pageIds: pages.map((p) => p.id) },
+      },
+      prisma
+    );
+    return {
+      ok: false,
+      errorCode: 'PAGES_MISSING_ACCESS_TOKEN',
+      message: 'Meta listed your Page(s) without a Page Access Token. Ensure pages_manage_posts is granted.',
+    };
   }
 
   await recordActivity(
