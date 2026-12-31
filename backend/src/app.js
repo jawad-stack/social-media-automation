@@ -60,6 +60,20 @@ export function createApp(deps = {}) {
   app.use(cookieParser());
   app.use(requestLogger);
 
+  // Serve TikTok Developer domain & URL-prefix verification file across root, /api/, /api/media/, /api/tiktok/, etc.
+  app.get(/(?:^|\/)(tiktok([A-Za-z0-9_-]+)\.txt)$/, (req, res) => {
+    const requestedToken = req.params[1];
+    const configured = String(env.TIKTOK_SITE_VERIFICATION || '')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    const matchingEntry = configured.find((entry) => entry.endsWith(`=${requestedToken}`));
+    const body = matchingEntry || configured[0] || '';
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.type('text/plain').status(200).send(body);
+  });
+
   app.use('/api', (_req, res, next) => {
     res.set('X-Robots-Tag', 'noindex, nofollow');
     next();
@@ -76,12 +90,6 @@ export function createApp(deps = {}) {
   const healthRouter = createHealthRouter({ checkDb: deps.checkDb });
   app.use('/health', healthRouter);
   app.use('/api/health', healthRouter);
-
-  // Serve TikTok Developer domain & URL-prefix verification file at root and /api/tiktok/
-  app.get(/^\/(?:api\/tiktok\/)?tiktok[A-Za-z0-9_-]+\.txt$/, (_req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=300');
-    res.type('text/plain').status(200).send(env.TIKTOK_SITE_VERIFICATION);
-  });
 
   app.use('/api/auth', createAuthRouter());
   app.use('/api/brands', createBrandsRouter());
