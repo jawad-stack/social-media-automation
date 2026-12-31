@@ -1,3 +1,4 @@
+import { getEnv } from '../../config/env.js';
 import { getPrisma } from '../../config/prisma.js';
 import { AppError, BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
@@ -265,6 +266,7 @@ export async function generateShortVideoPost(
     scenes: video.scenes,
     outroCta: video.outroCta,
     outroVoiceover: video.outroVoiceover,
+    enableTts,
     sceneCount: (video.scenes?.length || sceneCount) + 2,
   };
 
@@ -309,6 +311,43 @@ export async function generateShortVideoPost(
       return { content, asset };
     });
 
+    const env = getEnv();
+    const githubToken =
+      deps.githubToken !== undefined
+        ? deps.githubToken
+        : env.GITHUB_ACTIONS_TOKEN || env.PORTFOLIO_GITHUB_TOKEN;
+
+    if (githubToken && !deps.execFileAsync && deps.preferRemotion !== false) {
+      const dispatchResult = await dispatchRemotionGithubWorkflow(
+        { contentId: created.content.id },
+        { ...deps, githubToken, env }
+      );
+      if (dispatchResult.dispatched) {
+        const updatedAsset = await prisma.mediaAsset.update({
+          where: { id: created.asset.id },
+          data: {
+            slideData: {
+              ...slideDataBase,
+              renderStatus: 'RENDERING',
+              renderEngine: 'REMOTION_GH_ACTIONS',
+            },
+          },
+        });
+        return {
+          rendering: true,
+          renderEngine: 'REMOTION_GH_ACTIONS',
+          item: {
+            ...sanitizeContentForClient(created.content),
+            mediaAsset: sanitizeAssetMetadata(updatedAsset),
+          },
+        };
+      }
+      logger.warn('GitHub Remotion dispatch fell back to local renderer', {
+        contentId: created.content.id,
+        reason: dispatchResult.reason,
+      });
+    }
+
     const backgroundRenderPromise = (async () => {
       try {
         const rendered = await renderShortVideoMp4Buffer(
@@ -332,6 +371,7 @@ export async function generateShortVideoPost(
               sceneCount: rendered.sceneCount,
               estimatedDurationSec: rendered.estimatedDurationSec,
               renderStatus: 'READY',
+              renderEngine: 'FFMPEG_LOCAL',
             },
           },
         });
@@ -346,6 +386,7 @@ export async function generateShortVideoPost(
               brandId: brand.id,
               sceneCount: rendered.sceneCount,
               sizeBytes: rendered.buffer.length,
+              renderEngine: 'FFMPEG_LOCAL',
               async: true,
             },
           },
@@ -373,6 +414,7 @@ export async function generateShortVideoPost(
 
     return {
       rendering: true,
+      renderEngine: 'FFMPEG_LOCAL',
       renderPromise: deps.returnRenderPromise ? backgroundRenderPromise : undefined,
       item: {
         ...sanitizeContentForClient(created.content),
@@ -617,4 +659,162 @@ export async function getSignedPublicMediaFile(
     buffer: Buffer.from(asset.binaryData),
     fileName: asset.fileName,
   };
+}
+
+/**
+ * Trigger the GitHub Actions Remotion workflow via workflow_dispatch (7 GB RAM free Linux runner).
+ */
+export async function dispatchRemotionGithubWorkflow({ contentId }, deps = {}) {
+  const env = deps.env || getEnv();
+  const token = deps.githubToken || env.GITHUB_ACTIONS_TOKEN || env.PORTFOLIO_GITHUB_TOKEN;
+  const repo = env.GITHUB_ACTIONS_REPO || 'jawad-stack/social-media-automation';
+  const ref = env.GITHUB_ACTIONS_REF || 'main';
+  const fetchFn = deps.fetchImpl || fetch;
+
+  if (!token) {
+    return { dispatched: false, reason: 'missing_github_token' };
+  }
+
+  try {
+    const response = await fetchFn(
+      `https://api.github.com/repos/${repo}/actions/workflows/remotion-render.yml/dispatches`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'postcadence-remotion-dispatcher',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ref,
+          inputs: { contentId },
+        }),
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+
+    if (response.status === 204 || response.ok) {
+      return { dispatched: true };
+    }
+    const errText = await response.text().catch(() => '');
+    return {
+      dispatched: false,
+      reason: `github_http_${response.status}: ${errText.slice(0, 160)}`,
+    };
+  } catch (err) {
+    return { dispatched: false, reason: err.message || 'dispatch_network_error' };
+  }
+}
+
+/**
+ * Return storyboard + brand props to the authenticated GitHub Actions Remotion worker.
+ */
+export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
+  const content = await prisma.content.findFirst({
+    where: { id: contentId },
+    include: {
+      brand: true,
+      mediaAsset: true,
+    },
+  });
+
+  if (!content || !content.mediaAsset || content.mediaAsset.assetType !== 'SHORT_VIDEO_MP4') {
+    throw new NotFoundError('Video render job not found', 'VIDEO_JOB_NOT_FOUND');
+  }
+
+  const slideData = content.mediaAsset.slideData || {};
+  const brandName =
+    content.brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : content.brand.name;
+
+  return {
+    contentId: content.id,
+    videoScript: slideData,
+    brandName,
+    brandSubtitle: content.brand.description,
+    brandType: content.brand.brandType,
+    enableTts: slideData.enableTts !== false,
+  };
+}
+
+/**
+ * Save finished Remotion MP4 binary uploaded by the authenticated GitHub Actions worker.
+ */
+export async function completeVideoRenderCallback(
+  contentId,
+  mp4Buffer,
+  { durationSec, renderEngine = 'REMOTION_GH_ACTIONS' } = {},
+  prisma = getPrisma()
+) {
+  const buf = Buffer.isBuffer(mp4Buffer) ? mp4Buffer : Buffer.from(mp4Buffer || []);
+  if (buf.length < 4096) {
+    throw new BadRequestError('Uploaded video payload is empty or invalid', 'INVALID_VIDEO_UPLOAD');
+  }
+
+  const asset = await prisma.mediaAsset.findFirst({
+    where: { contentId },
+    include: { content: { include: { brand: true } } },
+  });
+
+  if (!asset) {
+    throw new NotFoundError('Media asset not found for callback', 'MEDIA_NOT_FOUND');
+  }
+
+  const prevSlideData = asset.slideData && typeof asset.slideData === 'object' ? asset.slideData : {};
+  const updated = await prisma.mediaAsset.update({
+    where: { id: asset.id },
+    data: {
+      binaryData: buf,
+      sizeBytes: buf.length,
+      slideData: {
+        ...prevSlideData,
+        estimatedDurationSec: durationSec || prevSlideData.estimatedDurationSec || 18,
+        renderStatus: 'READY',
+        renderEngine,
+        renderError: null,
+      },
+    },
+  });
+
+  await recordActivity(
+    {
+      userId: asset.content.brand.userId,
+      action: 'AI_VIDEO_GENERATED',
+      entityType: 'Content',
+      entityId: contentId,
+      metadata: {
+        brandId: asset.content.brandId,
+        sizeBytes: buf.length,
+        renderEngine,
+      },
+    },
+    prisma
+  );
+
+  return sanitizeAssetMetadata(updated);
+}
+
+/**
+ * Mark a background video render job as failed with a readable error message.
+ */
+export async function failVideoRenderCallback(contentId, errorMessage, prisma = getPrisma()) {
+  const asset = await prisma.mediaAsset.findFirst({ where: { contentId } });
+  if (!asset) {
+    throw new NotFoundError('Media asset not found for failure callback', 'MEDIA_NOT_FOUND');
+  }
+
+  const prevSlideData = asset.slideData && typeof asset.slideData === 'object' ? asset.slideData : {};
+  const updated = await prisma.mediaAsset.update({
+    where: { id: asset.id },
+    data: {
+      slideData: {
+        ...prevSlideData,
+        renderStatus: 'FAILED',
+        renderError: String(errorMessage || 'Remotion render failed').slice(0, 400),
+      },
+    },
+  });
+
+  return sanitizeAssetMetadata(updated);
 }

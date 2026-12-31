@@ -1,0 +1,109 @@
+name: Remotion Video Render Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      contentId:
+        description: 'Content ID awaiting Remotion HD MP4 render'
+        required: true
+        type: string
+
+concurrency:
+  group: remotion-render-${{ github.event.inputs.contentId }}
+  cancel-in-progress: false
+
+jobs:
+  render-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: remotion/package-lock.json
+
+      - name: Cache Remotion Chromium browser binary
+        uses: actions/cache@v4
+        with:
+          path: |
+            remotion/node_modules/.remotion
+            ~/.cache/remotion
+          key: remotion-chromium-${{ runner.os }}-${{ hashFiles('remotion/package.json') }}
+
+      - name: Install Remotion dependencies
+        working-directory: remotion
+        run: npm install --no-audit --no-fund
+
+      - name: Ensure Chromium dependencies on Ubuntu
+        working-directory: remotion
+        run: npx remotion browser ensure
+
+      - name: Fetch video job storyboard from backend
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
+          CONTENT_ID: ${{ github.event.inputs.contentId }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$WORKER_SECRET" ]; then
+            echo "Missing BACKEND_URL or WORKER_SECRET"
+            exit 1
+          fi
+          curl --silent --show-error --fail-with-body \
+            --retry 3 --retry-delay 5 --max-time 60 \
+            -H "X-Worker-Secret: ${WORKER_SECRET}" \
+            "${BACKEND_URL%/}/api/jobs/video-payload/${CONTENT_ID}" \
+            -o /tmp/video-job.json
+          node -e "
+            const fs = require('node:fs');
+            const parsed = JSON.parse(fs.readFileSync('/tmp/video-job.json', 'utf8'));
+            fs.writeFileSync('/tmp/reel-input.json', JSON.stringify(parsed.data));
+          "
+
+      - name: Render Remotion 9:16 Reel with Karaoke Captions & SFX
+        id: render
+        working-directory: remotion
+        run: |
+          node scripts/render-reel.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
+
+      - name: Upload rendered MP4 back to PostCadence backend
+        if: success()
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
+          CONTENT_ID: ${{ github.event.inputs.contentId }}
+        run: |
+          DURATION_SEC=$(node -e "
+            const fs = require('node:fs');
+            const lines = fs.readFileSync('/tmp/render-meta.txt', 'utf8').trim().split('\n');
+            for (let i = lines.length - 1; i >= 0; i--) {
+              try {
+                const j = JSON.parse(lines[i]);
+                if (j.estimatedDurationSec) { console.log(j.estimatedDurationSec); process.exit(0); }
+              } catch {}
+            }
+            console.log(18);
+          ")
+          curl --silent --show-error --fail-with-body \
+            --retry 3 --retry-delay 10 --max-time 120 \
+            -X POST "${BACKEND_URL%/}/api/jobs/video-callback/${CONTENT_ID}?durationSec=${DURATION_SEC}" \
+            -H "X-Worker-Secret: ${WORKER_SECRET}" \
+            -H "Content-Type: video/mp4" \
+            --data-binary @/tmp/reel-out.mp4
+
+      - name: Report render failure cleanly to backend
+        if: failure()
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
+          CONTENT_ID: ${{ github.event.inputs.contentId }}
+        run: |
+          curl --silent --show-error --max-time 30 \
+            -X POST "${BACKEND_URL%/}/api/jobs/video-failure/${CONTENT_ID}" \
+            -H "X-Worker-Secret: ${WORKER_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{"error":"Remotion GitHub Actions render job failed. Check Actions logs or retry."}' || true

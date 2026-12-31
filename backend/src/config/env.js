@@ -44,6 +44,9 @@ const envSchema = z.object({
     .string()
     .default('pages_show_list,pages_read_engagement,pages_manage_posts,business_management,instagram_basic,instagram_content_publish'),
   PORTFOLIO_GITHUB_TOKEN: z.string().optional().default(''),
+  GITHUB_ACTIONS_TOKEN: z.string().optional().default(''),
+  GITHUB_ACTIONS_REPO: z.string().optional().default('jawad-stack/social-media-automation'),
+  GITHUB_ACTIONS_REF: z.string().optional().default('main'),
   PUBLIC_API_BASE_URL: z.string().optional().default('http://localhost:5000'),
 });
 
@@ -87,6 +90,10 @@ export function parseEnv(sourceEnv = process.env) {
     ),
     hasPortfolioGithubToken: Boolean(
       data.PORTFOLIO_GITHUB_TOKEN && !data.PORTFOLIO_GITHUB_TOKEN.startsWith('replace-')
+    ),
+    hasGithubActionsToken: Boolean(
+      (data.GITHUB_ACTIONS_TOKEN && !data.GITHUB_ACTIONS_TOKEN.startsWith('replace-')) ||
+        (data.PORTFOLIO_GITHUB_TOKEN && !data.PORTFOLIO_GITHUB_TOKEN.startsWith('replace-'))
     ),
   };
 }

@@ -22,9 +22,14 @@ const { encryptSecret } = await import('../src/utils/crypto.js');
 const { renderVideoSceneFramePng, renderShortVideoMp4Buffer } = await import(
   '../src/modules/media/video.renderer.js'
 );
-const { generateShortVideoPost, getMediaAssetFile } = await import(
-  '../src/modules/media/media.service.js'
-);
+const {
+  generateShortVideoPost,
+  getMediaAssetFile,
+  dispatchRemotionGithubWorkflow,
+  getVideoJobPayload,
+  completeVideoRenderCallback,
+  failVideoRenderCallback,
+} = await import('../src/modules/media/media.service.js');
 const { createMetaClient } = await import('../src/modules/meta/meta.client.js');
 const { publishContentToMetaAccount } = await import('../src/modules/meta/meta.service.js');
 const { createLinkedInClient } = await import('../src/modules/linkedin/linkedin.client.js');
@@ -414,4 +419,91 @@ test('generateShortVideoPost async mode returns RENDERING immediately and resolv
   assert.ok(assetRecord.sizeBytes > 10);
   const readyAsset = await getMediaAssetFile('u-1', 'cnt-async-1', mockPrisma);
   assert.equal(readyAsset.slideData.renderStatus, 'READY');
+});
+
+test('Remotion GitHub Actions dispatch, payload retrieval, callback completion, and worker auth work cleanly', async () => {
+  const dispatchCalls = [];
+  const dispatched = await dispatchRemotionGithubWorkflow(
+    { contentId: 'cnt-rem-1' },
+    {
+      githubToken: 'ghp-test-token',
+      fetchImpl: async (url, opts) => {
+        dispatchCalls.push({ url, method: opts.method, body: opts.body });
+        return new Response(null, { status: 204 });
+      },
+    }
+  );
+  assert.equal(dispatched.dispatched, true);
+  assert.equal(dispatchCalls.length, 1);
+  assert.ok(dispatchCalls[0].url.includes('/workflows/remotion-render.yml/dispatches'));
+
+  let savedAsset = {
+    id: 'med-rem-1',
+    contentId: 'cnt-rem-1',
+    assetType: 'SHORT_VIDEO_MP4',
+    title: 'Remotion Reel',
+    fileName: 'remotion-reel.mp4',
+    mimeType: 'video/mp4',
+    sizeBytes: 0,
+    slideData: {
+      eyebrow: 'AI ENGINEERING',
+      videoTitle: 'Kinetic Remotion Test',
+      scenes: [{ badge: 'STEP 01', headline: 'Lock jobs', keyPoint: 'Atomic DB claims', voiceover: 'Lock jobs.' }],
+      enableTts: true,
+      renderStatus: 'RENDERING',
+      renderEngine: 'REMOTION_GH_ACTIONS',
+    },
+    binaryData: Buffer.alloc(0),
+    content: {
+      id: 'cnt-rem-1',
+      brandId: 'b-1',
+      brand: {
+        id: 'b-1',
+        userId: 'u-1',
+        name: 'Personal LinkedIn',
+        description: 'Senior Software Engineer',
+        brandType: 'PERSONAL',
+      },
+    },
+  };
+
+  const mockPrisma = {
+    content: {
+      findFirst: async () => ({ ...savedAsset.content, mediaAsset: savedAsset }),
+    },
+    mediaAsset: {
+      findFirst: async () => savedAsset,
+      update: async ({ data }) => {
+        savedAsset = { ...savedAsset, ...data };
+        return savedAsset;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  const jobPayload = await getVideoJobPayload('cnt-rem-1', mockPrisma);
+  assert.equal(jobPayload.contentId, 'cnt-rem-1');
+  assert.equal(jobPayload.brandName, 'Jawad Iqbal');
+  assert.equal(jobPayload.enableTts, true);
+
+  const mp4Buf = Buffer.concat([Buffer.from('00000018ftypmp42'), Buffer.alloc(5000, 1)]);
+  const completed = await completeVideoRenderCallback(
+    'cnt-rem-1',
+    mp4Buf,
+    { durationSec: 21, renderEngine: 'REMOTION_GH_ACTIONS' },
+    mockPrisma
+  );
+  assert.equal(completed.sizeBytes, mp4Buf.length);
+  assert.equal(completed.slideData.renderStatus, 'READY');
+  assert.equal(completed.slideData.renderEngine, 'REMOTION_GH_ACTIONS');
+
+  const failed = await failVideoRenderCallback('cnt-rem-1', 'Chromium timeout', mockPrisma);
+  assert.equal(failed.slideData.renderStatus, 'FAILED');
+  assert.equal(failed.slideData.renderError, 'Chromium timeout');
+
+  const app = createApp({ checkDb: async () => ({ ok: true, latencyMs: 1 }) });
+  const unauthPayload = await request(app).get('/api/jobs/video-payload/cnt-rem-1');
+  assert.equal(unauthPayload.statusCode, 401);
+  const unauthCb = await request(app).post('/api/jobs/video-callback/cnt-rem-1').send(mp4Buf);
+  assert.equal(unauthCb.statusCode, 401);
 });

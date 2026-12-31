@@ -23,6 +23,7 @@ export function createHealthRouter(deps = {}) {
         capabilities: {
           geminiConfigured: env.hasGeminiConfig,
           linkedInConfigured: env.hasLinkedInConfig,
+          remotionConfigured: env.hasGithubActionsToken,
         },
       },
     });

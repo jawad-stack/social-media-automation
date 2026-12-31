@@ -1,10 +1,15 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { requireWorkerSecret } from '../../middleware/auth.js';
 import { runPublishingQueueWorker } from '../publishing/publishing.service.js';
 import {
   runDuePortfolioBlogPublishingJob,
   runWeeklyPortfolioBlogGenerationJob,
 } from '../blog-autopilot/blogAutopilot.service.js';
+import {
+  completeVideoRenderCallback,
+  failVideoRenderCallback,
+  getVideoJobPayload,
+} from '../media/media.service.js';
 import { checkExpiringTokensJob, runWeeklyContentGenerationJob } from './jobs.service.js';
 
 export function createJobsRouter() {
@@ -45,6 +50,43 @@ export function createJobsRouter() {
     try {
       const summary = await checkExpiringTokensJob();
       res.status(200).json({ success: true, data: summary });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/video-payload/:contentId', async (req, res, next) => {
+    try {
+      const payload = await getVideoJobPayload(req.params.contentId);
+      res.status(200).json({ success: true, data: payload });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    '/video-callback/:contentId',
+    express.raw({ type: ['video/mp4', 'application/octet-stream'], limit: '35mb' }),
+    async (req, res, next) => {
+      try {
+        const result = await completeVideoRenderCallback(req.params.contentId, req.body, {
+          durationSec: req.query.durationSec ? Number(req.query.durationSec) : undefined,
+          renderEngine: 'REMOTION_GH_ACTIONS',
+        });
+        res.status(200).json({ success: true, data: result });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+
+  router.post('/video-failure/:contentId', async (req, res, next) => {
+    try {
+      const result = await failVideoRenderCallback(
+        req.params.contentId,
+        req.body?.error || 'Remotion GitHub Actions render failed'
+      );
+      res.status(200).json({ success: true, data: result });
     } catch (error) {
       next(error);
     }

@@ -190,7 +190,9 @@ function StudioInner() {
         setBanner({
           type: 'success',
           text: res.rendering
-            ? 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background (takes ~8-12s)...'
+            ? res.renderEngine === 'REMOTION_GH_ACTIONS'
+              ? 'Storyboard ready! Rendering studio-grade Remotion Reel (3D motion + karaoke captions + synth beat) via GitHub Actions (~45-65s)...'
+              : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
             : 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
         });
       } else {
@@ -251,7 +253,9 @@ function StudioInner() {
         setBanner({
           type: 'success',
           text: res.rendering
-            ? 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background (takes ~8-12s)...'
+            ? res.renderEngine === 'REMOTION_GH_ACTIONS'
+              ? 'Storyboard ready! Rendering studio-grade Remotion Reel (3D motion + karaoke captions + synth beat) via GitHub Actions (~45-65s)...'
+              : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
             : 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
         });
       } else {
@@ -378,7 +382,9 @@ function StudioInner() {
         setBanner({
           type: 'success',
           text: res.rendering
-            ? 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background (takes ~8-12s)...'
+            ? res.renderEngine === 'REMOTION_GH_ACTIONS'
+              ? 'Storyboard ready! Rendering studio-grade Remotion Reel (3D motion + karaoke captions + synth beat) via GitHub Actions (~45-65s)...'
+              : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
             : 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
         });
       } else {
@@ -681,10 +687,14 @@ function StudioInner() {
                     <div className="flex flex-col items-center justify-center rounded-lg border border-blue-200 bg-slate-950 px-6 py-12 text-center text-white">
                       <div className="mb-3 h-7 w-7 animate-spin rounded-full border-2 border-sky-400 border-t-transparent" />
                       <p className="text-sm font-semibold text-sky-300">
-                        Rendering Motion AI Video + Voiceover...
+                        {asset.slideData?.renderEngine === 'REMOTION_GH_ACTIONS'
+                          ? 'Rendering Remotion HD Reel (GitHub Actions 7 GB Runner)...'
+                          : 'Rendering Motion AI Video + Voiceover...'}
                       </p>
                       <p className="mt-1 max-w-md text-xs text-slate-400">
-                        Building animated camera zoom, code/architecture stage graphics, and AI voiceover cleanly in the background. Preview will load automatically in ~10 seconds.
+                        {asset.slideData?.renderEngine === 'REMOTION_GH_ACTIONS'
+                          ? 'Compiling animated 3D UI scenes, millisecond-synced karaoke captions, electronic beat, and SFX cleanly. Your MP4 loads automatically in ~45-65s.'
+                          : 'Building animated camera zoom, code/architecture stage graphics, and AI voiceover cleanly in the background. Preview will load automatically.'}
                       </p>
                     </div>
                   ) : asset.slideData?.renderStatus === 'FAILED' ? (
