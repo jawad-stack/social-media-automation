@@ -10,6 +10,7 @@ function getVideoAspectRatio(item) {
   const ratio = item?.mediaAsset?.slideData?.aspectRatio;
   if (ratio === '16:9' || ratio === '9:16') return ratio;
   if (Number(item?.mediaAsset?.slideData?.estimatedDurationSec || 0) >= 90) return '16:9';
+  if (item?.mediaAsset?.assetType === 'SHORT_VIDEO_MP4') return '9:16';
   return null;
 }
 
