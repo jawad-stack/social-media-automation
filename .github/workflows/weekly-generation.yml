@@ -15,7 +15,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Check weekly generation resume date (2027-01-10 UTC)
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            NOW_EPOCH=$(date -u +%s)
+            START_EPOCH=$(date -u -d "2027-01-10T00:00:00Z" +%s)
+            if [ "$NOW_EPOCH" -lt "$START_EPOCH" ]; then
+              echo "Skipping scheduled weekly generation until 2027-01-10 UTC."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+
       - name: Trigger weekly AI content generation
+        if: steps.gate.outputs.should_run == 'true'
         env:
           BACKEND_URL: ${{ secrets.BACKEND_URL }}
           WORKER_SECRET: ${{ secrets.WORKER_SECRET }}

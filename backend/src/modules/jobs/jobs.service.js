@@ -477,6 +477,18 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
           brands[0];
       if (!hostBrand) continue;
 
+      if (hostBrand.autoScheduleStartAt && now < new Date(hostBrand.autoScheduleStartAt)) {
+        metaAccountsSummary.push({
+          platform: metaAccount.platform,
+          accountName: metaAccount.accountName,
+          needed: 0,
+          created: 0,
+          skipped: 'AUTO_SCHEDULE_PAUSED_UNTIL',
+          resumeAt: new Date(hostBrand.autoScheduleStartAt).toISOString(),
+        });
+        continue;
+      }
+
       const sharedPool = hostBrand.brandType === 'PERSONAL' ? getSharedPool(hostBrand.userId) : null;
       if (sharedPool && sharedPool.topics.length === 0) {
         sharedPool.topics = buildSharedWeeklyTopicPool(hostBrand, []);
