@@ -105,7 +105,7 @@ function StudioInner() {
             type: 'error',
             text: res.item.mediaAsset?.slideData?.renderError || 'Video rendering failed. Please try generating again.',
           });
-        } else if (attempts >= 40) {
+        } else if (attempts >= 90) {
           clearInterval(timer);
           setBanner({
             type: 'error',

@@ -12,14 +12,18 @@ import { logger } from '../../utils/logger.js';
 
 const execFileAsync = promisify(execFile);
 
-const VIDEO_WIDTH = 540;
-const VIDEO_HEIGHT = 960;
+const DESIGN_WIDTH = 540;
+const DESIGN_HEIGHT = 960;
 const BG_WIDTH = 648;
 const BG_HEIGHT = 1152;
-const VIDEO_FPS = 24;
+const OUTPUT_WIDTH = 432;
+const OUTPUT_HEIGHT = 768;
+const STAGE_RENDER_WIDTH = 540;
+const VIDEO_FPS = 15;
 const DEFAULT_VOICE = 'en-US-AndrewMultilingualNeural';
 const DEFAULT_SILENT_DURATION_SEC = 4.2;
-const TTS_SEGMENT_TIMEOUT_MS = 5500;
+const TTS_SEGMENT_TIMEOUT_MS = 8500;
+const FFMPEG_SEGMENT_TIMEOUT_MS = 90000;
 
 const ACCENT_MAP = {
   CYAN: '#38BDF8',
@@ -240,22 +244,22 @@ function buildStageArtworkSvg({
 
 function renderStageBackgroundPng(stageOptions) {
   const svg = buildStageArtworkSvg(stageOptions);
-  return new Resvg(svg, { fitTo: { mode: 'width', value: BG_WIDTH } }).render().asPng();
+  return new Resvg(svg, { fitTo: { mode: 'width', value: STAGE_RENDER_WIDTH } }).render().asPng();
 }
 
 function renderProgressBarStripPng(accentColor = '#38BDF8') {
   const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="${VIDEO_WIDTH}" height="6">
+    <svg xmlns="http://www.w3.org/2000/svg" width="${OUTPUT_WIDTH}" height="5">
       <defs>
         <linearGradient id="pg" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stop-color="#10B981" />
           <stop offset="100%" stop-color="${accentColor}" />
         </linearGradient>
       </defs>
-      <rect width="${VIDEO_WIDTH}" height="6" fill="url(#pg)" />
+      <rect width="${OUTPUT_WIDTH}" height="5" fill="url(#pg)" />
     </svg>
   `.trim();
-  return new Resvg(svg, { fitTo: { mode: 'width', value: VIDEO_WIDTH } }).render().asPng();
+  return new Resvg(svg, { fitTo: { mode: 'width', value: OUTPUT_WIDTH } }).render().asPng();
 }
 
 /**
@@ -282,7 +286,7 @@ export function renderVideoSceneFramePng({
 }) {
   const palette = getPalette(brandType, visualAccent);
   const segmentGap = 8;
-  const barWidth = VIDEO_WIDTH - 64;
+  const barWidth = DESIGN_WIDTH - 64;
   const segW = Math.floor((barWidth - segmentGap * (totalSteps - 1)) / totalSteps);
 
   const progressBarSvg = Array.from({ length: totalSteps })
@@ -367,22 +371,22 @@ export function renderVideoSceneFramePng({
 
   const standaloneBg = transparent
     ? ''
-    : `<rect width="${VIDEO_WIDTH}" height="${VIDEO_HEIGHT}" fill="${palette.bg}" />`;
+    : `<rect width="${DESIGN_WIDTH}" height="${DESIGN_HEIGHT}" fill="${palette.bg}" />`;
 
   const cardTop = kickerY - 40;
   const cardBackdrop = `
-    <rect x="24" y="${cardTop}" width="${VIDEO_WIDTH - 48}" height="${826 - cardTop}" rx="24" fill="#020617" fill-opacity="${transparent ? '0.78' : '0.88'}" stroke="${palette.accent}" stroke-opacity="0.28" stroke-width="1.5" />
+    <rect x="24" y="${cardTop}" width="${DESIGN_WIDTH - 48}" height="${826 - cardTop}" rx="24" fill="#020617" fill-opacity="${transparent ? '0.78' : '0.88'}" stroke="${palette.accent}" stroke-opacity="0.28" stroke-width="1.5" />
   `;
 
   const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="${VIDEO_WIDTH}" height="${VIDEO_HEIGHT}" viewBox="0 0 ${VIDEO_WIDTH} ${VIDEO_HEIGHT}">
+    <svg xmlns="http://www.w3.org/2000/svg" width="${DESIGN_WIDTH}" height="${DESIGN_HEIGHT}" viewBox="0 0 ${DESIGN_WIDTH} ${DESIGN_HEIGHT}">
       ${standaloneBg}
       ${progressBarSvg}
       ${cardBackdrop}
       <text x="46" y="${kickerY}" fill="${palette.emerald}" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="2">${escapeXml(kickerText)}</text>
       ${headlineSvg}
       ${bodyBlockSvg}
-      <line x1="32" y1="846" x2="${VIDEO_WIDTH - 32}" y2="846" stroke="${palette.divider}" stroke-width="1.5" />
+      <line x1="32" y1="846" x2="${DESIGN_WIDTH - 32}" y2="846" stroke="${palette.divider}" stroke-width="1.5" />
       <circle cx="56" cy="888" r="19" fill="${palette.surface}" stroke="${palette.emerald}" stroke-width="2" />
       <text x="56" y="894" text-anchor="middle" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700">${escapeXml(
         getInitials(brandName)
@@ -393,19 +397,21 @@ export function renderVideoSceneFramePng({
       <text x="86" y="904" fill="${palette.textSecondary}" font-family="DejaVu Sans, Arial, sans-serif" font-size="13">${escapeXml(
         sanitizeText(brandSubtitle).slice(0, 38)
       )}</text>
-      <text x="${VIDEO_WIDTH - 32}" y="894" text-anchor="end" fill="${palette.cyan}" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700">${escapeXml(
+      <text x="${DESIGN_WIDTH - 32}" y="894" text-anchor="end" fill="${palette.cyan}" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700">${escapeXml(
         stepLabel
       )}</text>
       ${
         !transparent && visualCodeOrStat
-          ? `<text x="${VIDEO_WIDTH / 2}" y="190" text-anchor="middle" fill="${palette.accent}" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700">${escapeXml(sanitizeText(visualCodeOrStat).slice(0, 44))}</text>`
+          ? `<text x="${DESIGN_WIDTH / 2}" y="190" text-anchor="middle" fill="${palette.accent}" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700">${escapeXml(sanitizeText(visualCodeOrStat).slice(0, 44))}</text>`
           : ''
       }
       ${transparent || !visualTheme ? '' : ''}
     </svg>
   `.trim();
 
-  const resvg = new Resvg(svg, { fitTo: { mode: 'width', value: VIDEO_WIDTH } });
+  const resvg = new Resvg(svg, {
+    fitTo: { mode: 'width', value: transparent ? OUTPUT_WIDTH : DESIGN_WIDTH },
+  });
   return resvg.render().asPng();
 }
 
@@ -590,9 +596,9 @@ export async function renderShortVideoMp4Buffer(
       const panSign = idx % 2 === 0 ? '+' : '-';
 
       const videoChain =
-        `[0:v]zoompan=z='min(zoom+0.0018,1.16)':x='iw/2-(iw/zoom/2)${panSign}sin(on/18)*12':y='ih/2-(ih/zoom/2)':d=${zoomFrames}:s=${VIDEO_WIDTH}x${VIDEO_HEIGHT}:fps=${VIDEO_FPS},format=rgba[bg];` +
-        `[bg][1:v]overlay=0:y='if(lt(t,0.38),44*(1-t/0.38),0)':shortest=1[fg];` +
-        `[fg][2:v]overlay=x='-${VIDEO_WIDTH}+${VIDEO_WIDTH}*min(t/${durStr},1)':y=${VIDEO_HEIGHT - 6}:shortest=1[v]`;
+        `[0:v]zoompan=z='min(zoom+0.0024,1.15)':x='iw/2-(iw/zoom/2)${panSign}sin(on/12)*10':y='ih/2-(ih/zoom/2)':d=${zoomFrames}:s=${OUTPUT_WIDTH}x${OUTPUT_HEIGHT}:fps=${VIDEO_FPS},format=rgba[bg];` +
+        `[bg][1:v]overlay=0:y='if(lt(t,0.35),36*(1-t/0.35),0)':shortest=1[fg];` +
+        `[fg][2:v]overlay=x='-${OUTPUT_WIDTH}+${OUTPUT_WIDTH}*min(t/${durStr},1)':y=${OUTPUT_HEIGHT - 5}:shortest=1[v]`;
 
       const args = voiceInfo
         ? [
@@ -630,7 +636,7 @@ export async function renderShortVideoMp4Buffer(
             '-tune',
             'zerolatency',
             '-threads',
-            '1',
+            '0',
             '-pix_fmt',
             'yuv420p',
             '-c:a',
@@ -677,7 +683,7 @@ export async function renderShortVideoMp4Buffer(
             '-tune',
             'zerolatency',
             '-threads',
-            '1',
+            '0',
             '-pix_fmt',
             'yuv420p',
             '-c:a',
@@ -693,7 +699,7 @@ export async function renderShortVideoMp4Buffer(
             segPath,
           ];
 
-      await runExec(ffmpegBin, args, { timeout: 25000 });
+      await runExec(ffmpegBin, args, { timeout: FFMPEG_SEGMENT_TIMEOUT_MS });
       segmentPaths.push(segPath);
     }
 
