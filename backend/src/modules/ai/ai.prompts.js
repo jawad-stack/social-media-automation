@@ -37,9 +37,9 @@ export function buildBrandSystemInstruction(brand) {
 function resolveLanguageDirective(language = 'EN') {
   switch (language) {
     case 'UR':
-      return 'Write the post in natural, clear Urdu (with standard technical terms in English where natural).';
+      return 'Write strictly in natural, conversational Roman Urdu using clean Latin/English script ONLY (NEVER Arabic/Urdu Unicode script — e.g., "Yaar jab production server overload hota hai toh background queues crash ho jati hain"). Mix standard English technical terms cleanly so it sounds authentic for Pakistani developers and speaks clearly via TTS.';
     case 'BILINGUAL':
-      return 'Write the post in a clean bilingual English + Urdu format (or Roman Urdu/English blend appropriate for Pakistani tech audiences).';
+      return 'Write in a clean bilingual English + Roman Urdu blend using Latin/English script ONLY (NEVER Arabic/Urdu Unicode script). Keep every line conversational, readable, and easy to speak via TTS.';
     case 'EN':
     default:
       return 'Write the post in clear, natural English.';
@@ -420,6 +420,7 @@ export function buildVideoScriptPrompt({
       ? '  * voiceover: detailed, natural spoken explanation (28-40 words) diving deep into the how and why.'
       : '  * voiceover: conversational spoken sentence (12-18 words) continuing the story smoothly.',
     '- outroCta: warm natural close (<= 45 chars) + outroVoiceover (10-18 words).',
+    '- CRITICAL: Never use Arabic/Nastaliq Urdu Unicode script inside video titles, badges, captions, or voiceovers; when writing Roman Urdu or Bilingual, write phonetically in crisp Latin characters (e.g., "kaise", "kyunke", "samjho") so voiceover TTS speaks every word smoothly.',
     '- No emojis inside screen labels or narration. No generic hustle clichés.',
     isLongForm
       ? '- Write a clear, structured YouTube video description (`body`) summarizing the key chapters cleanly.'

@@ -241,11 +241,13 @@ export async function runFfmpegFramePipeline({
     '-map', '0:v:0',
     '-map', '[aout]',
     '-c:v', 'libx264',
-    '-preset', durationSec > 85 ? 'veryfast' : 'medium',
-    '-crf', durationSec > 85 ? '24' : '23',
+    '-preset', durationSec > 85 ? 'fast' : 'medium',
+    '-crf', durationSec > 85 ? '21' : '19',
+    '-profile:v', 'high',
+    '-level', '4.1',
     '-pix_fmt', 'yuv420p',
     '-c:a', 'aac',
-    '-b:a', '128k',
+    '-b:a', durationSec > 85 ? '160k' : '192k',
     '-movflags', '+faststart',
     '-t', durationSec.toFixed(3),
     outPath
@@ -266,7 +268,7 @@ export async function runFfmpegFramePipeline({
     });
     const screenshot = await client.send('Page.captureScreenshot', {
       format: 'jpeg',
-      quality: durationSec > 85 ? 84 : 90,
+      quality: durationSec > 85 ? 90 : 94,
       clip: { x: 0, y: 0, width, height, scale: 1 },
     });
     const buf = Buffer.from(screenshot.value.data, 'base64');

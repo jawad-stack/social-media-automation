@@ -757,8 +757,8 @@ function StudioInner() {
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   >
                     <option value="EN">English</option>
-                    <option value="UR">Urdu</option>
-                    <option value="BILINGUAL">Bilingual (EN + UR)</option>
+                    <option value="UR">Roman Urdu</option>
+                    <option value="BILINGUAL">Bilingual (EN + Roman Urdu)</option>
                   </select>
                 </div>
 
@@ -1003,7 +1003,7 @@ function StudioInner() {
                         {asset.slideData.estimatedDurationSec || asset.slideData.targetDurationSec || 45}s
                       </span>
                       <span className="rounded-full bg-slate-200 px-2.5 py-0.5 font-semibold text-slate-700">
-                        {asset.slideData.aspectRatio || '9:16'}
+                        {asset.slideData.aspectRatio || '9:16'} · 1080p HD
                       </span>
                       <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">
                         {asset.slideData?.renderEngine === 'CARTOON_3D_GH_ACTIONS' ||

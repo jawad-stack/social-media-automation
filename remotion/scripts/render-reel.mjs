@@ -159,8 +159,12 @@ async function main() {
     const rawSegments = buildSegmentsFromScript(payload);
     const ttsEnabled = payload.enableTts !== false;
 
+    const language = payload.language || payload.videoScript?.language || 'EN';
     const [ttsResults] = await Promise.all([
-      synthesizeNarrationWithWordTimings(rawSegments, workDir, { enableTts: ttsEnabled }),
+      synthesizeNarrationWithWordTimings(rawSegments, workDir, {
+        language,
+        enableTts: ttsEnabled,
+      }),
       generateWhooshWav(path.join(workDir, 'whoosh.wav')),
       generatePopWav(path.join(workDir, 'pop.wav')),
     ]);
@@ -222,11 +226,16 @@ async function main() {
       codec: 'h264',
       audioCodec: 'aac',
       pixelFormat: 'yuv420p',
+      scale: 1.5,
+      crf: 19,
+      jpegQuality: 92,
+      audioBitrate: '192k',
       outputLocation: path.resolve(args.out),
       inputProps,
       ...(browserExecutable ? { browserExecutable } : {}),
       chromiumOptions: {
         enableMultiProcessOnLinux: true,
+        gl: 'swangle',
       },
     });
 

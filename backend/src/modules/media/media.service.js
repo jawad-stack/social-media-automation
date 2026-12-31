@@ -642,6 +642,7 @@ export async function generateShortVideoPost(
             brandName: brandDisplayName,
             authorSubtitle: brand.description,
             brandType: brand.brandType,
+            language,
             enableTts,
           },
           deps
@@ -715,6 +716,7 @@ export async function generateShortVideoPost(
       brandName: brandDisplayName,
       authorSubtitle: brand.description,
       brandType: brand.brandType,
+      language,
       enableTts,
     },
     deps
@@ -1074,6 +1076,7 @@ export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
     brandType: content.brand.brandType,
     aspectRatio: slideData.aspectRatio || '9:16',
     targetDurationSec: slideData.targetDurationSec || 45,
+    language: content.language || 'EN',
     enableTts: slideData.enableTts !== false,
     renderEngine:
       slideData.preferredEngine === 'CARTOON_3D' ||

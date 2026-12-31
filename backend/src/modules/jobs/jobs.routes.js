@@ -77,7 +77,7 @@ export function createJobsRouter() {
 
   router.post(
     '/video-callback/:contentId',
-    express.raw({ type: ['video/mp4', 'application/octet-stream'], limit: '85mb' }),
+    express.raw({ type: ['video/mp4', 'application/octet-stream'], limit: '120mb' }),
     async (req, res, next) => {
       try {
         const requestedEngine =

@@ -21,6 +21,7 @@ const OUTPUT_HEIGHT = 768;
 const STAGE_RENDER_WIDTH = 540;
 const VIDEO_FPS = 15;
 const DEFAULT_VOICE = 'en-US-BrianNeural';
+const ROMAN_URDU_VOICE = 'en-IN-PrabhatNeural';
 const DEFAULT_SILENT_DURATION_SEC = 4.2;
 const TTS_SEGMENT_TIMEOUT_MS = 8500;
 const FFMPEG_SEGMENT_TIMEOUT_MS = 90000;
@@ -473,6 +474,7 @@ export async function renderShortVideoMp4Buffer(
     brandName = 'Jawad Iqbal',
     authorSubtitle = 'Senior Full-Stack & AI Engineer',
     brandType = 'PERSONAL',
+    language = 'EN',
     enableTts = true,
     ffmpegBin = ffmpegPath,
   },
@@ -559,9 +561,12 @@ export async function renderShortVideoMp4Buffer(
           })
         );
       } else {
+        const activeVoice =
+          language === 'UR' || language === 'BILINGUAL' ? ROMAN_URDU_VOICE : DEFAULT_VOICE;
         voiceClips = await synthesizeTtsBatch(
           frameSpecs.map((s) => s.voiceover),
-          workDir
+          workDir,
+          activeVoice
         );
       }
     }

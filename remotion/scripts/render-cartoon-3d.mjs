@@ -47,7 +47,9 @@ async function main() {
       fallbackDurationSec: seg.defaultDurationSec,
     }));
 
+    const language = payload.language || script.language || 'EN';
     const voicedResults = await synthesizeNarrationWithWordTimings(ttsInput, workDir, {
+      language,
       enableTts,
     });
 
@@ -112,14 +114,29 @@ async function main() {
     const browserExecutable = await resolveLocalBrowserExecutable();
     browser = await openBrowser('chrome', {
       ...(browserExecutable ? { browserExecutable } : {}),
+      forceDeviceScaleFactor: 1.5,
       chromiumOptions: {
         enableMultiProcessOnLinux: true,
-        gl: 'angle',
+        gl: browserExecutable ? 'angle' : 'swangle',
+        flags: browserExecutable
+          ? {}
+          : {
+              'enable-unsafe-swiftshader': true,
+              'disable-gpu-sandbox': true,
+              'ignore-gpu-blocklist': true,
+            },
       },
     });
     const page = await browser.newPage({});
-    await page.setViewport({ width: stageWidth, height: stageHeight, deviceScaleFactor: 1 });
+    await page.setViewport({ width: stageWidth, height: stageHeight, deviceScaleFactor: 1.5 });
     await page.goto({ url: `${srv.baseUrl}/scene.html`, timeout: 30000 });
+
+    const webglCheck = await page.mainFrame()._client().send('Runtime.evaluate', {
+      expression: 'Boolean(window.CARTOON3D && window.CARTOON3D.webglOk)',
+    });
+    if (!webglCheck?.value?.result?.value) {
+      throw new Error('Cartoon 3D WebGL context unavailable inside headless browser');
+    }
 
     const outPath = path.resolve(args.out);
     await fs.mkdir(path.dirname(outPath), { recursive: true });

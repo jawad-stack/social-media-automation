@@ -40,7 +40,9 @@ async function main() {
       fallbackDurationSec: seg.defaultDurationSec,
     }));
 
+    const language = payload.language || script.language || 'EN';
     const voicedResults = await synthesizeNarrationWithWordTimings(ttsInput, workDir, {
+      language,
       enableTts,
     });
 
@@ -103,12 +105,21 @@ async function main() {
     const browserExecutable = await resolveLocalBrowserExecutable();
     browser = await openBrowser('chrome', {
       ...(browserExecutable ? { browserExecutable } : {}),
+      forceDeviceScaleFactor: 1.5,
       chromiumOptions: {
         enableMultiProcessOnLinux: true,
+        gl: browserExecutable ? 'angle' : 'swangle',
+        flags: browserExecutable
+          ? {}
+          : {
+              'enable-unsafe-swiftshader': true,
+              'disable-gpu-sandbox': true,
+              'ignore-gpu-blocklist': true,
+            },
       },
     });
     const page = await browser.newPage({});
-    await page.setViewport({ width: stageWidth, height: stageHeight, deviceScaleFactor: 1 });
+    await page.setViewport({ width: stageWidth, height: stageHeight, deviceScaleFactor: 1.5 });
     await page.goto({ url: pathToFileURL(htmlPath).href, timeout: 30000 });
 
     const outPath = path.resolve(args.out);

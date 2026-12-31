@@ -980,4 +980,36 @@ test('CARTOON_3D renderEngine propagates through generateShortVideoPost, payload
   });
   assert.ok(html.includes('createCutoutCharacter'));
   assert.ok(html.includes('window.CARTOON3D'));
+  assert.ok(html.includes('webglOk'));
+});
+
+test('Roman Urdu directive prohibits Arabic/Urdu script and TTS routes UR/BILINGUAL to South-Asian Latin voices cleanly', async () => {
+  const { buildVideoScriptPrompt } = await import('../src/modules/ai/ai.prompts.js');
+  const { resolveVoicesForLanguage, buildFallbackWordTimings } = await import(
+    '../../remotion/src/utils/ttsWordSync.mjs'
+  );
+
+  const prompt = buildVideoScriptPrompt({
+    brand: { name: 'Jawad Iqbal', contentPillars: ['Backend'], topics: ['Node.js'] },
+    topic: 'Queue Locks',
+    language: 'UR',
+    targetDurationSec: 45,
+  });
+
+  assert.match(prompt, /Roman Urdu using clean Latin\/English script ONLY/i);
+  assert.match(prompt, /NEVER Arabic\/Urdu Unicode script/i);
+
+  const urVoices = resolveVoicesForLanguage('UR');
+  assert.equal(urVoices[0], 'en-IN-PrabhatNeural');
+  const bilingualVoices = resolveVoicesForLanguage('BILINGUAL');
+  assert.equal(bilingualVoices[0], 'en-IN-PrabhatNeural');
+  const enVoices = resolveVoicesForLanguage('EN');
+  assert.equal(enVoices[0], 'en-US-BrianNeural');
+
+  const timings = buildFallbackWordTimings(
+    'Yaar jab queue crash hoti hai toh atomic lock bachata hai.',
+    4000
+  );
+  assert.equal(timings.length, 11);
+  assert.equal(timings[0].word, 'Yaar');
 });

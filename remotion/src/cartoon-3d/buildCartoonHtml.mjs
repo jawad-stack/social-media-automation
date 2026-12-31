@@ -243,13 +243,22 @@ const avEl = document.getElementById('hud-av');
 avEl.textContent = (DATA.brandName || 'JI').split(/\\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || 'JI';
 
 const canvas = document.getElementById('gl-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.setSize(W, H, false);
-renderer.setPixelRatio(1);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+let renderer = null;
+let webglOk = false;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(W, H, false);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.BasicShadowMap;
+  webglOk = Boolean(renderer.getContext());
+} catch (err) {
+  console.error('Cartoon3D WebGLRenderer init error:', err?.message || err);
+}
+if (renderer) {
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bc4eb);
@@ -265,7 +274,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffddb0, 2.7);
 sun.position.set(7.5, 11.0, 6.5);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(512, 512);
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 36;
 sun.shadow.camera.left = -10;
@@ -710,11 +719,16 @@ function seekScene(tSec) {
     b.scale.y = pulse;
   });
 
-  // Animate 2D paper-cutout characters (always alive!)
+  // Animate 2D paper-cutout characters (always alive; quantize Canvas2D texture redraws to ~10 Hz for fast SwiftShader throughput)
   const leadExpr = theme === 'PROBLEM_CHAOS' ? 'shocked' : seg.type === 'outro' ? 'happy' : 'neutral';
-  const talkPulse = Math.sin(tSec * 6.5) * 0.45;
-  leadChar.redraw(tSec, leadExpr, talkPulse);
-  peerChar.redraw(tSec + 0.7, 'happy', Math.cos(tSec * 4.2) * 0.35);
+  const qStep = Math.floor(tSec * 10);
+  if (leadChar.state.lastQ !== qStep || leadChar.state.expr !== leadExpr) {
+    leadChar.state.lastQ = qStep;
+    leadChar.state.expr = leadExpr;
+    const qt = qStep / 10;
+    leadChar.redraw(qt, leadExpr, Math.sin(qt * 6.5) * 0.45);
+    peerChar.redraw(qt + 0.7, 'happy', Math.cos(qt * 4.2) * 0.35);
+  }
 
   leadChar.mesh.position.y = 1.32 + Math.abs(Math.sin(tSec * 3.2)) * 0.06;
   leadChar.mesh.rotation.y = Math.sin(tSec * 0.9) * 0.08 + 0.16;
@@ -731,10 +745,12 @@ function seekScene(tSec) {
   });
 
   renderCaptions(tSec, seg);
-  renderer.render(scene, camera);
+  if (renderer && webglOk) {
+    renderer.render(scene, camera);
+  }
 }
 
-window.CARTOON3D = { seek: seekScene };
+window.CARTOON3D = { seek: seekScene, webglOk };
 seekScene(0);
 </script>
 </body>

@@ -2,12 +2,25 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
-const VOICE_CANDIDATES = [
+const ENGLISH_VOICE_CANDIDATES = [
   'en-US-BrianNeural',
   'en-US-AndrewNeural',
+  'en-GB-RyanNeural',
   'en-US-GuyNeural',
-  'en-US-ChristopherNeural',
 ];
+const ROMAN_URDU_VOICE_CANDIDATES = [
+  'en-IN-PrabhatNeural',
+  'en-IN-NeerjaNeural',
+  'en-GB-RyanNeural',
+  'en-US-AndrewNeural',
+];
+
+export function resolveVoicesForLanguage(language = 'EN') {
+  const norm = String(language || 'EN').toUpperCase();
+  return norm === 'UR' || norm === 'ROMAN_URDU' || norm === 'BILINGUAL'
+    ? ROMAN_URDU_VOICE_CANDIDATES
+    : ENGLISH_VOICE_CANDIDATES;
+}
 const TTS_CONN_TIMEOUT_MS = 12000;
 const TTS_SYNTH_TIMEOUT_MS = 25000;
 const MAX_TTS_ATTEMPTS = 4;
@@ -35,9 +48,10 @@ export function buildFallbackWordTimings(text = '', totalDurationMs = 3600) {
   }));
 }
 
-async function synthesizeOneSegmentWithRetry(text, segIndex, destDir, voice) {
+async function synthesizeOneSegmentWithRetry(text, segIndex, destDir, voice, language = 'EN') {
   let lastError = null;
-  const fallbackPool = voice ? [voice, ...VOICE_CANDIDATES] : VOICE_CANDIDATES;
+  const langVoices = resolveVoicesForLanguage(language);
+  const fallbackPool = voice ? [voice, ...langVoices.filter((v) => v !== voice)] : langVoices;
 
   for (let attempt = 1; attempt <= MAX_TTS_ATTEMPTS; attempt += 1) {
     const activeVoice = fallbackPool[(attempt - 1) % fallbackPool.length];
@@ -120,8 +134,9 @@ async function synthesizeOneSegmentWithRetry(text, segIndex, destDir, voice) {
 export async function synthesizeNarrationWithWordTimings(
   segments = [],
   destDir,
-  { voice = VOICE_CANDIDATES[0], enableTts = true } = {}
+  { voice, language = 'EN', enableTts = true } = {}
 ) {
+  const activeVoice = voice || resolveVoicesForLanguage(language)[0];
   if (!enableTts) {
     return segments.map((seg) => ({
       audioFile: null,
@@ -148,7 +163,13 @@ export async function synthesizeNarrationWithWordTimings(
         continue;
       }
 
-      const synthesized = await synthesizeOneSegmentWithRetry(text, idx, destDir, voice);
+      const synthesized = await synthesizeOneSegmentWithRetry(
+        text,
+        idx,
+        destDir,
+        activeVoice,
+        language
+      );
       results[idx] = synthesized || {
         audioFile: null,
         durationSec: fallbackSec,
