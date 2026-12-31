@@ -178,7 +178,12 @@ export default function QueuePage() {
                       </p>
                     )}
                   </td>
-                  <td className="py-3 pr-4 text-slate-600">{job.content?.brand?.name}</td>
+                  <td className="py-3 pr-4 text-slate-600">
+                    {job.content?.brand?.name} ·{' '}
+                    <span className="font-medium text-slate-800">
+                      {job.socialAccount?.platform || job.content?.targetPlatform || 'LINKEDIN'}
+                    </span>
+                  </td>
                   <td className="py-3 pr-4 text-slate-600">{formatDateTime(job.scheduledAt)}</td>
                   <td className="py-3 pr-4 text-slate-600">
                     {job.attempts} / {job.maxAttempts}

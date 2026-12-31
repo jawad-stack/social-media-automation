@@ -113,6 +113,7 @@ export const api = {
   listAccounts: () => apiRequest('/accounts'),
   connectLinkedIn: (accountType = 'PERSONAL') =>
     apiRequest(`/linkedin/connect?accountType=${accountType}`),
+  getMetaStatus: () => apiRequest('/meta/status'),
   connectMeta: () => apiRequest('/meta/connect'),
   validateAccount: (id) => apiRequest(`/accounts/${id}/validate`, { method: 'POST' }),
   disconnectAccount: (id) => apiRequest(`/accounts/${id}/disconnect`, { method: 'POST' }),

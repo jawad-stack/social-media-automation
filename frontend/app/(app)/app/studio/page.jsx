@@ -73,6 +73,17 @@ function StudioInner() {
   }, []);
 
   const selectedBrand = brands.find((b) => b.id === selectedBrandId);
+  const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
+  const effectivePlatform = selectedAccount?.platform || activePost?.targetPlatform || 'LINKEDIN';
+  const isInstagramSelected = effectivePlatform === 'INSTAGRAM';
+
+  function handleAccountChange(nextId) {
+    setSelectedAccountId(nextId);
+    const acc = accounts.find((a) => a.id === nextId);
+    if (acc?.platform === 'INSTAGRAM' && formatMode === 'TEXT') {
+      setFormatMode('GRAPHIC');
+    }
+  }
 
   function loadPostIntoEditor(post) {
     setActivePost(post);
@@ -201,6 +212,7 @@ function StudioInner() {
       if (!targetId) {
         const created = await api.createContent({
           brandId: selectedBrandId,
+          socialAccountId: selectedAccountId || undefined,
           title: title || file.name.replace(/\.[^.]+$/, ''),
           hook: hook || undefined,
           body: body || 'Sharing a visual update with the network.',
@@ -289,7 +301,10 @@ function StudioInner() {
       const res = await api.publishNow(activePost.id);
       loadPostIntoEditor({ ...activePost, ...res.item });
       await loadStudio();
-      setBanner({ type: 'success', text: 'Published directly to LinkedIn!' });
+      const target = res.item?.targetPlatform || effectivePlatform || 'LinkedIn';
+      const label =
+        target === 'FACEBOOK' ? 'Facebook Page' : target === 'INSTAGRAM' ? 'Instagram' : 'LinkedIn';
+      setBanner({ type: 'success', text: `Published directly to ${label}!` });
     } catch (err) {
       setBanner({ type: 'error', text: err.message });
     } finally {
@@ -376,7 +391,7 @@ function StudioInner() {
                 </label>
                 <select
                   value={selectedAccountId}
-                  onChange={(e) => setSelectedAccountId(e.target.value)}
+                  onChange={(e) => handleAccountChange(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
                   <option value="">Default Brand Account</option>
@@ -386,6 +401,11 @@ function StudioInner() {
                     </option>
                   ))}
                 </select>
+                {isInstagramSelected && (
+                  <p className="mt-1 text-[11px] text-amber-700">
+                    Instagram requires visual media (Graphic Card PNG, PDF Carousel slides, or uploaded image).
+                  </p>
+                )}
               </div>
 
               <div>

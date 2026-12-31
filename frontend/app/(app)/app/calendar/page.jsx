@@ -178,7 +178,9 @@ export default function CalendarPage() {
                       className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs"
                     >
                       <p className="line-clamp-2 font-medium text-slate-900">{post.title}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">{post.brand?.name}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {post.brand?.name} · {post.targetPlatform || 'LINKEDIN'}
+                      </p>
                       <div className="mt-1.5 flex items-center justify-between gap-1">
                         <StatusBadge status={post.status} />
                       </div>

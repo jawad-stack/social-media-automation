@@ -17,7 +17,7 @@ export async function scheduleContentItem(
 ) {
   const content = await prisma.content.findFirst({
     where: { id: contentId, brand: { userId } },
-    include: { brand: true },
+    include: { brand: true, socialAccount: true, mediaAsset: true },
   });
 
   if (!content) {
@@ -30,10 +30,30 @@ export async function scheduleContentItem(
     throw new ConflictError('Content is currently being published', 'CONTENT_IN_FLIGHT');
   }
 
+  const targetAccountId = socialAccountId ?? content.socialAccountId ?? content.brand.defaultAccountId;
+  let targetPlatform = content.socialAccount?.platform || content.targetPlatform || 'LINKEDIN';
+  if (targetAccountId && (!socialAccountId || socialAccountId !== content.socialAccountId) && prisma.socialAccount?.findFirst) {
+    const acc = await prisma.socialAccount.findFirst({
+      where: { id: targetAccountId, userId },
+      select: { platform: true },
+    });
+    if (acc?.platform) {
+      targetPlatform = acc.platform;
+    }
+  }
+
+  if (targetPlatform === 'INSTAGRAM' && !content.mediaAsset) {
+    throw new BadRequestError(
+      'Instagram posts require an image, Graphic Card PNG, or Carousel. Attach or generate media before scheduling.',
+      'INSTAGRAM_MEDIA_REQUIRED'
+    );
+  }
+
   const occupied = await prisma.content.findMany({
     where: {
       brandId: content.brandId,
       id: { not: content.id },
+      ...(targetAccountId ? { socialAccountId: targetAccountId } : { targetPlatform }),
       status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
       scheduledAt: { not: null },
     },
@@ -73,8 +93,6 @@ export async function scheduleContentItem(
     targetDate = nextSlot;
   }
 
-  const targetAccountId = socialAccountId ?? content.socialAccountId ?? content.brand.defaultAccountId;
-
   const result = await prisma.$transaction(async (tx) => {
     // Cancel any older pending/failed jobs for this content before creating the new scheduled job
     await tx.publishingJob.updateMany({
@@ -93,6 +111,7 @@ export async function scheduleContentItem(
       where: { id: content.id },
       data: {
         socialAccountId: targetAccountId,
+        targetPlatform,
         status: 'SCHEDULED',
         scheduledAt: targetDate,
         lastError: null,
@@ -156,6 +175,8 @@ export async function listPublishingQueue(
           body: true,
           hashtags: true,
           status: true,
+          targetPlatform: true,
+          contentType: true,
           externalPostId: true,
           externalPostUrl: true,
           brand: {
@@ -166,6 +187,7 @@ export async function listPublishingQueue(
       socialAccount: {
         select: {
           id: true,
+          platform: true,
           accountName: true,
           accountType: true,
           connectionStatus: true,

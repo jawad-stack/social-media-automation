@@ -15,11 +15,16 @@ function AccountsInner() {
   const oauthPlatform = searchParams.get('platform');
 
   const [accounts, setAccounts] = useState([]);
+  const [metaStatus, setMetaStatus] = useState(null);
   const [message, setMessage] = useState('');
 
   async function loadAccounts() {
-    const res = await api.listAccounts();
-    setAccounts(res.accounts || []);
+    const [accRes, mRes] = await Promise.all([
+      api.listAccounts(),
+      api.getMetaStatus().catch(() => null),
+    ]);
+    setAccounts(accRes.accounts || []);
+    if (mRes) setMetaStatus(mRes);
   }
 
   useEffect(() => {
@@ -60,7 +65,7 @@ function AccountsInner() {
     try {
       await api.disconnectAccount(id);
       await loadAccounts();
-      setMessage('LinkedIn account disconnected and tokens cleared.');
+      setMessage('Social account disconnected and tokens cleared.');
     } catch (err) {
       setMessage(err.message);
     }
@@ -90,23 +95,59 @@ function AccountsInner() {
       )}
 
       {/* Meta (Facebook Pages & Instagram Business) Connect Banner */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">
-            Meta Graph API — Facebook Pages & Instagram Business
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            One OAuth connection links your managed Facebook Pages and any connected Instagram
-            Business/Creator account for automated PNG card and carousel publishing.
-          </p>
+      <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Meta Graph API — Facebook Pages & Instagram Business
+              </h2>
+              {metaStatus && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    metaStatus.configured
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-amber-50 text-amber-800'
+                  }`}
+                >
+                  {metaStatus.configured ? 'Credentials Configured' : 'Needs Meta App Keys'}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              One OAuth connection links your managed Facebook Pages and any connected Instagram
+              Business/Creator account for automated PNG card and carousel publishing.
+            </p>
+          </div>
+          <button
+            onClick={handleConnectMeta}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            Connect Facebook & Instagram
+          </button>
         </div>
-        <button
-          onClick={handleConnectMeta}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
-        >
-          <Link2 className="h-3.5 w-3.5" />
-          Connect Facebook & Instagram
-        </button>
+
+        {metaStatus && (!metaStatus.configured || !metaStatus.isPublicMediaReady) && (
+          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 space-y-1">
+            {!metaStatus.configured && (
+              <p>
+                <strong>Missing on backend:</strong> Set{' '}
+                <code>{metaStatus.missingVars?.join(', ') || 'META_APP_ID, META_APP_SECRET'}</code>{' '}
+                and add Valid OAuth Redirect URI{' '}
+                <code className="break-all">{metaStatus.redirectUri}</code> in your Meta Business App.
+              </p>
+            )}
+            {!metaStatus.isPublicMediaReady && (
+              <p>
+                <strong>Instagram Image URL check:</strong>{' '}
+                <code>PUBLIC_API_BASE_URL</code> is currently{' '}
+                <code>{metaStatus.publicApiBaseUrl}</code>. Set it to your live HTTPS backend URL on
+                Render so Instagram can fetch rendered PNG slides.
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">

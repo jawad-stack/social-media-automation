@@ -1,6 +1,7 @@
 import { getPrisma } from '../../config/prisma.js';
 import { NotFoundError } from '../../utils/errors.js';
 import { sanitizeAccountForClient, validateAccountConnection } from '../linkedin/linkedin.service.js';
+import { validateMetaAccountConnection } from '../meta/meta.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 
 export async function listSocialAccounts(userId, prisma = getPrisma()) {
@@ -67,11 +68,7 @@ export async function revalidateSocialAccount(userId, accountId, deps = {}) {
     throw new NotFoundError('Social account not found', 'ACCOUNT_NOT_FOUND');
   }
   if (account.platform === 'FACEBOOK' || account.platform === 'INSTAGRAM') {
-    const updated = await prisma.socialAccount.update({
-      where: { id: account.id },
-      data: { lastValidatedAt: new Date() },
-    });
-    return sanitizeAccountForClient(updated);
+    return validateMetaAccountConnection(userId, accountId, deps);
   }
   return validateAccountConnection(userId, accountId, deps);
 }

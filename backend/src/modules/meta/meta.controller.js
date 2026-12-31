@@ -1,5 +1,9 @@
 import { getEnv } from '../../config/env.js';
-import { handleMetaCallback, startMetaOAuth } from './meta.service.js';
+import { getMetaReadinessStatus, handleMetaCallback, startMetaOAuth } from './meta.service.js';
+
+export async function handleMetaStatus(_req, res) {
+  res.status(200).json({ success: true, data: getMetaReadinessStatus() });
+}
 
 export async function handleMetaConnect(req, res, next) {
   try {

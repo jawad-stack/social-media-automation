@@ -24,11 +24,14 @@ const { createMetaClient, buildMetaAuthorizationUrl } = await import(
 );
 const {
   buildSignedPublicMediaUrl,
+  getMetaReadinessStatus,
   handleMetaCallback,
   publishContentToMetaAccount,
   startMetaOAuth,
+  validateMetaAccountConnection,
   verifySignedMediaParams,
 } = await import('../src/modules/meta/meta.service.js');
+const { scheduleContentItem } = await import('../src/modules/scheduler/scheduler.service.js');
 const { renderCarouselSlidePngBuffer } = await import('../src/modules/media/media.renderer.js');
 const { createApp } = await import('../src/app.js');
 
@@ -281,4 +284,183 @@ test('Meta routes enforce authentication', async () => {
   const app = createApp({ checkDb: async () => ({ ok: true, latencyMs: 1 }) });
   const res = await request(app).get('/api/meta/connect');
   assert.equal(res.statusCode, 401);
+
+  const statusRes = await request(app).get('/api/meta/status');
+  assert.equal(statusRes.statusCode, 401);
+});
+
+test('getMetaReadinessStatus and validateMetaAccountConnection inspect token validity', async () => {
+  const readiness = getMetaReadinessStatus();
+  assert.equal(readiness.configured, true);
+  assert.equal(readiness.isPublicMediaReady, true);
+
+  const encToken = encryptSecret('page-live-token', getEnv().TOKEN_ENCRYPTION_KEY);
+  const stored = [
+    {
+      id: 'acc-fb',
+      userId: 'u-1',
+      platform: 'FACEBOOK',
+      platformAccountId: 'page-99',
+      accountName: 'Hawkative Page',
+      accessTokenEncrypted: encToken,
+      connectionStatus: 'CONNECTED',
+      publishingEnabled: true,
+    },
+    {
+      id: 'acc-ig',
+      userId: 'u-1',
+      platform: 'INSTAGRAM',
+      platformAccountId: 'ig-88',
+      accountName: '@oldname',
+      accessTokenEncrypted: encToken,
+      connectionStatus: 'CONNECTED',
+      publishingEnabled: true,
+    },
+  ];
+
+  const mockPrisma = {
+    socialAccount: {
+      findFirst: async ({ where }) =>
+        stored.find((a) => a.id === where.id && a.userId === where.userId) || null,
+      update: async ({ where, data }) => {
+        const idx = stored.findIndex((a) => a.id === where.id);
+        stored[idx] = { ...stored[idx], ...data };
+        return stored[idx];
+      },
+    },
+  };
+
+  const mockClient = createMetaClient({
+    fetchImpl: async (url) => {
+      if (url.includes('/ig-88')) {
+        return new Response(
+          JSON.stringify({ id: 'ig-88', username: 'hawkative.tech' }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({ error: { code: 190, message: 'Invalid OAuth access token' } }),
+        { status: 401 }
+      );
+    },
+  });
+
+  const igValidated = await validateMetaAccountConnection('u-1', 'acc-ig', {
+    prisma: mockPrisma,
+    metaClient: mockClient,
+  });
+  assert.equal(igValidated.connectionStatus, 'CONNECTED');
+  assert.equal(igValidated.accountName, '@hawkative.tech');
+
+  const fbExpired = await validateMetaAccountConnection('u-1', 'acc-fb', {
+    prisma: mockPrisma,
+    metaClient: mockClient,
+  });
+  assert.equal(fbExpired.connectionStatus, 'EXPIRED');
+  assert.equal(fbExpired.publishingEnabled, false);
+});
+
+test('scheduleContentItem blocks text-only Instagram posts and scopes same-day checks per account', async () => {
+  const createdJobs = [];
+  const brand = {
+    id: 'b-1',
+    userId: 'u-1',
+    name: 'Hawkative Solutions',
+    defaultAccountId: 'acc-li',
+    postingDays: [1, 3, 5],
+    postingTime: '10:00',
+    timezone: 'Asia/Karachi',
+  };
+
+  const contents = [
+    {
+      id: 'cnt-li-existing',
+      brandId: 'b-1',
+      socialAccountId: 'acc-li',
+      targetPlatform: 'LINKEDIN',
+      title: 'LinkedIn Post',
+      status: 'SCHEDULED',
+      scheduledAt: new Date('2026-12-30T05:00:00.000Z'),
+      brand,
+      mediaAsset: null,
+    },
+    {
+      id: 'cnt-ig-text',
+      brandId: 'b-1',
+      socialAccountId: 'acc-ig',
+      targetPlatform: 'INSTAGRAM',
+      title: 'Text Only IG',
+      status: 'DRAFT',
+      brand,
+      mediaAsset: null,
+    },
+    {
+      id: 'cnt-ig-card',
+      brandId: 'b-1',
+      socialAccountId: 'acc-ig',
+      targetPlatform: 'INSTAGRAM',
+      title: 'IG Graphic Card',
+      body: 'Body text',
+      status: 'DRAFT',
+      brand,
+      mediaAsset: { id: 'med-1', assetType: 'GRAPHIC_CARD_PNG' },
+    },
+  ];
+
+  const accounts = [
+    { id: 'acc-li', userId: 'u-1', platform: 'LINKEDIN' },
+    { id: 'acc-ig', userId: 'u-1', platform: 'INSTAGRAM' },
+  ];
+
+  const mockPrisma = {
+    content: {
+      findFirst: async ({ where }) => contents.find((c) => c.id === where.id) || null,
+      findMany: async ({ where }) =>
+        contents.filter(
+          (c) =>
+            c.brandId === where.brandId &&
+            c.id !== where.id.not &&
+            (!where.socialAccountId || c.socialAccountId === where.socialAccountId) &&
+            where.status.in.includes(c.status)
+        ),
+      update: async ({ where, data }) => {
+        const idx = contents.findIndex((c) => c.id === where.id);
+        contents[idx] = { ...contents[idx], ...data };
+        return contents[idx];
+      },
+    },
+    socialAccount: {
+      findFirst: async ({ where }) => accounts.find((a) => a.id === where.id) || null,
+    },
+    publishingJob: {
+      updateMany: async () => ({ count: 0 }),
+      create: async ({ data }) => {
+        const job = { id: `job-${createdJobs.length + 1}`, ...data };
+        createdJobs.push(job);
+        return job;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+    $transaction: async (fn) => fn(mockPrisma),
+  };
+
+  await assert.rejects(
+    () =>
+      scheduleContentItem(
+        'u-1',
+        { contentId: 'cnt-ig-text', scheduledAt: '2026-12-30T08:00:00.000Z' },
+        mockPrisma
+      ),
+    /Instagram posts require an image/
+  );
+
+  // Scheduling Instagram on the same day as LinkedIn must succeed cleanly
+  const scheduled = await scheduleContentItem(
+    'u-1',
+    { contentId: 'cnt-ig-card', scheduledAt: '2026-12-30T08:00:00.000Z' },
+    mockPrisma
+  );
+  assert.equal(scheduled.content.status, 'SCHEDULED');
+  assert.equal(scheduled.content.targetPlatform, 'INSTAGRAM');
+  assert.equal(createdJobs.length, 1);
 });

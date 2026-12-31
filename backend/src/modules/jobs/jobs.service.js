@@ -10,13 +10,14 @@ import { scheduleContentItem } from '../scheduler/scheduler.service.js';
 import { runWeeklyPortfolioBlogGenerationJob } from '../blog-autopilot/blogAutopilot.service.js';
 
 const WEEKLY_FORMAT_ROTATION = ['CAROUSEL', 'IMAGE', 'TEXT'];
+const INSTAGRAM_FORMAT_ROTATION = ['CAROUSEL', 'IMAGE'];
 
 /**
  * Determine which post formats to generate for the remaining weekly slots,
- * targeting a balanced 1 Carousel + 1 Graphic Card + 1 Text mix.
+ * targeting a balanced 1 Carousel + 1 Graphic Card + 1 Text mix (or visual-only for Instagram).
  */
-export function selectWeeklyFormats(existingTypes = [], neededCount = 3) {
-  const remainingPool = [...WEEKLY_FORMAT_ROTATION];
+export function selectWeeklyFormats(existingTypes = [], neededCount = 3, pool = WEEKLY_FORMAT_ROTATION) {
+  const remainingPool = [...pool];
   for (const existing of existingTypes) {
     const idx = remainingPool.indexOf(existing);
     if (idx !== -1) {
@@ -29,7 +30,7 @@ export function selectWeeklyFormats(existingTypes = [], neededCount = 3) {
     if (remainingPool.length > 0) {
       chosen.push(remainingPool.shift());
     } else {
-      chosen.push(WEEKLY_FORMAT_ROTATION[i % WEEKLY_FORMAT_ROTATION.length]);
+      chosen.push(pool[i % pool.length]);
     }
   }
   return chosen;
@@ -257,6 +258,181 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
     }
   }
 
+  let metaAccountsSummary = [];
+  if (!anyQuotaExhausted && prisma.socialAccount?.findMany) {
+    const defaultIds = new Set(brands.map((b) => b.defaultAccountId).filter(Boolean));
+    const connectedMetaAccounts = await prisma.socialAccount.findMany({
+      where: {
+        platform: { in: ['FACEBOOK', 'INSTAGRAM'] },
+        connectionStatus: 'CONNECTED',
+        publishingEnabled: true,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    for (const metaAccount of connectedMetaAccounts) {
+      if (defaultIds.has(metaAccount.id)) continue;
+      const hostBrand =
+        brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'COMPANY') ||
+        brands.find((b) => b.userId === metaAccount.userId) ||
+        brands[0];
+      if (!hostBrand) continue;
+
+      const existingMetaWeek = await prisma.content.findMany({
+        where: {
+          socialAccountId: metaAccount.id,
+          scheduledAt: { gte: now, lte: weekAhead },
+          status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED'] },
+        },
+        select: { contentType: true },
+      });
+
+      const targetPerWeek = Math.min(hostBrand.postsPerWeek || 3, 3);
+      const neededMeta = Math.max(0, targetPerWeek - existingMetaWeek.length);
+      if (neededMeta === 0) {
+        metaAccountsSummary.push({
+          platform: metaAccount.platform,
+          accountName: metaAccount.accountName,
+          needed: 0,
+          created: 0,
+          skipped: 'WEEK_ALREADY_FILLED',
+        });
+        continue;
+      }
+
+      const occupiedMeta = await prisma.content.findMany({
+        where: {
+          socialAccountId: metaAccount.id,
+          status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED'] },
+          scheduledAt: { not: null },
+        },
+        select: { scheduledAt: true },
+      });
+
+      const metaSlots = computeNextScheduleSlots({
+        postingDays: hostBrand.postingDays?.length ? hostBrand.postingDays : [1, 3, 5],
+        postingTime: hostBrand.postingTime || '10:00',
+        timezone: hostBrand.timezone || 'Asia/Karachi',
+        fromDate: now,
+        count: neededMeta,
+        occupiedTimestamps: occupiedMeta.map((o) => o.scheduledAt),
+      });
+
+      const isInstagram = metaAccount.platform === 'INSTAGRAM';
+      const metaFormats = selectWeeklyFormats(
+        existingMetaWeek.map((p) => p.contentType),
+        metaSlots.length,
+        isInstagram ? INSTAGRAM_FORMAT_ROTATION : WEEKLY_FORMAT_ROTATION
+      );
+
+      const recentMetaPosts = await prisma.content.findMany({
+        where: { brandId: hostBrand.id },
+        select: { id: true, title: true, hook: true, body: true, contentHash: true },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+      });
+
+      const pillarsMeta = hostBrand.contentPillars?.length ? hostBrand.contentPillars : [undefined];
+      let createdMeta = 0;
+      let scheduledMeta = 0;
+
+      for (let i = 0; i < metaSlots.length; i += 1) {
+        const slot = metaSlots[i];
+        const fmt = metaFormats[i];
+        const pillar = pillarsMeta[i % pillarsMeta.length];
+        let contentId = null;
+
+        try {
+          if (fmt === 'CAROUSEL') {
+            const res = await generateCarouselPost(
+              hostBrand.userId,
+              {
+                brandId: hostBrand.id,
+                socialAccountId: metaAccount.id,
+                pillar,
+                slideCount: 5,
+                language: 'EN',
+              },
+              { ...deps, prisma }
+            );
+            contentId = res.item.id;
+          } else if (fmt === 'IMAGE' || isInstagram) {
+            const res = await generateGraphicCardPost(
+              hostBrand.userId,
+              {
+                brandId: hostBrand.id,
+                socialAccountId: metaAccount.id,
+                pillar,
+                language: 'EN',
+              },
+              { ...deps, prisma }
+            );
+            contentId = res.item.id;
+          } else {
+            const { post, model } = await generateBrandPost(
+              { brand: hostBrand, pillar, language: 'EN', recentPosts: recentMetaPosts },
+              deps
+            );
+            const created = await prisma.content.create({
+              data: {
+                brandId: hostBrand.id,
+                socialAccountId: metaAccount.id,
+                targetPlatform: metaAccount.platform,
+                title: post.title,
+                hook: post.hook,
+                body: post.body,
+                hashtags: post.hashtags,
+                contentPillar: post.contentPillar,
+                contentType: 'TEXT',
+                language: 'EN',
+                status: 'DRAFT',
+                aiGenerated: true,
+                aiModel: model,
+                aiReasoning: post.reasoning,
+                contentHash: computeContentHash(post.body),
+              },
+            });
+            contentId = created.id;
+          }
+
+          createdMeta += 1;
+          await scheduleContentItem(
+            hostBrand.userId,
+            {
+              contentId,
+              socialAccountId: metaAccount.id,
+              scheduledAt: slot.toISOString(),
+              confirmSameDay: false,
+            },
+            prisma
+          );
+          scheduledMeta += 1;
+        } catch (error) {
+          if (error instanceof AIQuotaExhaustedError) {
+            anyQuotaExhausted = true;
+            break;
+          }
+          logger.warn('Meta weekly slot generation failed', {
+            platform: metaAccount.platform,
+            accountName: metaAccount.accountName,
+            error: error.message,
+          });
+        }
+      }
+
+      metaAccountsSummary.push({
+        platform: metaAccount.platform,
+        accountName: metaAccount.accountName,
+        needed: neededMeta,
+        created: createdMeta,
+        scheduled: scheduledMeta,
+        formats: metaFormats,
+      });
+
+      if (anyQuotaExhausted) break;
+    }
+  }
+
   let portfolioBlogs = { sites: [] };
   if (!anyQuotaExhausted && prisma.personalSiteConfig) {
     try {
@@ -267,7 +443,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
     }
   }
 
-  return { brands: summary, portfolioBlogs };
+  return { brands: summary, metaAccounts: metaAccountsSummary, portfolioBlogs };
 }
 
 /**

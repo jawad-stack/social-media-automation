@@ -449,6 +449,13 @@ export async function publishContentToDestination(userId, contentId, deps = {}) 
     return publishContentToLinkedIn(userId, contentId, deps);
   }
 
+  if (account.platform === 'INSTAGRAM' && !content.mediaAsset) {
+    throw new BadRequestError(
+      'Instagram posts require an image, Graphic Card PNG, or PDF Carousel. Generate visual media or attach an image first.',
+      'INSTAGRAM_MEDIA_REQUIRED'
+    );
+  }
+
   try {
     const published = await publishContentToMetaAccount({
       content,
@@ -458,17 +465,37 @@ export async function publishContentToDestination(userId, contentId, deps = {}) 
       metaClient: deps.metaClient,
     });
 
-    const updated = await prisma.content.update({
-      where: { id: content.id },
-      data: {
-        socialAccountId: account.id,
-        targetPlatform: account.platform,
-        status: 'PUBLISHED',
-        publishedAt: new Date(),
-        externalPostId: published.externalPostId,
-        externalPostUrl: published.externalPostUrl,
-        lastError: null,
-      },
+    const publishedAt = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const post = await tx.content.update({
+        where: { id: content.id },
+        data: {
+          socialAccountId: account.id,
+          targetPlatform: account.platform,
+          status: 'PUBLISHED',
+          publishedAt,
+          externalPostId: published.externalPostId,
+          externalPostUrl: published.externalPostUrl,
+          lastError: null,
+        },
+      });
+
+      await tx.publishingJob.updateMany({
+        where: {
+          contentId: content.id,
+          status: { in: ['PENDING', 'FAILED', 'MANUAL_REQUIRED'] },
+        },
+        data: {
+          socialAccountId: account.id,
+          status: 'COMPLETED',
+          completedAt: publishedAt,
+          lockedAt: null,
+          lockedBy: null,
+          lastError: null,
+        },
+      });
+
+      return post;
     });
 
     await recordActivity(

@@ -141,6 +141,20 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
       return data?.data || [];
     },
 
+    async verifyPageAccess({ pageId, pageAccessToken }) {
+      return graphGet(`/${pageId}`, {
+        fields: 'id,name,instagram_business_account{id,username,name}',
+        access_token: pageAccessToken,
+      });
+    },
+
+    async verifyInstagramAccess({ igUserId, accessToken }) {
+      return graphGet(`/${igUserId}`, {
+        fields: 'id,username,name',
+        access_token: accessToken,
+      });
+    },
+
     async uploadFacebookPhoto({ pageId, pageAccessToken, buffer, mimeType = 'image/png', caption = '', published = true }) {
       const form = new FormData();
       form.append('source', new Blob([buffer], { type: mimeType }), 'post-image.png');

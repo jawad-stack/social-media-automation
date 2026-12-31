@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { getEnv } from '../../config/env.js';
 import { getPrisma } from '../../config/prisma.js';
 import { decryptSecret, encryptSecret, sha256Hex, timingSafeEqualString } from '../../utils/crypto.js';
-import { BadRequestError, UnauthorizedError } from '../../utils/errors.js';
+import { BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors.js';
 import { formatCopyReadyPost } from '../content/content.service.js';
 import { sanitizeAccountForClient } from '../linkedin/linkedin.service.js';
 import { recordActivity } from '../logs/logs.service.js';
@@ -40,6 +40,120 @@ export function verifySignedMediaParams({ contentId, slideIndex, exp, sig }) {
     .digest('hex');
 
   return timingSafeEqualString(sig, expected);
+}
+
+/**
+ * Return non-secret Meta Graph OAuth & Instagram public-media readiness metadata.
+ */
+export function getMetaReadinessStatus(env = getEnv()) {
+  const missingVars = [];
+  if (!env.META_APP_ID || env.META_APP_ID.startsWith('replace-')) missingVars.push('META_APP_ID');
+  if (!env.META_APP_SECRET || env.META_APP_SECRET.startsWith('replace-')) {
+    missingVars.push('META_APP_SECRET');
+  }
+
+  let isPublicMediaReady = false;
+  try {
+    const parsed = new URL(env.PUBLIC_API_BASE_URL || '');
+    const isLocal =
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname.endsWith('.local');
+    isPublicMediaReady = parsed.protocol === 'https:' && !isLocal;
+  } catch {
+    isPublicMediaReady = false;
+  }
+
+  return {
+    configured: env.hasMetaConfig,
+    missingVars,
+    redirectUri: env.META_REDIRECT_URI,
+    publicApiBaseUrl: env.PUBLIC_API_BASE_URL,
+    isPublicMediaReady,
+    graphVersion: env.META_GRAPH_VERSION,
+    scopes: env.metaScopes,
+  };
+}
+
+/**
+ * Validate a stored Facebook Page or Instagram Business connection against Meta Graph API.
+ */
+export async function validateMetaAccountConnection(userId, accountId, deps = {}) {
+  const prisma = deps.prisma || getPrisma();
+  const client = deps.metaClient || createMetaClient();
+  const env = getEnv();
+
+  const account = await prisma.socialAccount.findFirst({
+    where: { id: accountId, userId, platform: { in: ['FACEBOOK', 'INSTAGRAM'] } },
+  });
+  if (!account) {
+    throw new NotFoundError('Meta account not found', 'ACCOUNT_NOT_FOUND');
+  }
+
+  if (!account.accessTokenEncrypted || !account.platformAccountId) {
+    const disconnected = await prisma.socialAccount.update({
+      where: { id: account.id },
+      data: {
+        connectionStatus: 'DISCONNECTED',
+        publishingEnabled: false,
+        capabilityReason: 'Meta OAuth connection is missing an access token. Reconnect Meta.',
+        lastValidatedAt: new Date(),
+      },
+    });
+    return sanitizeAccountForClient(disconnected);
+  }
+
+  const token = decryptSecret(account.accessTokenEncrypted, env.TOKEN_ENCRYPTION_KEY);
+
+  try {
+    let nextName = account.accountName;
+    if (account.platform === 'FACEBOOK') {
+      const page = await client.verifyPageAccess({
+        pageId: account.platformAccountId,
+        pageAccessToken: token,
+      });
+      nextName = page?.name || account.accountName;
+    } else {
+      const ig = await client.verifyInstagramAccess({
+        igUserId: account.platformAccountId,
+        accessToken: token,
+      });
+      nextName = ig?.username ? `@${ig.username}` : ig?.name || account.accountName;
+    }
+
+    const readiness = getMetaReadinessStatus(env);
+    const igNeedsHttpsNote =
+      account.platform === 'INSTAGRAM' && !readiness.isPublicMediaReady
+        ? ' (Warning: set PUBLIC_API_BASE_URL to your public HTTPS backend URL before Instagram image publishing.)'
+        : '';
+
+    const updated = await prisma.socialAccount.update({
+      where: { id: account.id },
+      data: {
+        accountName: nextName,
+        connectionStatus: 'CONNECTED',
+        publishingEnabled: true,
+        capabilityReason:
+          account.platform === 'INSTAGRAM'
+            ? `Instagram Business publishing verified (${nextName})${igNeedsHttpsNote}`
+            : `Facebook Page publishing verified (${nextName})`,
+        lastValidatedAt: new Date(),
+      },
+    });
+    return sanitizeAccountForClient(updated);
+  } catch (error) {
+    const isAuthFailure = error?.category === 'AUTH_PERMANENT' || error?.statusCode === 401 || error?.statusCode === 403;
+    const updated = await prisma.socialAccount.update({
+      where: { id: account.id },
+      data: {
+        connectionStatus: isAuthFailure ? 'EXPIRED' : 'ERROR',
+        publishingEnabled: false,
+        capabilityReason: error.message || 'Meta Graph API validation failed',
+        lastValidatedAt: new Date(),
+      },
+    });
+    return sanitizeAccountForClient(updated);
+  }
 }
 
 /**
@@ -286,6 +400,14 @@ export async function publishContentToMetaAccount({ content, account, brand, pri
   }
 
   if (account.platform === 'INSTAGRAM') {
+    const readiness = getMetaReadinessStatus(env);
+    if (!readiness.isPublicMediaReady) {
+      throw new MetaApiError(
+        `PUBLIC_API_BASE_URL ("${env.PUBLIC_API_BASE_URL}") must be a public HTTPS backend URL so Instagram Graph API can fetch rendered PNG images.`,
+        { statusCode: 400, category: 'VALIDATION' }
+      );
+    }
+
     const imageUrls = [];
     if (asset?.assetType === 'CAROUSEL_PDF' && asset.slideData?.slides) {
       const totalSlides = Math.min(1 + asset.slideData.slides.length, 10);
