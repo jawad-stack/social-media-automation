@@ -416,56 +416,45 @@ export function renderVideoSceneFramePng({
 }
 
 async function synthesizeTtsBatch(lines, destDir, voice = DEFAULT_VOICE) {
-  const paths = new Array(lines.length).fill(null);
-  const tts = new MsEdgeTTS();
-  try {
-    await Promise.race([
-      tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('tts_handshake_timeout')), TTS_SEGMENT_TIMEOUT_MS)
-      ),
-    ]);
+  return Promise.all(
+    lines.map(async (rawLine, idx) => {
+      const text = sanitizeText(rawLine);
+      if (!text) return null;
 
-    for (let i = 0; i < lines.length; i += 1) {
-      const text = sanitizeText(lines[i]);
-      if (!text) continue;
-      try {
-        const { audioStream } = tts.toStream(text);
-        const chunks = [];
-        await new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error('tts_segment_timeout')), TTS_SEGMENT_TIMEOUT_MS);
-          audioStream.on('data', (chunk) => chunks.push(chunk));
-          audioStream.on('end', () => {
-            clearTimeout(timer);
-            resolve();
-          });
-          audioStream.on('error', (err) => {
-            clearTimeout(timer);
-            reject(err);
-          });
-        });
-        const buf = Buffer.concat(chunks);
-        if (buf.length >= 200) {
-          const mp3Path = path.join(destDir, `voice_${i}.mp3`);
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        const tts = new MsEdgeTTS({ connectionTimeoutMs: 12000, synthesisTimeoutMs: 25000 });
+        const segDir = path.join(destDir, `tts_${idx}_${attempt}`);
+        await fs.mkdir(segDir, { recursive: true });
+        try {
+          await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+          const { audioFilePath } = await tts.toFile(segDir, text);
+          const buf = await fs.readFile(audioFilePath);
+          if (buf.length < 500) {
+            throw new Error(`Truncated TTS audio (${buf.length} bytes)`);
+          }
+          const mp3Path = path.join(destDir, `voice_${idx}.mp3`);
           await fs.writeFile(mp3Path, buf);
-          paths[i] = { path: mp3Path, estDurationSec: Math.max(2.6, Math.min(9.5, buf.length / 6000)) };
+          return { path: mp3Path, estDurationSec: Math.max(2.6, Math.min(10.5, buf.length / 6000)) };
+        } catch (segErr) {
+          if (attempt === 3) {
+            logger.warn('TTS scene fallback to ambient audio after retries', {
+              sceneIndex: idx,
+              error: segErr.message,
+            });
+          } else {
+            await new Promise((r) => setTimeout(r, 200 * attempt));
+          }
+        } finally {
+          try {
+            tts.close();
+          } catch {
+            // Ignore socket close failure
+          }
         }
-      } catch (segErr) {
-        logger.warn('TTS scene fallback to ambient audio', { sceneIndex: i, error: segErr.message });
       }
-    }
-  } catch (err) {
-    logger.warn('TTS batch connection unavailable, falling back to ambient audio', {
-      error: err.message,
-    });
-  } finally {
-    try {
-      tts.close();
-    } catch {
-      // Ignore socket close failure
-    }
-  }
-  return paths;
+      return null;
+    })
+  );
 }
 
 /**
@@ -488,7 +477,15 @@ export async function renderShortVideoMp4Buffer(
   }
 
   const runExec = deps.execFileAsync || execFileAsync;
-  const scenes = videoScript?.scenes || [];
+  const rawScenes = Array.isArray(videoScript?.scenes) ? videoScript.scenes : [];
+  const requestedTotal = Number(videoScript?.targetSceneCount) || 0;
+  const includeOutro = requestedTotal !== 2;
+  const scenes =
+    requestedTotal >= 3
+      ? rawScenes.slice(0, Math.max(1, requestedTotal - 2))
+      : requestedTotal === 2
+        ? rawScenes.slice(0, 1)
+        : rawScenes;
 
   const frameSpecs = [
     {
@@ -498,7 +495,7 @@ export async function renderShortVideoMp4Buffer(
       headline: videoScript.videoTitle,
       highlightPhrase: videoScript.highlightPhrase || '',
       bodyText: videoScript.subtitle || '',
-      visualTheme: scenes[0]?.visualTheme || 'SPOTLIGHT_CARD',
+      visualTheme: 'SPOTLIGHT_CARD',
       visualAccent: scenes[0]?.visualAccent || 'CYAN',
       visualCodeOrStat: videoScript.eyebrow || 'KEY INSIGHTS',
       voiceover: videoScript.hookVoiceover || videoScript.videoTitle,
@@ -515,18 +512,22 @@ export async function renderShortVideoMp4Buffer(
       visualCodeOrStat: scene.visualCodeOrStat || scene.badge || `STEP 0${idx + 1}`,
       voiceover: scene.voiceover || `${scene.headline}. ${scene.keyPoint}`,
     })),
-    {
-      frameType: 'outro',
-      eyebrow: videoScript.eyebrow || 'KEY TAKEAWAY',
-      badge: 'NEXT STEP',
-      headline: videoScript.outroCta || 'Follow for more practical engineering notes',
-      highlightPhrase: 'practical engineering',
-      bodyText: brandSubtitleForType(brandType, authorSubtitle),
-      visualTheme: 'SPOTLIGHT_CARD',
-      visualAccent: 'EMERALD',
-      visualCodeOrStat: brandName,
-      voiceover: videoScript.outroVoiceover || videoScript.outroCta || 'Follow for more insights.',
-    },
+    ...(includeOutro
+      ? [
+          {
+            frameType: 'outro',
+            eyebrow: videoScript.eyebrow || 'KEY TAKEAWAY',
+            badge: 'NEXT STEP',
+            headline: videoScript.outroCta || 'Follow for more practical engineering notes',
+            highlightPhrase: 'practical engineering',
+            bodyText: brandSubtitleForType(brandType, authorSubtitle),
+            visualTheme: 'SPOTLIGHT_CARD',
+            visualAccent: 'EMERALD',
+            visualCodeOrStat: brandName,
+            voiceover: videoScript.outroVoiceover || videoScript.outroCta || 'Follow for more insights.',
+          },
+        ]
+      : []),
   ];
 
   const workDir = path.join(os.tmpdir(), `reel-${crypto.randomBytes(6).toString('hex')}`);

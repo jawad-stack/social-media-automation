@@ -257,17 +257,26 @@ export async function generateShortVideoPost(
   );
 
   const brandDisplayName = brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name;
+  const maxMiddleScenes = sceneCount >= 3 ? sceneCount - 2 : 1;
+  const normalizedScenes = (video.scenes || []).slice(0, maxMiddleScenes);
+  const exactTotalScenes = sceneCount === 2 ? 1 + normalizedScenes.length : normalizedScenes.length + 2;
+  const scopedVideo = {
+    ...video,
+    scenes: normalizedScenes,
+    targetSceneCount: exactTotalScenes,
+  };
   const slideDataBase = {
     eyebrow: video.eyebrow,
     videoTitle: video.videoTitle,
     highlightPhrase: video.highlightPhrase,
     subtitle: video.subtitle,
     hookVoiceover: video.hookVoiceover,
-    scenes: video.scenes,
+    scenes: normalizedScenes,
     outroCta: video.outroCta,
     outroVoiceover: video.outroVoiceover,
     enableTts,
-    sceneCount: (video.scenes?.length || sceneCount) + 2,
+    targetSceneCount: exactTotalScenes,
+    sceneCount: exactTotalScenes,
   };
 
   if (isAsync) {
@@ -352,7 +361,7 @@ export async function generateShortVideoPost(
       try {
         const rendered = await renderShortVideoMp4Buffer(
           {
-            videoScript: video,
+            videoScript: scopedVideo,
             brandName: brandDisplayName,
             authorSubtitle: brand.description,
             brandType: brand.brandType,
@@ -425,7 +434,7 @@ export async function generateShortVideoPost(
 
   const rendered = await renderShortVideoMp4Buffer(
     {
-      videoScript: video,
+      videoScript: scopedVideo,
       brandName: brandDisplayName,
       authorSubtitle: brand.description,
       brandType: brand.brandType,

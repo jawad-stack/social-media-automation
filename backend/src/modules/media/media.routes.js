@@ -32,7 +32,7 @@ const videoSchema = z.object({
   brandId: z.string().min(1),
   pillar: z.string().max(120).optional(),
   topic: z.string().max(240).optional(),
-  sceneCount: z.coerce.number().int().min(2).max(5).default(3),
+  sceneCount: z.coerce.number().int().min(2).max(6).default(3),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
   enableTts: z.boolean().optional().default(true),

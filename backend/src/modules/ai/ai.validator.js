@@ -134,8 +134,8 @@ export const generatedVideoSchema = z.object({
         voiceover: z.string().trim().min(12).max(300),
       })
     )
-    .min(2)
-    .max(5),
+    .min(1)
+    .max(6),
   outroCta: z.string().trim().min(5).max(90),
   outroVoiceover: z.string().trim().min(6).max(220),
   reasoning: z.string().trim().min(5).max(800),

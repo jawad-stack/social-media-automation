@@ -581,11 +581,11 @@ function StudioInner() {
                 {formatMode === 'VIDEO' && (
                   <div className="flex items-end gap-2">
                     <div className="w-24">
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Scenes</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">Total Scenes</label>
                       <input
                         type="number"
-                        min={2}
-                        max={5}
+                        min={3}
+                        max={6}
                         value={sceneCount}
                         onChange={(e) => setSceneCount(e.target.value)}
                         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"

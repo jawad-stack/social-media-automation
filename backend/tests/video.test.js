@@ -174,7 +174,7 @@ test('generateShortVideoPost persists VIDEO Content and SHORT_VIDEO_MP4 MediaAss
 
   const res = await generateShortVideoPost(
     'u-1',
-    { brandId: 'b-1', socialAccountId: 'acc-ig', sceneCount: 2, enableTts: false },
+    { brandId: 'b-1', socialAccountId: 'acc-ig', sceneCount: 3, enableTts: false },
     {
       prisma: mockPrisma,
       aiClient: fakeAiClient,
@@ -190,7 +190,7 @@ test('generateShortVideoPost persists VIDEO Content and SHORT_VIDEO_MP4 MediaAss
   assert.equal(res.item.targetPlatform, 'INSTAGRAM');
   assert.equal(res.item.mediaAsset.assetType, 'SHORT_VIDEO_MP4');
   assert.equal(res.item.mediaAsset.mimeType, 'video/mp4');
-  assert.equal(createdRecords.asset.slideData.sceneCount, 4);
+  assert.equal(createdRecords.asset.slideData.sceneCount, 3);
 });
 
 test('Meta & LinkedIn clients support Reels/Video publishing cleanly', async () => {
@@ -391,7 +391,7 @@ test('generateShortVideoPost async mode returns RENDERING immediately and resolv
 
   const res = await generateShortVideoPost(
     'u-1',
-    { brandId: 'b-1', socialAccountId: 'acc-ig', sceneCount: 2, enableTts: false, async: true },
+    { brandId: 'b-1', socialAccountId: 'acc-ig', sceneCount: 4, enableTts: false, async: true },
     {
       prisma: mockPrisma,
       aiClient: fakeAiClient,

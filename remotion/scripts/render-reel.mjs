@@ -87,8 +87,17 @@ function buildSegmentsFromScript({
   brandName = 'Jawad Iqbal',
   brandSubtitle = 'Senior Full-Stack & AI Engineer',
 }) {
-  const scenes = videoScript?.scenes || [];
-  return [
+  const rawScenes = Array.isArray(videoScript?.scenes) ? videoScript.scenes : [];
+  const requestedTotal = Number(videoScript?.targetSceneCount) || 0;
+  const includeOutro = requestedTotal !== 2;
+  const middleScenes =
+    requestedTotal >= 3
+      ? rawScenes.slice(0, Math.max(1, requestedTotal - 2))
+      : requestedTotal === 2
+        ? rawScenes.slice(0, 1)
+        : rawScenes;
+
+  const segments = [
     {
       frameType: 'cover',
       badge: videoScript.eyebrow || 'ENGINEERING REEL',
@@ -96,12 +105,12 @@ function buildSegmentsFromScript({
       highlightPhrase: videoScript.highlightPhrase || '',
       keyPoint: videoScript.subtitle || '',
       visualTheme: 'SPOTLIGHT_CARD',
-      visualAccent: scenes[0]?.visualAccent || 'CYAN',
+      visualAccent: middleScenes[0]?.visualAccent || 'CYAN',
       visualCodeOrStat: videoScript.eyebrow || 'DEEP DIVE',
       voiceover: videoScript.hookVoiceover || videoScript.videoTitle,
       fallbackDurationSec: 3.2,
     },
-    ...scenes.map((scene, idx) => ({
+    ...middleScenes.map((scene, idx) => ({
       frameType: 'scene',
       badge: scene.badge || `STEP 0${idx + 1}`,
       headline: scene.headline,
@@ -113,7 +122,10 @@ function buildSegmentsFromScript({
       voiceover: scene.voiceover || `${scene.headline}. ${scene.keyPoint}`,
       fallbackDurationSec: 3.8,
     })),
-    {
+  ];
+
+  if (includeOutro) {
+    segments.push({
       frameType: 'outro',
       badge: 'NEXT STEP',
       headline: videoScript.outroCta || 'Follow for practical AI systems',
@@ -124,8 +136,10 @@ function buildSegmentsFromScript({
       visualCodeOrStat: brandName,
       voiceover: videoScript.outroVoiceover || videoScript.outroCta || 'Follow for more insights.',
       fallbackDurationSec: 3.0,
-    },
-  ];
+    });
+  }
+
+  return segments;
 }
 
 async function main() {
