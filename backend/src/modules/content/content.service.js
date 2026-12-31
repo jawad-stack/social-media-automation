@@ -32,9 +32,14 @@ export function formatCopyReadyPost(content) {
 
 export async function listContents(
   userId,
-  { brandId, status, limit = 50 } = {},
+  { brandId, status, limit = 50, sort = 'recent' } = {},
   prisma = getPrisma()
 ) {
+  const orderBy =
+    sort === 'scheduled'
+      ? [{ scheduledAt: 'asc' }, { createdAt: 'desc' }]
+      : [{ createdAt: 'desc' }];
+
   const rows = await prisma.content.findMany({
     where: {
       brand: { userId },
@@ -52,7 +57,7 @@ export async function listContents(
         select: { id: true, assetType: true, title: true, fileName: true, mimeType: true, sizeBytes: true, slideData: true, externalUrn: true },
       },
     },
-    orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'desc' }],
+    orderBy,
     take: Math.min(Number(limit) || 50, 200),
   });
 

@@ -61,11 +61,12 @@ function StudioInner() {
   const [banner, setBanner] = useState({ type: '', text: '' });
   const [copied, setCopied] = useState(false);
   const [showPublishedPreview, setShowPublishedPreview] = useState(false);
+  const [renderElapsedSec, setRenderElapsedSec] = useState(0);
 
   async function loadStudio() {
     const [bData, cData, aData] = await Promise.all([
       api.listBrands(),
-      api.listContent({ limit: 40 }),
+      api.listContent({ limit: 100, sort: 'recent' }),
       api.listAccounts(),
     ]);
     const loadedBrands = bData.brands || [];
@@ -92,13 +93,48 @@ function StudioInner() {
     activePost?.mediaAsset?.assetType === 'SHORT_VIDEO_MP4' &&
     activePost?.mediaAsset?.slideData?.renderStatus === 'RENDERING';
 
+  async function checkActiveVideoStatus() {
+    if (!activePost?.id) return;
+    try {
+      const res = await api.getContent(activePost.id);
+      if (!res?.item) return;
+      const status = res.item.mediaAsset?.slideData?.renderStatus;
+      if (status === 'READY') {
+        loadPostIntoEditor(res.item);
+        setBanner({
+          type: 'success',
+          text: 'Your free AI Motion Video (MP4 + voiceover) is ready!',
+        });
+        loadStudio().catch(() => {});
+      } else if (status === 'FAILED') {
+        loadPostIntoEditor(res.item);
+        setBanner({
+          type: 'error',
+          text:
+            res.item.mediaAsset?.slideData?.renderError ||
+            'Video rendering failed. Please try generating again.',
+        });
+      }
+    } catch {
+      // ignore transient poll hiccup
+    }
+  }
+
   useEffect(() => {
-    if (!isVideoRendering || !activePost?.id) return undefined;
+    if (!isVideoRendering || !activePost?.id) {
+      setRenderElapsedSec(0);
+      return undefined;
+    }
     let cancelled = false;
     let attempts = 0;
+    const startedAt = Date.now();
+    setRenderElapsedSec(0);
 
     const timer = setInterval(async () => {
       attempts += 1;
+      if (!cancelled) {
+        setRenderElapsedSec(Math.round((Date.now() - startedAt) / 1000));
+      }
       try {
         const res = await api.getContent(activePost.id);
         if (cancelled || !res?.item) return;
@@ -108,7 +144,7 @@ function StudioInner() {
           loadPostIntoEditor(res.item);
           setBanner({
             type: 'success',
-            text: 'Your free AI Motion Video Reel (MP4 + voiceover) is ready!',
+            text: 'Your free AI Motion Video (MP4 + voiceover) is ready!',
           });
           loadStudio().catch(() => {});
         } else if (status === 'FAILED') {
@@ -118,17 +154,17 @@ function StudioInner() {
             type: 'error',
             text: res.item.mediaAsset?.slideData?.renderError || 'Video rendering failed. Please try generating again.',
           });
-        } else if (attempts >= 120) {
+        } else if (attempts >= 240) {
           clearInterval(timer);
           setBanner({
             type: 'error',
-            text: 'Video rendering took longer than expected. Refresh Recent Drafts in a few seconds.',
+            text: 'Video rendering took longer than expected. Click "Refresh Status" or refresh Saved & Recent Posts in a few seconds.',
           });
         }
       } catch {
         // Keep polling briefly on transient network hiccups
       }
-    }, 2500);
+    }, 4000);
 
     return () => {
       cancelled = true;
@@ -880,11 +916,24 @@ function StudioInner() {
                       </p>
                       <p className="mt-1 max-w-md text-xs text-slate-400">
                         {asset.slideData?.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-                          ? 'Choreographing continuous camera rig, 3D glass perspective cards, SVG blur entrances, word-synced captions & beat. Your MP4 loads automatically in ~45-70s.'
+                          ? 'Choreographing continuous camera rig, 3D glass perspective cards, SVG blur entrances, word-synced captions & beat. Short reels take ~1 min; 2–4 min videos take ~3–7 min.'
                           : asset.slideData?.renderEngine === 'REMOTION_GH_ACTIONS'
-                            ? 'Compiling animated 3D UI scenes, millisecond-synced karaoke captions, electronic beat, and SFX cleanly. Your MP4 loads automatically in ~45-65s.'
+                            ? 'Compiling animated 3D UI scenes, millisecond-synced karaoke captions, electronic beat, and SFX cleanly. Short reels take ~1 min; 2–4 min videos take ~3–7 min.'
                             : 'Building animated camera zoom, code/architecture stage graphics, and AI voiceover cleanly in the background. Preview will load automatically.'}
                       </p>
+                      <div className="mt-3 flex items-center gap-3">
+                        <span className="text-[11px] font-medium text-slate-400">
+                          Elapsed: {Math.floor(renderElapsedSec / 60)}m {renderElapsedSec % 60}s
+                        </span>
+                        <button
+                          type="button"
+                          onClick={checkActiveVideoStatus}
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-slate-800"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Refresh Status
+                        </button>
+                      </div>
                     </div>
                   ) : asset.slideData?.renderStatus === 'FAILED' ? (
                     <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-700">
@@ -1093,7 +1142,17 @@ function StudioInner() {
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4">
-          <h2 className="mb-3 text-sm font-semibold text-slate-900">Saved & Recent Posts</h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">Saved & Recent Posts</h2>
+            <button
+              type="button"
+              onClick={() => loadStudio().catch(() => {})}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Refresh
+            </button>
+          </div>
           <div className="max-h-[760px] space-y-2.5 overflow-y-auto pr-1">
             {contents.map((item) => (
               <button
