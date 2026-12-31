@@ -9,11 +9,11 @@ export const PORTFOLIO_BLOG_RESPONSE_SCHEMA = {
     },
     title: {
       type: 'STRING',
-      description: 'Clear, specific engineering article headline (45 to 95 characters)',
+      description: 'SEO-optimized engineering headline (45 to 62 characters ideal for SERP display, include primaryKeyword naturally)',
     },
     description: {
       type: 'STRING',
-      description: 'Concise SEO meta description (115 to 160 characters)',
+      description: 'Tight SEO meta description (130 to 155 characters, clear value proposition + primary keyword)',
     },
     category: {
       type: 'STRING',
@@ -125,8 +125,9 @@ Target topic / focus: ${topic}
 ${researchBlock}${recentBlock}${retryNote}
 Requirements:
 - Return valid JSON matching the requested schema.
-- description must be 115–160 characters, written as an engaging search-result summary.
-- bodyMd should be roughly 950–1,500 words in clean Markdown (H2/H3, paragraphs, concise lists, and practical JS/TS/SQL examples where appropriate).
-- Distinguish clearly between established facts from any source reference and practical architectural judgment.
+- title must be concise (ideally 45–62 characters) and include primaryKeyword naturally.
+- description must be 130–155 characters so it fits cleanly in Google search snippets without truncation.
+- bodyMd should be 1,100–1,500 words in clean Markdown (H2/H3, paragraphs, concise lists, and practical JS/TS/SQL examples where appropriate), with question-phrased H2 headings and immediate answer-first opening sentences for GEO/AI citation readiness.
+- Include 1–2 natural internal links to [Jawad Iqbal's Engineering Projects](/#projects) or [more engineering articles](/blog) where relevant.
 - End with 3 specific, accurate FAQ items in the faq array.`;
 }
