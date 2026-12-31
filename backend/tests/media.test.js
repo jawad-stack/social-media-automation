@@ -21,6 +21,7 @@ const {
   attachUploadedImageToContent,
   generateCarouselPost,
   generateGraphicCardPost,
+  getAuthenticatedMediaSlidePng,
 } = await import('../src/modules/media/media.service.js');
 const { createLinkedInClient } = await import('../src/modules/linkedin/linkedin.client.js');
 const { resolveAndUploadContentMedia } = await import(
@@ -333,4 +334,43 @@ test('Media routes require authentication', async () => {
   const app = createApp({ checkDb: async () => ({ ok: true, latencyMs: 1 }) });
   const res = await request(app).post('/api/media/carousel/generate').send({});
   assert.equal(res.statusCode, 401);
+
+  const slideRes = await request(app).get('/api/media/cnt-1/slide/0');
+  assert.equal(slideRes.statusCode, 401);
+});
+
+test('getAuthenticatedMediaSlidePng renders requested carousel slide PNG cleanly', async () => {
+  const mockPrisma = {
+    mediaAsset: {
+      findFirst: async () => ({
+        id: 'asset-car-1',
+        assetType: 'CAROUSEL_PDF',
+        slideData: {
+          eyebrow: 'ARCHITECTURE',
+          carouselTitle: '7 Production Habits',
+          highlightPhrase: 'Production',
+          subtitle: 'Clean engineering basics.',
+          slides: [
+            {
+              badge: 'HABIT 01',
+              headline: 'Keep functions focused',
+              highlightPhrase: 'focused',
+              body: 'Split side effects from pure transforms.',
+              takeaway: 'Tests become fast and deterministic.',
+            },
+          ],
+        },
+        content: {
+          id: 'cnt-1',
+          brand: { name: 'Personal LinkedIn', brandType: 'PERSONAL', description: 'Senior Engineer' },
+        },
+      }),
+    },
+  };
+
+  const slide0 = await getAuthenticatedMediaSlidePng('u-1', 'cnt-1', 0, mockPrisma);
+  const slide1 = await getAuthenticatedMediaSlidePng('u-1', 'cnt-1', 1, mockPrisma);
+  assert.equal(slide0.mimeType, 'image/png');
+  assert.equal(slide0.buffer[0], 0x89);
+  assert.equal(slide1.buffer[0], 0x89);
 });

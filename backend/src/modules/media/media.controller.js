@@ -3,6 +3,7 @@ import {
   generateCarouselPost,
   generateGraphicCardPost,
   generateShortVideoPost,
+  getAuthenticatedMediaSlidePng,
   getMediaAssetFile,
   getSignedPublicMediaFile,
 } from './media.service.js';
@@ -82,6 +83,25 @@ export async function handleGetMediaFile(req, res, next) {
       mimeType: asset.mimeType,
       fileName: asset.fileName,
       disposition,
+      cacheControl: 'private, max-age=300',
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleGetCarouselSlide(req, res, next) {
+  try {
+    const file = await getAuthenticatedMediaSlidePng(
+      req.user.id,
+      req.params.contentId,
+      req.params.slideIndex
+    );
+    return sendBinaryWithRange(req, res, {
+      buffer: file.buffer,
+      mimeType: file.mimeType,
+      fileName: file.fileName,
+      disposition: 'inline',
       cacheControl: 'private, max-age=300',
     });
   } catch (error) {

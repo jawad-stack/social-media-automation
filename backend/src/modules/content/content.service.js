@@ -43,7 +43,7 @@ export async function listContents(
         select: { id: true, name: true, slug: true, brandType: true },
       },
       socialAccount: {
-        select: { id: true, accountName: true, accountType: true, publishingEnabled: true },
+        select: { id: true, platform: true, accountName: true, accountType: true, publishingEnabled: true },
       },
       mediaAsset: {
         select: { id: true, assetType: true, title: true, fileName: true, mimeType: true, sizeBytes: true, slideData: true, externalUrn: true },
@@ -64,7 +64,7 @@ export async function getContentById(userId, contentId, prisma = getPrisma()) {
         select: { id: true, name: true, slug: true, brandType: true, timezone: true },
       },
       socialAccount: {
-        select: { id: true, accountName: true, accountType: true, publishingEnabled: true },
+        select: { id: true, platform: true, accountName: true, accountType: true, publishingEnabled: true },
       },
       mediaAsset: {
         select: { id: true, assetType: true, title: true, fileName: true, mimeType: true, sizeBytes: true, slideData: true, externalUrn: true },

@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   Download,
+  Eye,
   FileText,
   Image as ImageIcon,
   Layers,
@@ -20,6 +21,7 @@ import {
   Video,
 } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
+import PostPreviewModal from '@/components/PostPreviewModal';
 import StatusBadge from '@/components/StatusBadge';
 import { formatDateTime } from '@/lib/formatters';
 import { api } from '@/services/api';
@@ -28,6 +30,7 @@ function StudioInner() {
   const searchParams = useSearchParams();
   const initialIdeaId = searchParams.get('ideaId') || '';
   const initialBrandId = searchParams.get('brandId') || '';
+  const initialContentId = searchParams.get('contentId') || '';
 
   const [brands, setBrands] = useState([]);
   const [accounts, setAccounts] = useState([]);
@@ -56,6 +59,7 @@ function StudioInner() {
   const [busy, setBusy] = useState('');
   const [banner, setBanner] = useState({ type: '', text: '' });
   const [copied, setCopied] = useState(false);
+  const [showPublishedPreview, setShowPublishedPreview] = useState(false);
 
   async function loadStudio() {
     const [bData, cData, aData] = await Promise.all([
@@ -73,8 +77,15 @@ function StudioInner() {
   }
 
   useEffect(() => {
-    loadStudio().catch((err) => setBanner({ type: 'error', text: err.message }));
-  }, []);
+    loadStudio()
+      .then(async () => {
+        if (initialContentId) {
+          const detail = await api.getContent(initialContentId);
+          if (detail?.item) loadPostIntoEditor(detail.item);
+        }
+      })
+      .catch((err) => setBanner({ type: 'error', text: err.message }));
+  }, [initialContentId]);
 
   const isVideoRendering =
     activePost?.mediaAsset?.assetType === 'SHORT_VIDEO_MP4' &&
@@ -890,9 +901,21 @@ function StudioInner() {
           )}
 
           <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">2. Post Caption & Publishing</h2>
-              {activePost && <StatusBadge status={activePost.status} />}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">2. Post Caption &amp; Publishing</h2>
+              <div className="flex items-center gap-2">
+                {activePost && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPublishedPreview(true)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-[#0a66c2] hover:bg-blue-50"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Preview Published Look
+                  </button>
+                )}
+                {activePost && <StatusBadge status={activePost.status} />}
+              </div>
             </div>
 
             <input
@@ -1031,6 +1054,23 @@ function StudioInner() {
           </div>
         </div>
       </div>
+      {showPublishedPreview && activePost && (
+        <PostPreviewModal
+          item={{
+            ...activePost,
+            title,
+            hook,
+            body,
+            hashtags: hashtagsText
+              .split(/[\s,]+/)
+              .map((t) => t.trim())
+              .filter(Boolean),
+            socialAccount: selectedAccount || activePost.socialAccount,
+            targetPlatform: effectivePlatform,
+          }}
+          onClose={() => setShowPublishedPreview(false)}
+        />
+      )}
     </DashboardShell>
   );
 }

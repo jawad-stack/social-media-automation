@@ -2,19 +2,28 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, Plus } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
+import PostPreviewModal from '@/components/PostPreviewModal';
 import StatusBadge from '@/components/StatusBadge';
 import { formatDateTime, getDateKeyInZone } from '@/lib/formatters';
 import { api } from '@/services/api';
+
+const PLATFORM_PILL = {
+  LINKEDIN: 'bg-sky-50 text-[#0a66c2]',
+  INSTAGRAM: 'bg-pink-50 text-pink-700',
+  FACEBOOK: 'bg-blue-50 text-[#1877F2]',
+};
 
 export default function CalendarPage() {
   const [items, setItems] = useState([]);
   const [brands, setBrands] = useState([]);
   const [brandFilter, setBrandFilter] = useState('');
+  const [platformFilter, setPlatformFilter] = useState('');
   const [viewMode, setViewMode] = useState('weekly');
   const [cursorDate, setCursorDate] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
+  const [previewItem, setPreviewItem] = useState(null);
 
   useEffect(() => {
     Promise.all([api.listContent({ limit: 100 }), api.listBrands()])
@@ -26,8 +35,13 @@ export default function CalendarPage() {
   }, []);
 
   const filteredItems = useMemo(() => {
-    return items.filter((item) => !brandFilter || item.brandId === brandFilter);
-  }, [items, brandFilter]);
+    return items.filter((item) => {
+      if (brandFilter && item.brandId !== brandFilter) return false;
+      const plat = item.socialAccount?.platform || item.targetPlatform || 'LINKEDIN';
+      if (platformFilter && plat !== platformFilter) return false;
+      return true;
+    });
+  }, [items, brandFilter, platformFilter]);
 
   const itemsByDateKey = useMemo(() => {
     const map = new Map();
@@ -130,6 +144,17 @@ export default function CalendarPage() {
             ))}
           </select>
 
+          <select
+            value={platformFilter}
+            onChange={(e) => setPlatformFilter(e.target.value)}
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700"
+          >
+            <option value="">All Platforms</option>
+            <option value="LINKEDIN">LinkedIn</option>
+            <option value="INSTAGRAM">Instagram</option>
+            <option value="FACEBOOK">Facebook</option>
+          </select>
+
           <div className="inline-flex rounded-lg border border-slate-200 p-0.5">
             {['weekly', 'monthly'].map((mode) => (
               <button
@@ -172,30 +197,49 @@ export default function CalendarPage() {
                 </div>
 
                 <div className="space-y-2">
-                  {dayPosts.map((post) => (
-                    <div
-                      key={post.id}
-                      className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs"
-                    >
-                      <p className="line-clamp-2 font-medium text-slate-900">{post.title}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {post.brand?.name} · {post.targetPlatform || 'LINKEDIN'}
-                      </p>
-                      <div className="mt-1.5 flex items-center justify-between gap-1">
-                        <StatusBadge status={post.status} />
-                      </div>
-                      {post.scheduledAt && (
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          {formatDateTime(post.scheduledAt)}
+                  {dayPosts.map((post) => {
+                    const plat = post.socialAccount?.platform || post.targetPlatform || 'LINKEDIN';
+                    return (
+                      <button
+                        key={post.id}
+                        type="button"
+                        onClick={() => setPreviewItem(post)}
+                        className="group w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-left text-xs transition hover:border-[#0a66c2] hover:bg-white hover:shadow-xs"
+                      >
+                        <div className="mb-1 flex items-center justify-between gap-1">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                              PLATFORM_PILL[plat] || 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {plat} · {post.contentType}
+                          </span>
+                          <Eye className="h-3 w-3 shrink-0 text-slate-400 group-hover:text-[#0a66c2]" />
+                        </div>
+                        <p className="line-clamp-2 font-medium text-slate-900">{post.title}</p>
+                        <p className="mt-0.5 truncate text-[10px] text-slate-500">
+                          {post.socialAccount?.accountName || post.brand?.name}
                         </p>
-                      )}
-                    </div>
-                  ))}
+                        <div className="mt-1.5 flex items-center justify-between gap-1">
+                          <StatusBadge status={post.status} />
+                        </div>
+                        {post.scheduledAt && (
+                          <p className="mt-1 text-[10px] text-slate-400">
+                            {formatDateTime(post.scheduledAt)}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             );
           })}
         </div>
+      )}
+
+      {previewItem && (
+        <PostPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />
       )}
     </DashboardShell>
   );

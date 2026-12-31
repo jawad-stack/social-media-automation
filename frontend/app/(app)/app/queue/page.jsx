@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, ClipboardCopy, Download, Play, RotateCcw, XCircle } from 'lucide-react';
+import { Check, ClipboardCopy, Download, Eye, Play, RotateCcw, XCircle } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
+import PostPreviewModal from '@/components/PostPreviewModal';
 import StatusBadge from '@/components/StatusBadge';
 import { formatDateTime } from '@/lib/formatters';
 import { api } from '@/services/api';
@@ -14,6 +15,7 @@ export default function QueuePage() {
   const [copiedId, setCopiedId] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [previewItem, setPreviewItem] = useState(null);
 
   async function loadQueue() {
     const [qRes, mRes] = await Promise.all([api.listQueue(), api.manualQueue()]);
@@ -107,6 +109,14 @@ export default function QueuePage() {
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
+                    onClick={() => setPreviewItem(item)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#0a66c2] hover:bg-blue-50"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Preview Look
+                  </button>
+
+                  <button
                     onClick={() => handleCopy(item)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100"
                   >
@@ -193,6 +203,20 @@ export default function QueuePage() {
                   </td>
                   <td className="py-3">
                     <div className="flex items-center gap-2">
+                      {job.content?.id && (
+                        <button
+                          onClick={() =>
+                            setPreviewItem({
+                              ...job.content,
+                              socialAccount: job.socialAccount || job.content.socialAccount,
+                              scheduledAt: job.scheduledAt,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[#0a66c2] hover:bg-blue-50"
+                        >
+                          <Eye className="h-3 w-3" /> Preview
+                        </button>
+                      )}
                       {(job.status === 'FAILED' || job.status === 'MANUAL_REQUIRED') && (
                         <button
                           onClick={async () => {
@@ -223,6 +247,10 @@ export default function QueuePage() {
           </table>
         </div>
       </section>
+
+      {previewItem && (
+        <PostPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />
+      )}
     </DashboardShell>
   );
 }

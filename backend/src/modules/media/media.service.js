@@ -722,6 +722,58 @@ export async function getMediaAssetFile(userId, contentId, prisma = getPrisma())
 }
 
 /**
+ * Retrieve a single carousel slide (or image) rendered as PNG for authenticated dashboard preview.
+ */
+export async function getAuthenticatedMediaSlidePng(
+  userId,
+  contentId,
+  slideIndex = 0,
+  prisma = getPrisma()
+) {
+  const asset = await prisma.mediaAsset.findFirst({
+    where: {
+      contentId,
+      content: { brand: { userId } },
+    },
+    include: {
+      content: { include: { brand: true } },
+    },
+  });
+
+  if (!asset) {
+    throw new NotFoundError('No media asset attached to this content', 'MEDIA_NOT_FOUND');
+  }
+
+  if (asset.assetType === 'CAROUSEL_PDF' && asset.slideData?.slides) {
+    const maxIndex = asset.slideData.slides.length;
+    const idx = Math.max(0, Math.min(Number(slideIndex) || 0, maxIndex));
+    const pngBuffer = renderCarouselSlidePngBuffer({
+      slideData: asset.slideData,
+      slideIndex: idx,
+      brandName:
+        asset.content.brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : asset.content.brand.name,
+      authorSubtitle: asset.content.brand.description,
+      brandType: asset.content.brand.brandType,
+    });
+    return {
+      mimeType: 'image/png',
+      buffer: pngBuffer,
+      fileName: `slide-${idx + 1}.png`,
+    };
+  }
+
+  if (asset.assetType === 'GRAPHIC_CARD_PNG' || asset.assetType === 'UPLOADED_IMAGE') {
+    return {
+      mimeType: asset.mimeType,
+      buffer: Buffer.from(asset.binaryData),
+      fileName: asset.fileName,
+    };
+  }
+
+  throw new BadRequestError('Slide preview is only available for carousels and image posts', 'UNSUPPORTED_SLIDE_PREVIEW');
+}
+
+/**
  * Serve an HMAC-signed PNG slide or image publicly for Instagram Graph API fetching.
  */
 export async function getSignedPublicMediaFile(

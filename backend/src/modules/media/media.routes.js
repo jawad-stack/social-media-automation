@@ -6,6 +6,7 @@ import {
   handleGenerateCarousel,
   handleGenerateGraphicCard,
   handleGenerateVideo,
+  handleGetCarouselSlide,
   handleGetMediaFile,
   handlePublicSignedMedia,
   handleUploadImage,
@@ -61,6 +62,7 @@ export function createMediaRouter() {
   router.post('/video/generate', validate({ body: videoSchema }), handleGenerateVideo);
   router.post('/upload', validate({ body: uploadSchema }), handleUploadImage);
   router.get('/:contentId/file', handleGetMediaFile);
+  router.get('/:contentId/slide/:slideIndex', handleGetCarouselSlide);
 
   return router;
 }
