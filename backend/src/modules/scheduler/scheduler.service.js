@@ -156,11 +156,13 @@ export async function scheduleContentItem(
     );
   }
 
+  const isStoryLane = content.contentType === 'STORY';
   const occupied = await prisma.content.findMany({
     where: {
       brandId: content.brandId,
       id: { not: content.id },
       ...(targetAccountId ? { socialAccountId: targetAccountId } : { targetPlatform }),
+      contentType: isStoryLane ? 'STORY' : { not: 'STORY' },
       status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
       scheduledAt: { not: null },
     },

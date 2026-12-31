@@ -97,6 +97,20 @@ export const generatedGraphicCardSchema = z.object({
   reasoning: z.string().trim().min(5).max(800),
 });
 
+export const generatedStorySchema = z.object({
+  title: z.string().trim().min(5).max(160),
+  storyType: z.enum(['POLL', 'BEHIND_THE_SCENES', 'QUICK_TIP']).default('QUICK_TIP'),
+  eyebrow: z.string().trim().min(2).max(45),
+  headline: z.string().trim().min(5).max(90),
+  highlightPhrase: z.string().trim().max(40).optional().default(''),
+  body: z.string().trim().min(15).max(260),
+  pollOptions: z.array(z.string().trim().min(2).max(80)).min(2).max(3),
+  ctaPill: z.string().trim().min(3).max(45).default('REPLY WITH YOUR TAKE'),
+  contentPillar: z.string().trim().min(2).max(120),
+  hashtags: z.array(z.string().trim().min(2).max(50)).min(1).max(8),
+  reasoning: z.string().trim().min(5).max(800),
+});
+
 export const generatedVideoSchema = z.object({
   title: z.string().trim().min(5).max(160),
   hook: z.string().trim().min(10).max(320),

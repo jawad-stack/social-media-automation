@@ -32,7 +32,9 @@ const {
   verifySignedMediaParams,
 } = await import('../src/modules/meta/meta.service.js');
 const { scheduleContentItem } = await import('../src/modules/scheduler/scheduler.service.js');
-const { renderCarouselSlidePngBuffer } = await import('../src/modules/media/media.renderer.js');
+const { renderCarouselSlidePngBuffer, renderStoryCardPngBuffer } = await import(
+  '../src/modules/media/media.renderer.js'
+);
 const { createApp } = await import('../src/app.js');
 
 test('renderCarouselSlidePngBuffer renders cover and content slides as valid 1080x1350 PNGs', () => {
@@ -555,4 +557,122 @@ test('scheduleContentItem blocks text-only Instagram posts and scopes same-day c
   assert.equal(scheduled.content.status, 'SCHEDULED');
   assert.equal(scheduled.content.targetPlatform, 'INSTAGRAM');
   assert.equal(createdJobs.length, 1);
+});
+
+test('renderStoryCardPngBuffer renders 1080x1920 PNG, publishContentToMetaAccount sends IG STORIES, and STORY uses separate schedule lane', async () => {
+  const storyPng = renderStoryCardPngBuffer({
+    story: {
+      storyType: 'POLL',
+      eyebrow: 'ARCHITECTURE POLL',
+      headline: 'Monolith or Microservices for MVPs?',
+      highlightPhrase: 'Monolith',
+      body: 'Most solo teams ship faster with a modular monolith first.',
+      pollOptions: ['Modular Monolith', 'Start Microservices'],
+      ctaPill: 'VOTE IN POLL',
+    },
+    brandName: 'Jawad Iqbal',
+    brandType: 'PERSONAL',
+  });
+  assert.equal(storyPng[0], 0x89);
+  assert.equal(storyPng[1], 0x50);
+
+  const calls = [];
+  const client = createMetaClient({
+    fetchImpl: async (url, init = {}) => {
+      calls.push({ url, body: init.body });
+      if (url.includes('/ig-1/media_publish')) {
+        return new Response(JSON.stringify({ id: 'ig-story-999' }), { status: 200 });
+      }
+      if (url.includes('/ig-1/media')) {
+        return new Response(JSON.stringify({ id: 'ig-container-story' }), { status: 200 });
+      }
+      if (url.includes('/ig-container-story')) {
+        return new Response(JSON.stringify({ status_code: 'FINISHED' }), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    },
+  });
+
+  const published = await publishContentToMetaAccount({
+    content: {
+      id: 'cnt-story-1',
+      contentType: 'STORY',
+      body: 'Short story note',
+      hashtags: [],
+      mediaAsset: { id: 'med-s1', assetType: 'GRAPHIC_CARD_PNG' },
+    },
+    account: {
+      id: 'acc-ig',
+      platform: 'INSTAGRAM',
+      platformAccountId: 'ig-1',
+      connectionStatus: 'CONNECTED',
+      publishingEnabled: true,
+      accessTokenEncrypted: encryptSecret('page-tok', process.env.TOKEN_ENCRYPTION_KEY),
+      permissions: ['instagram_content_publish'],
+    },
+    metaClient: client,
+  });
+
+  assert.equal(published.externalPostId, 'ig-story-999');
+  const containerCall = calls.find((c) => c.url.includes('/ig-1/media') && !c.url.includes('_publish'));
+  assert.ok(String(containerCall.body).includes('media_type=STORIES'));
+  assert.ok(!String(containerCall.body).includes('caption='));
+
+  // IG Story can be scheduled on the same day as an IG Feed Carousel without SAME_DAY_CONFLICT
+  const existingIgFeed = {
+    id: 'cnt-ig-feed',
+    brandId: 'b-1',
+    socialAccountId: 'acc-ig',
+    targetPlatform: 'INSTAGRAM',
+    contentType: 'CAROUSEL',
+    title: 'IG Feed Carousel',
+    status: 'SCHEDULED',
+    scheduledAt: new Date('2026-12-30T04:30:00.000Z'),
+  };
+  const newStory = {
+    id: 'cnt-ig-story',
+    brandId: 'b-1',
+    socialAccountId: 'acc-ig',
+    targetPlatform: 'INSTAGRAM',
+    contentType: 'STORY',
+    title: 'Daily IG Story',
+    status: 'DRAFT',
+    brand: { id: 'b-1', userId: 'u-1', name: 'Personal LinkedIn', timezone: 'Asia/Karachi', defaultAccountId: 'acc-li' },
+    mediaAsset: { id: 'med-s2', assetType: 'GRAPHIC_CARD_PNG' },
+  };
+  const dbRows = [existingIgFeed, newStory];
+  const storyJobs = [];
+  const lanePrisma = {
+    content: {
+      findFirst: async ({ where }) => dbRows.find((r) => r.id === where.id) || null,
+      findMany: async ({ where }) =>
+        dbRows.filter((r) => {
+          if (r.id === where.id?.not) return false;
+          if (where.contentType === 'STORY' && r.contentType !== 'STORY') return false;
+          if (where.contentType?.not === 'STORY' && r.contentType === 'STORY') return false;
+          return where.status.in.includes(r.status);
+        }),
+      update: async ({ data }) => ({ ...newStory, ...data }),
+    },
+    socialAccount: {
+      findFirst: async () => ({ id: 'acc-ig', userId: 'u-1', platform: 'INSTAGRAM' }),
+    },
+    publishingJob: {
+      updateMany: async () => ({ count: 0 }),
+      create: async ({ data }) => {
+        storyJobs.push(data);
+        return { id: 'job-s1', ...data };
+      },
+    },
+    activityLog: { create: async () => ({}) },
+    $transaction: async (fn) => fn(lanePrisma),
+  };
+
+  const schedRes = await scheduleContentItem(
+    'u-1',
+    { contentId: 'cnt-ig-story', scheduledAt: '2026-12-30T09:00:00.000Z' },
+    lanePrisma
+  );
+  assert.equal(schedRes.content.status, 'SCHEDULED');
+  assert.equal(storyJobs.length, 1);
 });

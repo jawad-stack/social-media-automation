@@ -376,6 +376,19 @@ export async function processSinglePublishingJob(
   }
 
   try {
+    if (
+      content.contentType === 'VIDEO' &&
+      content.mediaAsset?.assetType === 'SHORT_VIDEO_MP4' &&
+      (content.mediaAsset.slideData?.renderStatus === 'RENDERING' ||
+        !content.mediaAsset.sizeBytes)
+    ) {
+      const renderPendingErr = new Error(
+        'Short video MP4 is still rendering; deferring publishing until render completes.'
+      );
+      renderPendingErr.category = 'TRANSIENT';
+      return handleJobFailure(prisma, job, content, account, renderPendingErr, now);
+    }
+
     let published;
     if (account.platform === 'FACEBOOK' || account.platform === 'INSTAGRAM') {
       published = await publishContentToMetaAccount({

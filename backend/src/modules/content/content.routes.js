@@ -39,7 +39,7 @@ const createDraftSchema = z.object({
   body: z.string().min(20).max(3000),
   hashtags: z.array(z.string().min(2).max(50)).max(15).optional(),
   contentPillar: z.string().max(120).optional(),
-  contentType: z.enum(['TEXT', 'ARTICLE', 'IMAGE', 'CAROUSEL']).default('TEXT'),
+  contentType: z.enum(['TEXT', 'ARTICLE', 'IMAGE', 'CAROUSEL', 'VIDEO', 'STORY']).default('TEXT'),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
   targetPlatform: z.enum(['LINKEDIN', 'FACEBOOK', 'INSTAGRAM']).optional(),

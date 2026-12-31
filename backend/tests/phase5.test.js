@@ -22,6 +22,7 @@ const { scheduleContentItem } = await import('../src/modules/scheduler/scheduler
 const { selectWeeklyFormats, runWeeklyContentGenerationJob } = await import(
   '../src/modules/jobs/jobs.service.js'
 );
+const { stripExternalUrls } = await import('../src/modules/ai/ai.prompts.js');
 const {
   computeRetryDelayMs,
   processSinglePublishingJob,
@@ -422,4 +423,316 @@ test('selectWeeklyFormats targets 1 CAROUSEL + 1 IMAGE + 1 TEXT and runWeeklyCon
   assert.equal(res.brands[0].skipped, 'AUTO_SCHEDULE_PAUSED_UNTIL');
   assert.equal(res.brands[1].brandSlug, 'hawkative-solutions');
   assert.equal(res.brands[1].skipped, 'WEEK_ALREADY_FILLED');
+});
+
+test('stripExternalUrls removes URLs cleanly and PERSONAL weekly job schedules 4 LI, 5 IG Feed + 7 IG Stories, and 6 zero-link FB posts', async () => {
+  const cleaned = stripExternalUrls(
+    'Read [my guide](https://jawadiqbal.dev/post) or visit www.example.com for details.'
+  );
+  assert.equal(cleaned, 'Read my guide or visit for details.');
+
+  const createdContents = [];
+  const createdAssets = [];
+  const createdJobs = [];
+  let seq = 0;
+
+  const personalBrand = {
+    id: 'b-personal',
+    slug: 'personal-linkedin',
+    name: 'Personal LinkedIn',
+    description: 'Senior Full-Stack & AI Engineer',
+    userId: 'u-1',
+    brandType: 'PERSONAL',
+    defaultAccountId: 'acc-li',
+    isActive: true,
+    autoScheduleStartAt: null,
+    postsPerWeek: 4,
+    postingDays: [1, 3, 5, 6],
+    postingTime: '13:00',
+    timezone: 'Asia/Karachi',
+    contentPillars: ['Backend Architecture', 'AI Agents'],
+    topics: ['Node.js', 'Next.js', 'LLMs'],
+    hashtags: ['#SoftwareEngineering'],
+  };
+
+  const accounts = [
+    { id: 'acc-li', userId: 'u-1', platform: 'LINKEDIN', accountName: 'Muhammad Jawad Iqbal', connectionStatus: 'CONNECTED', publishingEnabled: true, autoScheduleEnabled: true },
+    { id: 'acc-ig', userId: 'u-1', platform: 'INSTAGRAM', accountName: '@jawadiqbal362', connectionStatus: 'CONNECTED', publishingEnabled: true, autoScheduleEnabled: true },
+    { id: 'acc-fb', userId: 'u-1', platform: 'FACEBOOK', accountName: 'Jawad Iqbal Official', connectionStatus: 'CONNECTED', publishingEnabled: true, autoScheduleEnabled: true },
+  ];
+
+  const mockAiClient = {
+    models: {
+      generateContent: async ({ config }) => {
+        const idx = ++seq;
+        const props = config?.responseJsonSchema?.properties || {};
+        if (props.slides) {
+          return {
+            text: JSON.stringify({
+              title: `Carousel ${idx}`,
+              hook: `Opening hook ${idx}`,
+              body: `Practical carousel breakdown ${idx} for production builders.`.repeat(2),
+              hashtags: ['#SoftwareEngineering', '#Backend'],
+              contentPillar: 'Backend Architecture',
+              eyebrow: 'ENGINEERING',
+              carouselTitle: `Production Rule ${idx}`,
+              highlightPhrase: 'Production',
+              subtitle: `Core architectural lessons ${idx}`,
+              slides: Array.from({ length: 6 }, (_, s) => ({
+                badge: `STEP 0${s + 1}`,
+                headline: `Clean step ${s + 1}`,
+                highlightPhrase: 'step',
+                body: `Concrete implementation note number ${s + 1} for teams.`,
+                takeaway: `Keep step ${s + 1} deterministic.`,
+              })),
+              reasoning: 'Balanced weekly carousel.',
+            }),
+          };
+        }
+        if (props.card) {
+          return {
+            text: JSON.stringify({
+              title: `Graphic Card ${idx}`,
+              hook: `Graphic hook ${idx}`,
+              body: `Native takeaway ${idx} — what tradeoff mattered most in your stack? Check https://spam-link.example.com for more.`,
+              hashtags: ['#NextJS', '#Architecture'],
+              contentPillar: 'Backend Architecture',
+              card: {
+                eyebrow: 'DEV TIP',
+                headline: `Graphic Insight ${idx}`,
+                highlightPhrase: 'Insight',
+                subtext: 'Keep APIs predictable.',
+                bullets: ['Lock jobs atomically', 'Keep UI fast'],
+                ctaBadge: 'YOUR TAKE?',
+                footerTag: '#SoftwareEngineering',
+              },
+              reasoning: 'Native visual card.',
+            }),
+          };
+        }
+        if (props.storyType) {
+          return {
+            text: JSON.stringify({
+              title: `Story ${idx}`,
+              storyType: 'POLL',
+              eyebrow: 'DAILY NOTE',
+              headline: `Story Topic ${idx}`,
+              highlightPhrase: 'Topic',
+              body: `Quick engineering check-in ${idx} while shipping today.`,
+              pollOptions: ['Option Alpha', 'Option Beta'],
+              ctaPill: 'VOTE IN POLL',
+              contentPillar: 'AI Agents',
+              hashtags: ['#SoftwareEngineering'],
+              reasoning: 'Daily engagement story.',
+            }),
+          };
+        }
+        if (props.scenes) {
+          return {
+            text: JSON.stringify({
+              title: `Short Video ${idx}`,
+              hook: `Video hook ${idx}`,
+              body: `Short reel breakdown ${idx} covering reliable background queues.`.repeat(2),
+              hashtags: ['#NodeJS', '#Engineering'],
+              contentPillar: 'Backend Architecture',
+              eyebrow: 'REAL TALK',
+              videoTitle: `Queue Lock Fix ${idx}`,
+              highlightPhrase: 'Lock',
+              subtitle: 'Prevent double publishing.',
+              hookVoiceover: 'Two workers grabbed the same job in production.',
+              scenes: [
+                {
+                  badge: 'THE PAIN',
+                  headline: 'Race condition',
+                  highlightPhrase: 'Race',
+                  keyPoint: 'Duplicate posts fired',
+                  visualTheme: 'PROBLEM_CHAOS',
+                  visualAccent: 'CYAN',
+                  visualCodeOrStat: '2x posts',
+                  voiceover: 'Without an atomic status transition both workers publish.',
+                },
+                {
+                  badge: 'THE FIX',
+                  headline: 'Atomic lock',
+                  highlightPhrase: 'Atomic',
+                  keyPoint: 'Single conditional update',
+                  visualTheme: 'ARCHITECTURE_FLOW',
+                  visualAccent: 'EMERALD',
+                  visualCodeOrStat: 'WHERE lockedAt IS NULL',
+                  voiceover: 'Use one atomic database update so only one worker claims it.',
+                },
+              ],
+              outroCta: 'Follow for more notes',
+              outroVoiceover: 'Save this pattern before your next queue deploy.',
+              reasoning: 'Relatable engineering story.',
+            }),
+          };
+        }
+        return {
+          text: JSON.stringify({
+            title: `Text Question ${idx} Topic ${idx * 17}`,
+            hook: `Unique hook ${idx}: How do you handle webhook retries in service ${idx}?`,
+            body: `Engineering question number ${idx}: When background event consumers process burst traffic on queue partition ${idx}, what idempotency pattern worked best for your team? Check www.forbidden-domain.com https://bad.link/test — curious to compare approaches.`,
+            hashtags: ['#Backend', '#NodeJS'],
+            contentPillar: 'Backend Architecture',
+            suggestedPostingTime: '11:00',
+            reasoning: 'Native Facebook question post.',
+          }),
+        };
+      },
+    },
+  };
+
+  const mockPrisma = {
+    $transaction: async (fn) => fn(mockPrisma),
+    brand: {
+      findMany: async () => [personalBrand],
+      findFirst: async () => personalBrand,
+    },
+    socialAccount: {
+      findMany: async () => accounts,
+      findFirst: async ({ where }) => accounts.find((a) => a.id === where.id) || null,
+    },
+    contentIdea: { findMany: async () => [] },
+    content: {
+      findFirst: async ({ where }) => createdContents.find((c) => c.id === where.id) || null,
+      findMany: async ({ where }) =>
+        createdContents.filter((c) => {
+          if (where.id?.not && c.id === where.id.not) return false;
+          if (where.socialAccountId && c.socialAccountId !== where.socialAccountId) return false;
+          if (where.targetPlatform && c.targetPlatform !== where.targetPlatform) return false;
+          if (where.contentType === 'STORY' && c.contentType !== 'STORY') return false;
+          if (where.contentType?.not === 'STORY' && c.contentType === 'STORY') return false;
+          if (where.status?.in && !where.status.in.includes(c.status)) return false;
+          return true;
+        }),
+      create: async ({ data }) => {
+        const row = {
+          id: `cnt-${createdContents.length + 1}`,
+          ...data,
+          brand: personalBrand,
+          socialAccount: accounts.find((a) => a.id === data.socialAccountId) || null,
+          mediaAsset: null,
+        };
+        createdContents.push(row);
+        return row;
+      },
+      update: async ({ where, data }) => {
+        const idx = createdContents.findIndex((c) => c.id === where.id);
+        createdContents[idx] = { ...createdContents[idx], ...data };
+        return createdContents[idx];
+      },
+    },
+    mediaAsset: {
+      create: async ({ data }) => {
+        const asset = { id: `med-${createdAssets.length + 1}`, ...data };
+        createdAssets.push(asset);
+        const owner = createdContents.find((c) => c.id === data.contentId);
+        if (owner) owner.mediaAsset = asset;
+        return asset;
+      },
+      update: async ({ where, data }) => {
+        const idx = createdAssets.findIndex((a) => a.id === where.id);
+        if (idx !== -1) {
+          createdAssets[idx] = { ...createdAssets[idx], ...data };
+          return createdAssets[idx];
+        }
+        return { id: where.id, ...data };
+      },
+    },
+    publishingJob: {
+      updateMany: async () => ({ count: 0 }),
+      create: async ({ data }) => {
+        const job = { id: `job-${createdJobs.length + 1}`, ...data };
+        createdJobs.push(job);
+        return job;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  const result = await runWeeklyContentGenerationJob({
+    prisma: mockPrisma,
+    aiClient: mockAiClient,
+    now: new Date('2027-01-03T13:00:00.000Z'), // Sunday 18:00 PKT
+    githubToken: 'gh-remotion-tok',
+    fetchImpl: async () => new Response(null, { status: 204 }),
+    feeds: [],
+  });
+
+  // LinkedIn: 4/wk (1 Carousel, 2 Images, 1 Video)
+  assert.equal(result.brands[0].needed, 4);
+  assert.equal(result.brands[0].scheduled, 4);
+  assert.deepEqual(result.brands[0].formats, ['CAROUSEL', 'IMAGE', 'VIDEO', 'IMAGE']);
+
+  // Instagram: 5 Feed/wk (3 Reels + 2 Carousels) + 7 daily Stories/wk
+  const igRes = result.metaAccounts.find((m) => m.platform === 'INSTAGRAM');
+  assert.equal(igRes.scheduled, 5);
+  assert.deepEqual(igRes.formats, ['VIDEO', 'CAROUSEL', 'VIDEO', 'CAROUSEL', 'VIDEO']);
+  assert.equal(igRes.stories.scheduled, 7);
+
+  // Facebook: 6/wk (3 Reels + 3 Native Image/Text Question posts, ZERO links)
+  const fbRes = result.metaAccounts.find((m) => m.platform === 'FACEBOOK');
+  assert.equal(fbRes.scheduled, 6);
+  assert.deepEqual(fbRes.formats, [
+    'VIDEO',
+    'IMAGE_QUESTION',
+    'VIDEO',
+    'TEXT_QUESTION',
+    'VIDEO',
+    'IMAGE_QUESTION',
+  ]);
+  const fbContents = createdContents.filter((c) => c.socialAccountId === 'acc-fb');
+  assert.equal(fbContents.length, 6);
+  for (const post of fbContents) {
+    assert.ok(!/https?:\/\/|www\./i.test(post.body), `Expected zero URLs in FB body: ${post.body}`);
+  }
+});
+
+test('processSinglePublishingJob defers VIDEO still in RENDERING state with retry backoff', async () => {
+  const updatedJobs = [];
+  const mockPrisma = {
+    $transaction: async (fn) => Promise.all(fn),
+    publishingJob: {
+      updateMany: async () => ({ count: 1 }),
+      findUnique: async () => ({
+        id: 'job-vid',
+        contentId: 'cnt-vid',
+        attempts: 0,
+        maxAttempts: 4,
+        content: {
+          id: 'cnt-vid',
+          contentType: 'VIDEO',
+          status: 'SCHEDULED',
+          externalPostId: null,
+          body: 'Video caption body.',
+          hashtags: ['#NodeJS'],
+          brand: { id: 'b-1', userId: 'u-1', name: 'Personal LinkedIn', brandType: 'PERSONAL' },
+          socialAccount: {
+            id: 'acc-ig',
+            platform: 'INSTAGRAM',
+            connectionStatus: 'CONNECTED',
+            publishingEnabled: true,
+            platformUrn: 'ig-1',
+          },
+          mediaAsset: {
+            id: 'med-vid',
+            assetType: 'SHORT_VIDEO_MP4',
+            sizeBytes: 0,
+            slideData: { renderStatus: 'RENDERING' },
+          },
+        },
+      }),
+      update: async ({ data }) => {
+        updatedJobs.push(data);
+        return data;
+      },
+    },
+    content: { update: async ({ data }) => data },
+    activityLog: { create: async () => ({}) },
+  };
+
+  const outcome = await processSinglePublishingJob('job-vid', { prisma: mockPrisma });
+  assert.equal(outcome.outcome, 'RETRY_SCHEDULED');
+  assert.equal(updatedJobs[1].errorCategory, 'TRANSIENT');
 });

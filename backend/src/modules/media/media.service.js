@@ -3,7 +3,12 @@ import { getPrisma } from '../../config/prisma.js';
 import { AppError, BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { computeContentHash } from '../../utils/textSimilarity.js';
-import { generateBrandCarousel, generateBrandGraphicCard, generateBrandVideoScript } from '../ai/ai.service.js';
+import {
+  generateBrandCarousel,
+  generateBrandGraphicCard,
+  generateBrandStory,
+  generateBrandVideoScript,
+} from '../ai/ai.service.js';
 import { getBrandById } from '../brands/brands.service.js';
 import { sanitizeContentForClient } from '../content/content.service.js';
 import { recordActivity } from '../logs/logs.service.js';
@@ -12,6 +17,7 @@ import {
   renderCarouselPdfBuffer,
   renderCarouselSlidePngBuffer,
   renderGraphicCardPngBuffer,
+  renderStoryCardPngBuffer,
 } from './media.renderer.js';
 import { renderShortVideoMp4Buffer } from './video.renderer.js';
 
@@ -136,7 +142,7 @@ export async function generateCarouselPost(
  */
 export async function generateGraphicCardPost(
   userId,
-  { brandId, pillar, topic, language = 'EN', socialAccountId },
+  { brandId, pillar, topic, language = 'EN', socialAccountId, platformStyle = 'DEFAULT' },
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
@@ -152,7 +158,7 @@ export async function generateGraphicCardPost(
   }
 
   const { graphic, model } = await generateBrandGraphicCard(
-    { brand, pillar, topic, language },
+    { brand, pillar, topic, language, platformStyle },
     deps
   );
 
@@ -207,6 +213,90 @@ export async function generateGraphicCardPost(
       entityType: 'Content',
       entityId: created.content.id,
       metadata: { brandId: brand.id, sizeBytes: pngBuffer.length },
+    },
+    prisma
+  );
+
+  return {
+    item: {
+      ...sanitizeContentForClient(created.content),
+      mediaAsset: sanitizeAssetMetadata(created.asset),
+    },
+  };
+}
+
+/**
+ * Generate a 1080x1920 vertical 9:16 Instagram Story (Poll / Behind-the-Scenes / Quick Tip) + PNG asset.
+ */
+export async function generateInstagramStoryPost(
+  userId,
+  { brandId, pillar, topic, storyType = 'QUICK_TIP', language = 'EN', socialAccountId },
+  deps = {}
+) {
+  const prisma = deps.prisma || getPrisma();
+  const brand = await getBrandById(userId, brandId, prisma);
+  let targetAccountId = brand.defaultAccountId;
+  if (socialAccountId) {
+    const acc = await prisma.socialAccount.findFirst({ where: { id: socialAccountId, userId } });
+    if (acc) targetAccountId = acc.id;
+  }
+
+  const { story, model } = await generateBrandStory(
+    { brand, pillar, topic, storyType, language },
+    deps
+  );
+
+  const pngBuffer = renderStoryCardPngBuffer({
+    story,
+    brandName: brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name,
+    authorSubtitle: brand.description,
+    brandType: brand.brandType,
+  });
+
+  const created = await prisma.$transaction(async (tx) => {
+    const content = await tx.content.create({
+      data: {
+        brandId: brand.id,
+        socialAccountId: targetAccountId,
+        targetPlatform: 'INSTAGRAM',
+        title: story.title,
+        hook: story.headline,
+        body: story.body,
+        hashtags: story.hashtags,
+        contentPillar: story.contentPillar,
+        contentType: 'STORY',
+        language,
+        status: 'DRAFT',
+        aiGenerated: true,
+        aiModel: model,
+        aiReasoning: story.reasoning,
+        contentHash: computeContentHash(`${story.headline} ${story.body}`),
+      },
+    });
+
+    const asset = await tx.mediaAsset.create({
+      data: {
+        contentId: content.id,
+        assetType: 'GRAPHIC_CARD_PNG',
+        title: story.headline,
+        fileName: slugifyFileName(story.headline, 'png'),
+        mimeType: 'image/png',
+        sizeBytes: pngBuffer.length,
+        slideData: story,
+        binaryData: pngBuffer,
+      },
+    });
+
+    return { content, asset };
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'AI_STORY_GENERATED',
+      entityType: 'Content',
+      entityId: created.content.id,
+      metadata: { brandId: brand.id, storyType: story.storyType, sizeBytes: pngBuffer.length },
     },
     prisma
   );

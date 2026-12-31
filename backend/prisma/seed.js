@@ -98,10 +98,10 @@ async function seed() {
       ],
       languagePreferences: 'English primarily; Urdu or bilingual only when explicitly requested',
       hashtags: ['#SoftwareEngineering', '#NextJS', '#NodeJS', '#GenerativeAI', '#AIAgents'],
-      postingDays: [1, 3, 5],
+      postingDays: [1, 3, 5, 6],
       postingTime: '09:00',
       timezone: 'Asia/Karachi',
-      postsPerWeek: 3,
+      postsPerWeek: 4,
       isActive: true,
     },
   });

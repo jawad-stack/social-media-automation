@@ -83,7 +83,16 @@ export async function getContentById(userId, contentId, prisma = getPrisma()) {
  */
 export async function generateAndSaveDraft(
   userId,
-  { brandId, pillar, topic, ideaId, language = 'EN', socialAccountId, targetPlatform },
+  {
+    brandId,
+    pillar,
+    topic,
+    ideaId,
+    language = 'EN',
+    socialAccountId,
+    targetPlatform,
+    platformStyle = 'DEFAULT',
+  },
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
@@ -117,7 +126,7 @@ export async function generateAndSaveDraft(
   });
 
   const { post, model } = await generateBrandPost(
-    { brand, pillar, topic, idea, language, recentPosts },
+    { brand, pillar, topic, idea, language, recentPosts, platformStyle },
     deps
   );
 

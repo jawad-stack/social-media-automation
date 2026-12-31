@@ -591,3 +591,126 @@ export function renderCarouselSlidePngBuffer({
   });
   return resvg.render().asPng();
 }
+
+/**
+ * Render a 1080x1920 vertical 9:16 Instagram Story card PNG (Poll / Behind-the-Scenes / Quick Tip).
+ */
+export function renderStoryCardPngBuffer({
+  story,
+  brandName = 'Jawad Iqbal',
+  authorSubtitle = 'Senior Full-Stack & AI Engineer',
+  brandType = 'PERSONAL',
+}) {
+  const palette = getPalette(brandType);
+  const displayRole =
+    brandType === 'PERSONAL'
+      ? 'Senior Full-Stack & AI Engineer'
+      : authorSubtitle || 'Technology & Automation Solutions';
+
+  const storyType = story?.storyType || 'QUICK_TIP';
+  const modeLabel =
+    storyType === 'POLL'
+      ? 'COMMUNITY POLL'
+      : storyType === 'BEHIND_THE_SCENES'
+        ? 'BEHIND THE SCENES'
+        : 'QUICK TIP';
+  const eyebrow = sanitizePdfText(story?.eyebrow || 'ENGINEERING NOTE').toUpperCase();
+
+  const headlineLines = tokenizeHighlightedLines(
+    story?.headline || 'Real Production Lessons',
+    story?.highlightPhrase || '',
+    20,
+    4
+  );
+  const headlineStartY = 360;
+  const headlineLineHeight = 76;
+  const headlineSvg = headlineLines
+    .map((lineTokens, lineIdx) => {
+      const y = headlineStartY + lineIdx * headlineLineHeight;
+      const tspans = lineTokens
+        .map(
+          (tok) =>
+            `<tspan fill="${tok.highlighted ? palette.cyan : palette.textPrimary}">${escapeXml(
+              tok.text
+            )}</tspan>`
+        )
+        .join('');
+      return `<text x="88" y="${y}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="62" font-weight="800">${tspans}</text>`;
+    })
+    .join('\n');
+
+  const bodyYStart = headlineStartY + headlineLines.length * headlineLineHeight + 36;
+  const bodyLines = wrapTextLines(story?.body || '', 34, 5);
+  const bodySvg = bodyLines
+    .map(
+      (line, idx) =>
+        `<text x="88" y="${bodyYStart + idx * 46}" fill="${palette.textSecondary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="32">${escapeXml(
+          line
+        )}</text>`
+    )
+    .join('\n');
+
+  const options = Array.isArray(story?.pollOptions) ? story.pollOptions.slice(0, 3) : [];
+  const cardTopY = Math.max(930, bodyYStart + bodyLines.length * 46 + 44);
+  const optionsSvg = options
+    .map((opt, idx) => {
+      const optY = cardTopY + idx * 124;
+      const optPrefix = storyType === 'POLL' ? (idx === 0 ? 'A' : idx === 1 ? 'B' : 'C') : `0${idx + 1}`;
+      const optLines = wrapTextLines(opt, 30, 2);
+      return `
+        <rect x="88" y="${optY}" width="904" height="102" rx="20" fill="${palette.surface}" stroke="${idx === 0 ? palette.emerald : palette.divider}" stroke-width="2" />
+        <circle cx="142" cy="${optY + 51}" r="24" fill="${palette.bg}" stroke="${palette.cyan}" stroke-width="2.5" />
+        <text x="142" y="${optY + 59}" text-anchor="middle" fill="${palette.cyan}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="800">${escapeXml(
+          optPrefix
+        )}</text>
+        ${optLines
+          .map(
+            (l, li) =>
+              `<text x="188" y="${optY + (optLines.length === 1 ? 60 : 44 + li * 34)}" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="28" font-weight="700">${escapeXml(
+                l
+              )}</text>`
+          )
+          .join('\n')}
+      `;
+    })
+    .join('\n');
+
+  const ctaPill = sanitizePdfText(story?.ctaPill || 'REPLY WITH YOUR TAKE').toUpperCase();
+  const ctaWidth = Math.min(540, Math.max(300, ctaPill.length * 16 + 76));
+
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+      <rect width="1080" height="1920" fill="${palette.bg}" />
+      <rect x="88" y="180" width="320" height="44" rx="22" fill="${palette.surface}" stroke="${palette.emerald}" stroke-width="2" />
+      <text x="248" y="209" text-anchor="middle" fill="${palette.emerald}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="800" letter-spacing="2.5">${escapeXml(
+        modeLabel
+      )}</text>
+      <text x="88" y="280" fill="${palette.cyan}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="3">${escapeXml(
+        eyebrow
+      )}</text>
+      ${headlineSvg}
+      ${bodySvg}
+      ${optionsSvg}
+      <rect x="88" y="1510" width="${ctaWidth}" height="68" rx="16" fill="${palette.emerald}" />
+      <text x="${88 + ctaWidth / 2}" y="1553" text-anchor="middle" fill="#04150e" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" font-weight="800" letter-spacing="1.8">${escapeXml(
+        ctaPill
+      )}</text>
+      <line x1="88" y1="1685" x2="992" y2="1685" stroke="${palette.divider}" stroke-width="2" />
+      <circle cx="122" cy="1754" r="32" fill="${palette.surface}" stroke="${palette.emerald}" stroke-width="3" />
+      <text x="122" y="1763" text-anchor="middle" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="700">${escapeXml(
+        getInitials(brandName)
+      )}</text>
+      <text x="174" y="1748" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="28" font-weight="700">${escapeXml(
+        sanitizePdfText(brandName)
+      )}</text>
+      <text x="174" y="1782" fill="${palette.textSecondary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22">${escapeXml(
+        sanitizePdfText(displayRole).slice(0, 48)
+      )}</text>
+    </svg>
+  `.trim();
+
+  const resvg = new Resvg(svg, {
+    fitTo: { mode: 'width', value: 1080 },
+  });
+  return resvg.render().asPng();
+}

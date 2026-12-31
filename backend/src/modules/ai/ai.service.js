@@ -8,12 +8,15 @@ import {
   buildBrandSystemInstruction,
   buildCarouselPrompt,
   buildCommentReplyPrompt,
+  buildFacebookQuestionPostPrompt,
   buildGraphicCardPrompt,
   buildIdeaGenerationPrompt,
   buildPostGenerationPrompt,
   buildRewritePrompt,
+  buildStoryPrompt,
   buildTopicAnalysisPrompt,
   buildVideoScriptPrompt,
+  stripExternalUrls,
 } from './ai.prompts.js';
 import {
   CAROUSEL_RESPONSE_SCHEMA,
@@ -21,6 +24,7 @@ import {
   GRAPHIC_CARD_RESPONSE_SCHEMA,
   IDEAS_RESPONSE_SCHEMA,
   POST_RESPONSE_SCHEMA,
+  STORY_RESPONSE_SCHEMA,
   TOPIC_ANALYSIS_RESPONSE_SCHEMA,
   VIDEO_RESPONSE_SCHEMA,
 } from './ai.schemas.js';
@@ -29,6 +33,7 @@ import {
   generatedCarouselSchema,
   generatedGraphicCardSchema,
   generatedIdeasSchema,
+  generatedStorySchema,
   generatedVideoSchema,
   normalizeHashtags,
   topicAnalysisSchema,
@@ -148,7 +153,7 @@ export async function generateStructuredJson(
  * Generate and quality-validate a single LinkedIn post for a brand, avoiding duplicates.
  */
 export async function generateBrandPost(
-  { brand, pillar, topic, idea, language = 'EN', recentPosts = [] },
+  { brand, pillar, topic, idea, language = 'EN', recentPosts = [], platformStyle = 'DEFAULT' },
   deps = {}
 ) {
   const systemInstruction = buildBrandSystemInstruction(brand);
@@ -157,7 +162,11 @@ export async function generateBrandPost(
 
   let avoidReason = '';
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const prompt = buildPostGenerationPrompt({
+    const promptBuilder =
+      platformStyle === 'FACEBOOK_NATIVE_QUESTION'
+        ? buildFacebookQuestionPostPrompt
+        : buildPostGenerationPrompt;
+    const prompt = promptBuilder({
       brand,
       pillar,
       topic,
@@ -178,6 +187,10 @@ export async function generateBrandPost(
     );
 
     const validated = validateGeneratedPost(data);
+    if (platformStyle === 'FACEBOOK_NATIVE_QUESTION') {
+      validated.body = stripExternalUrls(validated.body);
+      validated.hook = stripExternalUrls(validated.hook);
+    }
     const dupCheck = findDuplicateOrSimilarPost(validated, recentPosts);
 
     if (!dupCheck.isDuplicate) {
@@ -341,11 +354,11 @@ export async function generateBrandCarousel(
  * Generate structured LinkedIn graphic card spec + accompanying caption.
  */
 export async function generateBrandGraphicCard(
-  { brand, pillar, topic, language = 'EN' },
+  { brand, pillar, topic, language = 'EN', platformStyle = 'DEFAULT' },
   deps = {}
 ) {
   const systemInstruction = buildBrandSystemInstruction(brand);
-  const prompt = buildGraphicCardPrompt({ brand, pillar, topic, language });
+  const prompt = buildGraphicCardPrompt({ brand, pillar, topic, language, platformStyle });
 
   const { data, model } = await generateStructuredJson(
     {
@@ -357,9 +370,45 @@ export async function generateBrandGraphicCard(
   );
 
   const parsed = generatedGraphicCardSchema.parse(data);
+  const sanitizedBody =
+    platformStyle === 'FACEBOOK_NATIVE_QUESTION' ? stripExternalUrls(parsed.body) : parsed.body;
+  const sanitizedHook =
+    platformStyle === 'FACEBOOK_NATIVE_QUESTION' ? stripExternalUrls(parsed.hook) : parsed.hook;
   return {
     graphic: {
       ...parsed,
+      body: sanitizedBody,
+      hook: sanitizedHook,
+      hashtags: normalizeHashtags(parsed.hashtags),
+    },
+    model,
+  };
+}
+
+/**
+ * Generate structured 9:16 Instagram Story card copy (poll, behind-the-scenes, or quick tip).
+ */
+export async function generateBrandStory(
+  { brand, pillar, topic, storyType = 'QUICK_TIP', language = 'EN' },
+  deps = {}
+) {
+  const systemInstruction = buildBrandSystemInstruction(brand);
+  const prompt = buildStoryPrompt({ brand, pillar, topic, storyType, language });
+
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction,
+      prompt,
+      responseJsonSchema: STORY_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  const parsed = generatedStorySchema.parse(data);
+  return {
+    story: {
+      ...parsed,
+      body: stripExternalUrls(parsed.body),
       hashtags: normalizeHashtags(parsed.hashtags),
     },
     model,

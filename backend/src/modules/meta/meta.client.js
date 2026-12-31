@@ -390,7 +390,14 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
     /**
      * Publish single image, multi-slide PNG carousel, or Reel MP4 video to Instagram Business.
      */
-    async publishToInstagram({ igUserId, accessToken, caption, imageUrls = [], videoUrl = null }) {
+    async publishToInstagram({
+      igUserId,
+      accessToken,
+      caption,
+      imageUrls = [],
+      videoUrl = null,
+      isStory = false,
+    }) {
       if (!videoUrl && !imageUrls.length) {
         throw new MetaApiError(
           'Instagram requires at least one image or carousel slide (or video Reel); text-only posts are not supported on Instagram.',
@@ -399,7 +406,25 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
       }
 
       let creationId;
-      if (videoUrl) {
+      if (isStory) {
+        if (videoUrl) {
+          const story = await graphPostForm(`/${igUserId}/media`, {
+            media_type: 'STORIES',
+            video_url: videoUrl,
+            access_token: accessToken,
+          });
+          creationId = story.id;
+          await waitForIgContainer(creationId, accessToken, { maxAttempts: 24, delayMs: 2500 });
+        } else {
+          const story = await graphPostForm(`/${igUserId}/media`, {
+            media_type: 'STORIES',
+            image_url: imageUrls[0],
+            access_token: accessToken,
+          });
+          creationId = story.id;
+          await waitForIgContainer(creationId, accessToken);
+        }
+      } else if (videoUrl) {
         const reel = await graphPostForm(`/${igUserId}/media`, {
           media_type: 'REELS',
           video_url: videoUrl,

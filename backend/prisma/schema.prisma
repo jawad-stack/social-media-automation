@@ -37,6 +37,7 @@ enum ContentType {
   IMAGE
   CAROUSEL
   VIDEO
+  STORY
 }
 
 enum MediaAssetType {

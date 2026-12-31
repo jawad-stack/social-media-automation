@@ -254,22 +254,113 @@ export function buildCarouselPrompt({ brand, pillar, topic, slideCount = 5, lang
 }
 
 /**
- * Build prompt for generating a 1200x1200 branded LinkedIn graphic card + caption.
+ * Strip any external URLs or bare domain links from captions (enforces zero-link native Facebook rule).
+ * @param {string} text
+ * @returns {string}
  */
-export function buildGraphicCardPrompt({ brand, pillar, topic, language = 'EN' }) {
+export function stripExternalUrls(text = '') {
+  return String(text || '')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, '$1')
+    .replace(/https?:\/\/[^\s)]+/gi, '')
+    .replace(/\bwww\.[a-z0-9-]+(?:\.[a-z]{2,})+(?:\/[^\s]*)?/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Build prompt for generating a 1200x1200 branded social graphic card + caption.
+ */
+export function buildGraphicCardPrompt({
+  brand,
+  pillar,
+  topic,
+  language = 'EN',
+  platformStyle = 'DEFAULT',
+}) {
+  const isFbQuestion = platformStyle === 'FACEBOOK_NATIVE_QUESTION';
   return [
-    `Create a single high-impact LinkedIn graphic card specification and accompanying post caption for "${brand.name}".`,
+    `Create a single high-impact ${isFbQuestion ? 'Facebook Native Image + Question' : 'LinkedIn'} graphic card specification and accompanying post caption for "${brand.name}".`,
     pillar ? `Content pillar: ${pillar}.` : `Choose from pillars: ${(brand.contentPillars || []).join(', ')}.`,
     topic ? `Focus topic: ${topic}.` : `Choose a practical topic from: ${(brand.topics || []).join(', ')}.`,
     resolveLanguageDirective(language),
+    isFbQuestion
+      ? 'Facebook Native Question Caption Rules:\n- Write a conversational, practical caption (`body`) that shares one sharp observation and ends with an engaging open-ended question inviting replies.\n- CRITICAL STRICT RULE: Include ZERO external links, ZERO URLs, ZERO website/domain mentions anywhere in the caption or card.'
+      : '',
     'Card layout rules (matches minimalist dark editorial card layout):',
     '- eyebrow: short 2-3 word uppercase label (e.g., "FULL-STACK ENGINEERING" or "AUTOMATION TIP").',
     '- headline: bold visual statement (<= 65 characters).',
     '- highlightPhrase: 1-3 exact consecutive words from headline to highlight in cyan accent.',
     '- subtext: concise supporting line (<= 120 characters).',
     '- bullets: 2 or 3 crisp takeaways (each <= 80 characters, no emojis).',
-    '- ctaBadge: short 2-3 word badge text (e.g., "KEY TAKEAWAYS" or "PRODUCTION RULE").',
+    '- ctaBadge: short 2-3 word badge text (e.g., "KEY TAKEAWAYS" or "YOUR TAKE?").',
     '- footerTag: single relevant hashtag.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * Build prompt for a native Facebook Text Question post (zero external links).
+ */
+export function buildFacebookQuestionPostPrompt({
+  brand,
+  pillar,
+  topic,
+  idea,
+  language = 'EN',
+  recentHooks = [],
+  recentTitles = [],
+  avoidReason = '',
+}) {
+  return [
+    `Write an engaging native Facebook Text Question post for "${brand.name}".`,
+    pillar ? `Content pillar: ${pillar}.` : `Choose from pillars: ${(brand.contentPillars || []).join(', ')}.`,
+    topic ? `Focus topic: ${topic}.` : `Choose a practical topic from: ${(brand.topics || []).join(', ')}.`,
+    idea ? `Incorporate this angle cleanly: ${idea.topic} — ${idea.description}` : '',
+    resolveLanguageDirective(language),
+    'Native Facebook Text Question Rules:',
+    '- Open with a relatable, real-world engineering or AI workflow dilemma (2-4 short readable paragraphs).',
+    '- End cleanly with a specific, thought-provoking question for fellow developers or founders to debate in the comments.',
+    '- STRICT RULE: ZERO external links, ZERO URLs, ZERO domain names anywhere in the body or hashtags.',
+    '- Sound 100% authentic and conversational; never use engagement-bait spam ("Comment YES").',
+    recentHooks.length ? `Do NOT reuse these recent hooks: ${recentHooks.slice(0, 6).join(' | ')}` : '',
+    recentTitles.length ? `Do NOT repeat these recent titles: ${recentTitles.slice(0, 6).join(' | ')}` : '',
+    avoidReason ? `Correction required: ${avoidReason}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * Build prompt for a 9:16 vertical Instagram Story (Poll, Behind-the-Scenes, or Quick Tip).
+ */
+export function buildStoryPrompt({
+  brand,
+  pillar,
+  topic,
+  storyType = 'QUICK_TIP',
+  language = 'EN',
+}) {
+  const modeDirective =
+    storyType === 'POLL'
+      ? '- Create a crisp interactive developer/builder POLL question in `headline`/`body` and exactly 2 clear, punchy options in `pollOptions` (<= 34 chars each). Set storyType="POLL" and ctaPill="VOTE IN POLL".'
+      : storyType === 'BEHIND_THE_SCENES'
+        ? '- Share an authentic behind-the-scenes build snapshot (what is shipping, debugging lesson, or architecture choice) in `body` and 2 short context lines in `pollOptions`. Set storyType="BEHIND_THE_SCENES" and ctaPill="REPLY WITH YOUR TAKE".'
+        : '- Share one actionable engineering/AI quick tip that fits comfortably on a vertical Story card in `body` and 2 short bullet takeaways in `pollOptions`. Set storyType="QUICK_TIP" and ctaPill="SAVE THIS TIP".';
+
+  return [
+    `Create a vertical 9:16 Instagram Story card for "${brand.name}".`,
+    pillar ? `Content pillar: ${pillar}.` : `Choose from pillars: ${(brand.contentPillars || []).join(', ')}.`,
+    topic ? `Focus topic: ${topic}.` : `Choose a practical topic from: ${(brand.topics || []).join(', ')}.`,
+    resolveLanguageDirective(language),
+    'Story Visual Copy Rules:',
+    modeDirective,
+    '- eyebrow: 2-3 word uppercase label.',
+    '- headline: bold punchy headline (<= 60 chars, no emojis).',
+    '- highlightPhrase: 1-3 exact consecutive words from headline to highlight.',
+    '- Keep all text concise so it reads cleanly in 3 seconds on mobile.',
+    '- NEVER include external links or fabricated metrics.',
   ].join('\n\n');
 }
 

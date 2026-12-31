@@ -464,6 +464,19 @@ export async function publishContentToMetaAccount({ content, account, brand, pri
       );
     }
 
+    if (content.contentType === 'STORY') {
+      const mediaUrl = buildSignedPublicMediaUrl(content.id, 0);
+      return client.publishToInstagram({
+        igUserId: account.platformAccountId,
+        accessToken: pageAccessToken,
+        caption: '',
+        isStory: true,
+        ...(asset?.assetType === 'SHORT_VIDEO_MP4'
+          ? { videoUrl: mediaUrl }
+          : { imageUrls: [mediaUrl] }),
+      });
+    }
+
     if (asset?.assetType === 'SHORT_VIDEO_MP4') {
       const videoUrl = buildSignedPublicMediaUrl(content.id, 0);
       return client.publishToInstagram({

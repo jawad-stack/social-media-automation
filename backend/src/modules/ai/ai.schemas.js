@@ -159,6 +159,52 @@ export const GRAPHIC_CARD_RESPONSE_SCHEMA = {
   ],
 };
 
+export const STORY_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    storyType: {
+      type: 'STRING',
+      description: 'One of POLL, BEHIND_THE_SCENES, or QUICK_TIP',
+    },
+    eyebrow: { type: 'STRING', description: 'Short 2-3 word uppercase label' },
+    headline: { type: 'STRING', description: 'Bold vertical Story headline (<= 65 chars)' },
+    highlightPhrase: {
+      type: 'STRING',
+      description: '1-3 exact words inside headline to highlight in cyan',
+    },
+    body: {
+      type: 'STRING',
+      description: 'Main tip, behind-the-scenes observation, or poll context (<= 190 chars)',
+    },
+    pollOptions: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+      description: 'For POLL stories: 2 concise vote options (<= 34 chars each). For tips/BTS: 2 crisp bullet points.',
+    },
+    ctaPill: {
+      type: 'STRING',
+      description: 'Bottom Story action prompt (e.g., VOTE IN POLL, REPLY WITH YOUR TAKE, SAVE THIS TIP)',
+    },
+    contentPillar: { type: 'STRING' },
+    hashtags: { type: 'ARRAY', items: { type: 'STRING' } },
+    reasoning: { type: 'STRING' },
+  },
+  required: [
+    'title',
+    'storyType',
+    'eyebrow',
+    'headline',
+    'highlightPhrase',
+    'body',
+    'pollOptions',
+    'ctaPill',
+    'contentPillar',
+    'hashtags',
+    'reasoning',
+  ],
+};
+
 export const VIDEO_RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
