@@ -40,6 +40,7 @@ function StudioInner() {
   const [formatMode, setFormatMode] = useState('TEXT');
   const [slideCount, setSlideCount] = useState(5);
   const [targetDurationSec, setTargetDurationSec] = useState(45);
+  const [aspectRatio, setAspectRatio] = useState('9:16');
   const [enableTts, setEnableTts] = useState(true);
   const [videoEngine, setVideoEngine] = useState('REMOTION');
   const [pillar, setPillar] = useState('');
@@ -234,6 +235,7 @@ function StudioInner() {
           pillar: pillar || undefined,
           topic: topic || undefined,
           targetDurationSec: Number(targetDurationSec) || 45,
+          aspectRatio,
           language,
           socialAccountId: primaryAccountId || undefined,
           enableTts,
@@ -245,11 +247,11 @@ function StudioInner() {
           type: 'success',
           text: res.rendering
             ? res.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-              ? 'Storyboard ready! Rendering Bang Motion GSAP Reel (kinetic typography + SVG blur + synth beat) via GitHub Actions (~45-70s)...'
+              ? 'Storyboard ready! Rendering Bang Motion GSAP Video via GitHub Actions (~1–3 min depending on length)...'
               : res.renderEngine === 'REMOTION_GH_ACTIONS'
-                ? 'Storyboard ready! Rendering studio-grade Remotion Reel (3D motion + karaoke captions + synth beat) via GitHub Actions (~45-65s)...'
+                ? 'Storyboard ready! Rendering studio-grade Remotion Video via GitHub Actions (~1–3 min depending on length)...'
                 : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
-            : 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
+            : 'Generated 100% Free AI Video (MP4 + voiceover) and accompanying caption.',
         });
       } else {
         const res = await api.generateContent({
@@ -300,6 +302,7 @@ function StudioInner() {
           pillar: pillar || undefined,
           topic: topic || undefined,
           targetDurationSec: Number(targetDurationSec) || 45,
+          aspectRatio,
           language,
           socialAccountId: primaryAccountId || undefined,
           enableTts,
@@ -311,11 +314,11 @@ function StudioInner() {
           type: 'success',
           text: res.rendering
             ? res.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-              ? 'Storyboard ready! Rendering Bang Motion GSAP Reel (kinetic typography + SVG blur + synth beat) via GitHub Actions (~45-70s)...'
+              ? 'Storyboard ready! Rendering Bang Motion GSAP Video via GitHub Actions (~1–3 min depending on length)...'
               : res.renderEngine === 'REMOTION_GH_ACTIONS'
-                ? 'Storyboard ready! Rendering studio-grade Remotion Reel (3D motion + karaoke captions + synth beat) via GitHub Actions (~45-65s)...'
+                ? 'Storyboard ready! Rendering studio-grade Remotion Video via GitHub Actions (~1–3 min depending on length)...'
                 : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
-            : 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
+            : 'Generated 100% Free AI Video (MP4 + voiceover) and accompanying caption.',
         });
       } else {
         const res = await api.createContent({
@@ -730,16 +733,47 @@ function StudioInner() {
                     </div>
                     <div className="w-44">
                       <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Aspect Ratio
+                      </label>
+                      <select
+                        value={aspectRatio}
+                        onChange={(e) => {
+                          const nextRatio = e.target.value;
+                          setAspectRatio(nextRatio);
+                          if (nextRatio === '16:9' && targetDurationSec < 90) {
+                            setTargetDurationSec(150);
+                          } else if (nextRatio === '9:16' && targetDurationSec >= 90) {
+                            setTargetDurationSec(45);
+                          }
+                        }}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      >
+                        <option value="9:16">9:16 Vertical (Shorts / Reels)</option>
+                        <option value="16:9">16:9 Widescreen (YouTube Long)</option>
+                      </select>
+                    </div>
+                    <div className="w-52">
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
                         Estimated Length
                       </label>
                       <select
                         value={targetDurationSec}
-                        onChange={(e) => setTargetDurationSec(Number(e.target.value))}
+                        onChange={(e) => {
+                          const nextDur = Number(e.target.value);
+                          setTargetDurationSec(nextDur);
+                          if (nextDur >= 90) {
+                            setAspectRatio('16:9');
+                          } else {
+                            setAspectRatio('9:16');
+                          }
+                        }}
                         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                       >
-                        <option value={25}>20–30 sec (Quick Reel)</option>
-                        <option value={45}>35–55 sec (Default)</option>
-                        <option value={58}>50–65 sec (Deep Story)</option>
+                        <option value={25}>20–30 sec (Quick Short)</option>
+                        <option value={45}>35–55 sec (Default Short)</option>
+                        <option value={58}>50–65 sec (Deep Short)</option>
+                        <option value={150}>2–3 min (YouTube 16:9 Explainer)</option>
+                        <option value={240}>3–4.5 min (YouTube 16:9 Deep Dive)</option>
                       </select>
                     </div>
                     <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-700">
@@ -876,6 +910,9 @@ function StudioInner() {
                       <span className="rounded-full bg-blue-100 px-2.5 py-0.5 font-semibold text-[#0a66c2]">
                         Estimated Length:{' '}
                         {asset.slideData.estimatedDurationSec || asset.slideData.targetDurationSec || 45}s
+                      </span>
+                      <span className="rounded-full bg-slate-200 px-2.5 py-0.5 font-semibold text-slate-700">
+                        {asset.slideData.aspectRatio || '9:16'}
                       </span>
                       <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">
                         {asset.slideData?.renderEngine === 'BANG_MOTION_GH_ACTIONS' ||

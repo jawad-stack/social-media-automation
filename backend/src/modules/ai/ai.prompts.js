@@ -365,7 +365,7 @@ export function buildStoryPrompt({
 }
 
 /**
- * Build prompt for generating a 20-30s vertical 9:16 AI Short Video / Reel script + social caption.
+ * Build prompt for generating a vertical 9:16 Short/Reel or horizontal 16:9 Long-Form YouTube Video script + social caption.
  */
 export function buildVideoScriptPrompt({
   brand,
@@ -373,36 +373,56 @@ export function buildVideoScriptPrompt({
   topic,
   sceneCount,
   targetDurationSec = 45,
+  aspectRatio = '9:16',
   language = 'EN',
 }) {
-  const effectiveDuration = Number(targetDurationSec) || 45;
+  const effectiveDuration = Math.max(15, Math.min(300, Number(targetDurationSec) || 45));
+  const isLongForm = aspectRatio === '16:9' || effectiveDuration >= 90;
   const insightSteps = sceneCount
     ? Math.max(1, Number(sceneCount) - 2)
-    : Math.max(3, Math.min(9, Math.round(effectiveDuration / 5.6) - 1));
-  const targetMin = Math.max(15, effectiveDuration - 10);
-  const targetMax = Math.min(70, effectiveDuration + 10);
+    : isLongForm
+      ? Math.max(7, Math.min(18, Math.round(effectiveDuration / 14)))
+      : Math.max(3, Math.min(9, Math.round(effectiveDuration / 5.6) - 1));
+  const targetMin = isLongForm ? Math.max(90, effectiveDuration - 20) : Math.max(15, effectiveDuration - 10);
+  const targetMax = isLongForm ? Math.min(300, effectiveDuration + 25) : Math.min(70, effectiveDuration + 10);
 
   return [
-    `Create an engaging ${targetMin}-${targetMax} second animated storytelling Short Video / Reel (NOT a slide deck — dynamic fast-cut visual animations + relatable human voiceover) and accompanying social caption for "${brand.name}".`,
+    `Create an engaging ${targetMin}-${targetMax} second ${
+      isLongForm
+        ? '16:9 widescreen YouTube deep-dive explainer Video (NOT a slide deck — structured visual chapters, code/architecture walkthroughs, and natural human voiceover)'
+        : 'animated storytelling Short Video / Reel (NOT a slide deck — dynamic fast-cut visual animations + relatable human voiceover)'
+    } and accompanying social caption for "${brand.name}".`,
     pillar ? `Content pillar: ${pillar}.` : `Choose from pillars: ${(brand.contentPillars || []).join(', ')}.`,
     topic ? `Focus topic: ${topic}.` : `Choose a relatable real-world problem/lesson from: ${(brand.topics || []).join(', ')}.`,
     resolveLanguageDirective(language),
     'Animated Storytelling Rules (critical for retention):',
-    '- Think like a top tech/creator Short: DO NOT write presentation slide paragraphs. Let the spoken narration + visual animation tell a relatable story.',
+    isLongForm
+      ? '- Structure like a high-retention YouTube engineering explainer: clear hook, deep architectural chapters, concrete before/after trade-offs, and actionable summary.'
+      : '- Think like a top tech/creator Short: DO NOT write presentation slide paragraphs. Let the spoken narration + visual animation tell a relatable story.',
     '- eyebrow: short 2-word uppercase hook kicker (e.g., "REAL TALK" or "DEV WORKFLOW").',
     '- videoTitle: curiosity-triggering 3-6 word visual hook (<= 48 chars).',
     '- highlightPhrase: 1-2 exact words in videoTitle to glow neon.',
     '- subtitle: punchy micro-subhead (<= 65 chars).',
-    '- hookVoiceover: conversational, relatable opening hook that makes viewers nod immediately (10-15 words).',
-    `- scenes: provide exactly ${insightSteps} fast visual animation beats (~4-5s per beat so the total video lasts ~${effectiveDuration}s):`,
+    isLongForm
+      ? '- hookVoiceover: engaging YouTube intro hook framing what viewers will learn (18-28 words).'
+      : '- hookVoiceover: conversational, relatable opening hook that makes viewers nod immediately (10-15 words).',
+    `- scenes: provide exactly ${insightSteps} ${
+      isLongForm
+        ? `structured chapter beats (~12-16s per beat so the total video lasts ~${effectiveDuration}s):`
+        : `fast visual animation beats (~4-5s per beat so the total video lasts ~${effectiveDuration}s):`
+    }`,
     '  * Start the first beat showing the relatable pain/problem with visualTheme="PROBLEM_CHAOS" if fitting, then flow through varied animations (CODE_TERMINAL, AUTOMATION_PIPELINE, GROWTH_METRICS, NEURAL_NETWORK, ARCHITECTURE_FLOW). Never repeat the same visualTheme back-to-back.',
     '  * badge: short 1-2 word beat tag (no "STEP 01" slide clichés — use story cues like "THE PAIN", "WHAT BREAKS", "THE FIX", "LIVE FLOW", "PAYOFF").',
     '  * headline: ultra-short 2-4 word visual label (<= 38 chars).',
     '  * keyPoint: concise 4-8 word anchor phrase (<= 58 chars) supporting the animation.',
     '  * visualCodeOrStat: concrete snippet inside the animation (error log, code line, workflow chain, or real "Before vs After" label — NEVER fabricate client metrics or revenue numbers).',
-    '  * voiceover: conversational spoken sentence (12-18 words) continuing the story smoothly.',
-    '- outroCta: warm natural close (<= 45 chars) + outroVoiceover (8-12 words).',
+    isLongForm
+      ? '  * voiceover: detailed, natural spoken explanation (28-40 words) diving deep into the how and why.'
+      : '  * voiceover: conversational spoken sentence (12-18 words) continuing the story smoothly.',
+    '- outroCta: warm natural close (<= 45 chars) + outroVoiceover (10-18 words).',
     '- No emojis inside screen labels or narration. No generic hustle clichés.',
-    '- Write a natural accompanying caption (`body`) ready for LinkedIn, Facebook Reels, and Instagram Reels.',
+    isLongForm
+      ? '- Write a clear, structured YouTube video description (`body`) summarizing the key chapters cleanly.'
+      : '- Write a natural accompanying caption (`body`) ready for LinkedIn, Facebook Reels, and Instagram Reels.',
   ].join('\n\n');
 }

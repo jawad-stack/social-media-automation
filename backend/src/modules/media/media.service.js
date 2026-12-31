@@ -322,6 +322,7 @@ export async function generateShortVideoPost(
     pillar,
     topic,
     targetDurationSec = 45,
+    aspectRatio = '9:16',
     sceneCount,
     language = 'EN',
     socialAccountId,
@@ -343,13 +344,23 @@ export async function generateShortVideoPost(
     }
   }
 
+  const normalizedAspectRatio = aspectRatio === '16:9' ? '16:9' : '9:16';
+
   const { video, model } = await generateBrandVideoScript(
-    { brand, pillar, topic, sceneCount, targetDurationSec, language },
+    {
+      brand,
+      pillar,
+      topic,
+      sceneCount,
+      targetDurationSec,
+      aspectRatio: normalizedAspectRatio,
+      language,
+    },
     deps
   );
 
   const brandDisplayName = brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name;
-  const maxMiddleScenes = sceneCount ? (sceneCount >= 3 ? sceneCount - 2 : 1) : 10;
+  const maxMiddleScenes = sceneCount ? (sceneCount >= 3 ? sceneCount - 2 : 1) : 20;
   const normalizedScenes = (video.scenes || []).slice(0, maxMiddleScenes);
   const exactTotalScenes =
     sceneCount === 2 ? 1 + normalizedScenes.length : normalizedScenes.length + 2;
@@ -358,6 +369,7 @@ export async function generateShortVideoPost(
     scenes: normalizedScenes,
     targetSceneCount: sceneCount ? exactTotalScenes : undefined,
     targetDurationSec,
+    aspectRatio: normalizedAspectRatio,
   };
   const slideDataBase = {
     eyebrow: video.eyebrow,
@@ -370,6 +382,7 @@ export async function generateShortVideoPost(
     outroVoiceover: video.outroVoiceover,
     enableTts,
     preferredEngine: renderEngine === 'BANG_MOTION' ? 'BANG_MOTION' : 'REMOTION',
+    aspectRatio: normalizedAspectRatio,
     targetDurationSec,
     estimatedDurationSec: targetDurationSec,
     ...(sceneCount ? { targetSceneCount: exactTotalScenes } : {}),
@@ -896,6 +909,7 @@ export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
     brandName,
     brandSubtitle: content.brand.description,
     brandType: content.brand.brandType,
+    aspectRatio: slideData.aspectRatio || '9:16',
     targetDurationSec: slideData.targetDurationSec || 45,
     enableTts: slideData.enableTts !== false,
     renderEngine:

@@ -5,6 +5,8 @@ import { ReelComposition } from './ReelComposition.jsx';
 export const FPS = 30;
 export const REEL_WIDTH = 720;
 export const REEL_HEIGHT = 1280;
+export const WIDE_WIDTH = 1280;
+export const WIDE_HEIGHT = 720;
 
 const DEFAULT_PROPS = {
   brandName: 'Jawad Iqbal',
@@ -76,6 +78,7 @@ export const RemotionRoot = () => {
       defaultProps={DEFAULT_PROPS}
       calculateMetadata={({ props }) => {
         const segments = props?.segments || [];
+        const isLandscape = props?.aspectRatio === '16:9';
         const totalFrames = segments.reduce(
           (sum, seg) => sum + Math.max(45, Math.round((seg.durationSec || 3.2) * FPS)),
           0
@@ -83,8 +86,8 @@ export const RemotionRoot = () => {
         return {
           durationInFrames: Math.max(90, totalFrames),
           fps: FPS,
-          width: REEL_WIDTH,
-          height: REEL_HEIGHT,
+          width: isLandscape ? WIDE_WIDTH : REEL_WIDTH,
+          height: isLandscape ? WIDE_HEIGHT : REEL_HEIGHT,
         };
       }}
     />

@@ -367,8 +367,11 @@ export async function publishContentToYouTubeAccount({
   }
 
   const accessToken = await getUsableYouTubeAccessToken(account, { prisma, youtubeClient: client });
-  const title = content.title || content.hook || 'YouTube Short';
+  const title = content.title || content.hook || 'YouTube Video';
   const description = formatCopyReadyPost(content);
+  const slideData = asset.slideData && typeof asset.slideData === 'object' ? asset.slideData : {};
+  const isShort =
+    slideData.aspectRatio !== '16:9' && Number(slideData.estimatedDurationSec || 45) <= 65;
 
   return client.uploadShortVideo({
     accessToken,
@@ -377,5 +380,6 @@ export async function publishContentToYouTubeAccount({
     tags: content.hashtags || [],
     videoBuffer: asset.binaryData,
     privacyStatus: env.YOUTUBE_PRIVACY_STATUS,
+    isShort,
   });
 }

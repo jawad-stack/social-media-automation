@@ -34,7 +34,7 @@ function parseArgs(argv) {
 
 function buildSegmentsFromPayload(payload) {
   const script = payload.videoScript || payload || {};
-  const targetSec = Math.max(15, Math.min(75, Number(payload.targetDurationSec || script.targetDurationSec || 45)));
+  const targetSec = Math.max(15, Math.min(300, Number(payload.targetDurationSec || script.targetDurationSec || 45)));
   const rawScenes = Array.isArray(script.scenes) ? script.scenes : [];
 
   const rawSegments = [];
@@ -115,6 +115,8 @@ async function runFfmpegFramePipeline({
   page,
   durationSec,
   fps,
+  width = 720,
+  height = 1280,
   outPath,
   audioTracks,
   sfxWhooshPath,
@@ -199,8 +201,8 @@ async function runFfmpegFramePipeline({
     '-map', '0:v:0',
     '-map', '[aout]',
     '-c:v', 'libx264',
-    '-preset', 'medium',
-    '-crf', '23',
+    '-preset', durationSec > 85 ? 'veryfast' : 'medium',
+    '-crf', durationSec > 85 ? '24' : '23',
     '-pix_fmt', 'yuv420p',
     '-c:a', 'aac',
     '-b:a', '128k',
@@ -224,8 +226,8 @@ async function runFfmpegFramePipeline({
     });
     const screenshot = await client.send('Page.captureScreenshot', {
       format: 'jpeg',
-      quality: 90,
-      clip: { x: 0, y: 0, width: 720, height: 1280, scale: 1 },
+      quality: durationSec > 85 ? 84 : 90,
+      clip: { x: 0, y: 0, width, height, scale: 1 },
     });
     const buf = Buffer.from(screenshot.value.data, 'base64');
     if (!proc.stdin.write(buf)) {
@@ -297,6 +299,11 @@ async function main() {
     const gsapPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/bang-motion/gsap.min.js');
     const gsapSource = await fs.readFile(gsapPath, 'utf8');
 
+    const aspectRatio = payload.aspectRatio || script.aspectRatio || '9:16';
+    const isLandscape = aspectRatio === '16:9';
+    const stageWidth = isLandscape ? 1280 : 720;
+    const stageHeight = isLandscape ? 720 : 1280;
+
     const html = buildBangMotionHtml({
       segments: compiledSegments,
       brandName: payload.brandName || 'LinkedIn Autopilot',
@@ -308,6 +315,7 @@ async function main() {
       subtitle: script.subtitle || '',
       outroCta: script.outroCta || 'Follow for more',
       totalDurationSec,
+      aspectRatio,
       gsapSource,
     });
 
@@ -322,7 +330,7 @@ async function main() {
       },
     });
     const page = await browser.newPage({});
-    await page.setViewport({ width: 720, height: 1280, deviceScaleFactor: 1 });
+    await page.setViewport({ width: stageWidth, height: stageHeight, deviceScaleFactor: 1 });
     await page.goto({ url: pathToFileURL(htmlPath).href, timeout: 30000 });
 
     const outPath = path.resolve(args.out);
@@ -335,6 +343,8 @@ async function main() {
       page,
       durationSec: totalDurationSec,
       fps,
+      width: stageWidth,
+      height: stageHeight,
       outPath,
       audioTracks,
       sfxWhooshPath: whooshPath,

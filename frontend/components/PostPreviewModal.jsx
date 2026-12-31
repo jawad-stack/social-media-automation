@@ -352,8 +352,47 @@ export default function PostPreviewModal({ item, onClose }) {
       );
     }
 
-    // 3b. YouTube Shorts 9:16 Video mockup
+    // 3b. YouTube Shorts (9:16) or Long-Form Video (16:9) mockup
     if (platform === 'YOUTUBE') {
+      const isLongVideo =
+        asset?.slideData?.aspectRatio === '16:9' ||
+        Number(asset?.slideData?.estimatedDurationSec || 0) >= 90;
+
+      if (isLongVideo) {
+        return (
+          <div className="mx-auto max-w-[540px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            {asset && !isVideoRendering && !isVideoFailed ? (
+              <video
+                key={fullItem.id}
+                controls
+                playsInline
+                preload="metadata"
+                src={api.mediaFileUrl(fullItem.id)}
+                className="aspect-video w-full bg-black object-contain"
+              />
+            ) : (
+              <div className="p-3">{renderVisualMedia()}</div>
+            )}
+            <div className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold text-slate-900">
+                  {fullItem.title || fullItem.hook || 'YouTube Long-Form Video'}
+                </p>
+                <span className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                  YouTube 16:9
+                </span>
+              </div>
+              <p className="mt-1 text-xs font-medium text-slate-500">
+                {accountName} · {scheduleDisplay}
+              </p>
+              <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-slate-700 whitespace-pre-line">
+                {fullItem.body}
+              </p>
+            </div>
+          </div>
+        );
+      }
+
       return (
         <div className="mx-auto max-w-[340px] overflow-hidden rounded-[26px] border-4 border-slate-900 bg-black text-white shadow-xl">
           <div className="relative">

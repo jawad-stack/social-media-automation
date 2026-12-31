@@ -179,6 +179,7 @@ async function main() {
     });
 
     const inputProps = {
+      aspectRatio: payload.aspectRatio || payload.videoScript?.aspectRatio || '9:16',
       brandName: payload.brandName || 'Jawad Iqbal',
       brandSubtitle:
         payload.brandType === 'COMPANY'

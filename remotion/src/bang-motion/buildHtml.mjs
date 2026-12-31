@@ -238,10 +238,14 @@ export function buildBangMotionHtml({
   subtitle = '',
   outroCta = 'Follow for more',
   totalDurationSec = 30,
+  aspectRatio = '9:16',
   gsapSource = '',
 } = {}) {
   const palette = BRAND_THEMES[brandType === 'PERSONAL' ? 'PERSONAL' : 'COMPANY'];
   const safeDuration = Math.max(8, Number(totalDurationSec) || 30);
+  const isLandscape = aspectRatio === '16:9';
+  const stageWidth = isLandscape ? 1280 : 720;
+  const stageHeight = isLandscape ? 720 : 1280;
 
   const normalizedSegments = segments.map((seg, index) => {
     const type = seg.type || (index === 0 ? 'hook' : index === segments.length - 1 ? 'outro' : 'scene');
@@ -380,8 +384,8 @@ export function buildBangMotionHtml({
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body {
-  width: 720px;
-  height: 1280px;
+  width: ${stageWidth}px;
+  height: ${stageHeight}px;
   overflow: hidden;
   background: var(--dark-base);
   font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", "DejaVu Sans", system-ui, sans-serif;
@@ -390,8 +394,8 @@ html, body {
 #svg-filters { position: fixed; width: 0; height: 0; opacity: 0; pointer-events: none; }
 #stage {
   position: relative;
-  width: 720px;
-  height: 1280px;
+  width: ${stageWidth}px;
+  height: ${stageHeight}px;
   overflow: hidden;
   background: var(--dark-base);
 }
@@ -404,8 +408,8 @@ html, body {
 #bg-canvas {
   position: absolute;
   inset: 0;
-  width: 720px;
-  height: 1280px;
+  width: ${stageWidth}px;
+  height: ${stageHeight}px;
   pointer-events: none;
   z-index: 2;
 }
@@ -846,6 +850,26 @@ html, body {
   color: #020617;
   transform: scale(1.12);
 }
+#stage.landscape .beat-inner { padding: 86px 56px 118px; }
+#stage.landscape .hook-inner { padding: 86px 120px 120px; }
+#stage.landscape .story-inner {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  grid-template-rows: auto auto 1fr;
+  align-items: center;
+  align-content: center;
+  column-gap: 44px;
+  padding: 90px 56px 116px;
+}
+#stage.landscape .story-inner .step-pill { grid-column: 1; grid-row: 1; align-self: start; }
+#stage.landscape .story-inner .scene-headline { grid-column: 1; grid-row: 2; font-size: 40px; }
+#stage.landscape .story-inner .scene-sub { grid-column: 1; grid-row: 3; align-self: start; }
+#stage.landscape .story-inner .perspective-wrap { grid-column: 2; grid-row: 1 / span 3; align-self: center; margin-top: 0; }
+#stage.landscape .hero-headline { font-size: 52px; }
+#stage.landscape .outro-inner { padding: 86px 96px 118px; }
+#stage.landscape #caption-wrap { bottom: 32px; left: 84px; right: 84px; }
+#stage.landscape #caption-pill { max-width: 1020px; }
+#stage.landscape #caption-pill .cw { font-size: 28px; padding: 4px 10px; }
 </style>
 </head>
 <body>
@@ -855,10 +879,10 @@ html, body {
   </filter>
 </defs></svg>
 
-<div id="stage">
+<div id="stage" class="${isLandscape ? 'landscape' : 'portrait'}">
   <div id="world">
     <div id="beats">${beatMarkup}</div>
-    <canvas id="bg-canvas" width="720" height="1280"></canvas>
+    <canvas id="bg-canvas" width="${stageWidth}" height="${stageHeight}"></canvas>
   </div>
   <div id="creator-hud">
     <div class="creator-pill">
@@ -879,7 +903,7 @@ html, body {
 <script>
 (() => {
   const DATA = ${safeJson};
-  const W = 720, H = 1280, DURATION = DATA.duration;
+  const W = ${stageWidth}, H = ${stageHeight}, DURATION = DATA.duration;
   const world = document.getElementById('world');
   const sweep = document.getElementById('light-sweep');
   const blurNode = document.getElementById('motion-blur-node');
@@ -892,8 +916,8 @@ html, body {
 
   // 56 seeded constellation particles with deterministic velocity & glowing network links
   const particles = Array.from({ length: 56 }, (_, idx) => ({
-    baseX: ((idx * 173) % 690) + 15,
-    baseY: ((idx * 251) % 1240) + 20,
+    baseX: ((idx * 173) % (W - 30)) + 15,
+    baseY: ((idx * 251) % (H - 40)) + 20,
     vx: ((idx % 7) - 3) * 14,
     vy: 18 + (idx % 6) * 11,
     r: 3.0 + (idx % 4) * 1.4,

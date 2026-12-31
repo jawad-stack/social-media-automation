@@ -15,7 +15,7 @@ concurrency:
 jobs:
   render-reel:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -117,7 +117,7 @@ jobs:
             console.log(parsed.renderEngine === 'BANG_MOTION' ? 'BANG_MOTION_GH_ACTIONS' : 'REMOTION_GH_ACTIONS');
           ")
           curl --silent --show-error --fail-with-body \
-            --retry 3 --retry-delay 10 --max-time 120 \
+            --retry 3 --retry-delay 10 --max-time 240 \
             -X POST "${BACKEND_URL%/}/api/jobs/video-callback/${CONTENT_ID}?durationSec=${DURATION_SEC}&renderEngine=${CALLBACK_ENGINE}" \
             -H "X-Worker-Secret: ${WORKER_SECRET}" \
             -H "Content-Type: video/mp4" \

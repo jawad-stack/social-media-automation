@@ -77,7 +77,8 @@ export const ReelComposition = ({
   segments = [],
   audioAssets = {},
 }) => {
-  const { fps } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
+  const isLandscape = width > height;
 
   let cursorFrame = 0;
   const scheduled = segments.map((seg, idx) => {
@@ -100,9 +101,13 @@ export const ReelComposition = ({
 
             <CreatorWatermark brandName={brandName} brandSubtitle={brandSubtitle} />
 
-            <SceneStage segment={seg} brandName={brandName} />
+            <SceneStage segment={seg} brandName={brandName} isLandscape={isLandscape} />
 
-            <KaraokeCaptions wordTimings={seg.wordTimings} accentColor={accentHex} />
+            <KaraokeCaptions
+              wordTimings={seg.wordTimings}
+              accentColor={accentHex}
+              isLandscape={isLandscape}
+            />
 
             {/* Spoken EdgeTTS narration */}
             {seg.audioUrl && <Audio src={seg.audioUrl} volume={1.0} />}

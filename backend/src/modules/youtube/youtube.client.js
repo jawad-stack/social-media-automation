@@ -102,20 +102,24 @@ async function parseGoogleResponse(response, label) {
   return payload;
 }
 
-export function normalizeShortMetadata({ title, description, tags = [] }) {
-  const rawTitle = String(title || 'YouTube Short').replace(/\s+/g, ' ').trim();
-  const safeTitle = rawTitle.slice(0, 100) || 'YouTube Short';
+export function normalizeShortMetadata({ title, description, tags = [], isShort = true }) {
+  const rawTitle = String(title || (isShort ? 'YouTube Short' : 'YouTube Video'))
+    .replace(/\s+/g, ' ')
+    .trim();
+  const safeTitle = rawTitle.slice(0, 100) || (isShort ? 'YouTube Short' : 'YouTube Video');
 
   let safeDescription = String(description || '').trim();
-  if (!/#shorts\b/i.test(safeDescription)) {
+  if (isShort && !/#shorts\b/i.test(safeDescription)) {
     safeDescription = safeDescription ? `${safeDescription}\n\n#Shorts` : '#Shorts';
   }
   safeDescription = safeDescription.slice(0, 5000);
 
-  const normalizedTags = [...new Set(['Shorts', ...tags.map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean)])].slice(
-    0,
-    25
-  );
+  const normalizedTags = [
+    ...new Set([
+      ...(isShort ? ['Shorts'] : []),
+      ...tags.map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean),
+    ]),
+  ].slice(0, 25);
 
   return {
     title: safeTitle,
@@ -194,16 +198,17 @@ export function createYouTubeClient({ fetchImpl = fetch } = {}) {
       tags = [],
       videoBuffer,
       privacyStatus = 'public',
+      isShort = true,
     }) {
       const buf = Buffer.isBuffer(videoBuffer) ? videoBuffer : Buffer.from(videoBuffer || []);
       if (buf.length < 4096) {
-        throw new YouTubeApiError('YouTube Shorts requires a valid non-empty MP4 video buffer', {
+        throw new YouTubeApiError('YouTube upload requires a valid non-empty MP4 video buffer', {
           statusCode: 400,
           category: 'VALIDATION',
         });
       }
 
-      const meta = normalizeShortMetadata({ title, description, tags });
+      const meta = normalizeShortMetadata({ title, description, tags, isShort });
 
       const initRes = await fetchImpl(
         `${YOUTUBE_UPLOAD_URL}?uploadType=resumable&part=snippet,status`,
@@ -243,17 +248,40 @@ export function createYouTubeClient({ fetchImpl = fetch } = {}) {
         });
       }
 
-      const putRes = await fetchImpl(uploadUrl, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'video/mp4',
-          'Content-Length': String(buf.length),
-        },
-        body: buf,
-        signal: AbortSignal.timeout(120000),
-      });
+      const CHUNK_BYTES = 8 * 1024 * 1024;
+      let uploaded = null;
+      if (buf.length <= CHUNK_BYTES) {
+        const putRes = await fetchImpl(uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'video/mp4',
+            'Content-Length': String(buf.length),
+          },
+          body: buf,
+          signal: AbortSignal.timeout(120000),
+        });
+        uploaded = await parseGoogleResponse(putRes, 'video binary upload');
+      } else {
+        for (let start = 0; start < buf.length; start += CHUNK_BYTES) {
+          const end = Math.min(buf.length, start + CHUNK_BYTES);
+          const slice = buf.subarray(start, end);
+          const putRes = await fetchImpl(uploadUrl, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'video/mp4',
+              'Content-Length': String(slice.length),
+              'Content-Range': `bytes ${start}-${end - 1}/${buf.length}`,
+            },
+            body: slice,
+            signal: AbortSignal.timeout(120000),
+          });
+          if (putRes.status === 308) {
+            continue;
+          }
+          uploaded = await parseGoogleResponse(putRes, 'chunked video binary upload');
+        }
+      }
 
-      const uploaded = await parseGoogleResponse(putRes, 'video binary upload');
       const videoId = uploaded?.id;
       if (!videoId) {
         throw new YouTubeApiError('YouTube upload succeeded without returning a video id', {
@@ -264,7 +292,9 @@ export function createYouTubeClient({ fetchImpl = fetch } = {}) {
 
       return {
         externalPostId: videoId,
-        externalPostUrl: `https://youtube.com/shorts/${videoId}`,
+        externalPostUrl: isShort
+          ? `https://youtube.com/shorts/${videoId}`
+          : `https://www.youtube.com/watch?v=${videoId}`,
         privacyStatus: uploaded?.status?.privacyStatus || privacyStatus,
       };
     },

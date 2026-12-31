@@ -121,7 +121,7 @@ export const generatedVideoSchema = z.object({
   videoTitle: z.string().trim().min(5).max(80),
   highlightPhrase: z.string().trim().max(40).optional().default(''),
   subtitle: z.string().trim().min(5).max(160),
-  hookVoiceover: z.string().trim().min(8).max(240),
+  hookVoiceover: z.string().trim().min(8).max(450),
   scenes: z
     .array(
       z.object({
@@ -146,13 +146,13 @@ export const generatedVideoSchema = z.object({
           .optional()
           .default('CYAN'),
         visualCodeOrStat: z.string().trim().max(90).optional().default(''),
-        voiceover: z.string().trim().min(10).max(300),
+        voiceover: z.string().trim().min(10).max(600),
       })
     )
     .min(1)
-    .max(10),
+    .max(20),
   outroCta: z.string().trim().min(5).max(90),
-  outroVoiceover: z.string().trim().min(6).max(220),
+  outroVoiceover: z.string().trim().min(6).max(350),
   reasoning: z.string().trim().min(5).max(800),
 });
 

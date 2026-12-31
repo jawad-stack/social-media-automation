@@ -6,7 +6,11 @@ const WORDS_PER_WINDOW = 4;
 /**
  * Word-by-word kinetic karaoke captions synced directly to MsEdgeTTS millisecond WordBoundary events.
  */
-export const KaraokeCaptions = ({ wordTimings = [], accentColor = '#38BDF8' }) => {
+export const KaraokeCaptions = ({
+  wordTimings = [],
+  accentColor = '#38BDF8',
+  isLandscape = false,
+}) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const currentMs = (frame / fps) * 1000;
@@ -44,9 +48,9 @@ export const KaraokeCaptions = ({ wordTimings = [], accentColor = '#38BDF8' }) =
     <div
       style={{
         position: 'absolute',
-        left: 34,
-        right: 34,
-        bottom: 215,
+        left: isLandscape ? 90 : 34,
+        right: isLandscape ? 90 : 34,
+        bottom: isLandscape ? 36 : 215,
         display: 'flex',
         flexWrap: 'wrap',
         justifyContent: 'center',
@@ -83,7 +87,7 @@ export const KaraokeCaptions = ({ wordTimings = [], accentColor = '#38BDF8' }) =
               color: isActive ? '#020617' : isPast ? '#E2E8F0' : '#FFFFFF',
               fontFamily: 'Inter, "DejaVu Sans", Arial, sans-serif',
               fontWeight: 900,
-              fontSize: 38,
+              fontSize: isLandscape ? 30 : 38,
               lineHeight: 1.15,
               letterSpacing: '-0.02em',
               textTransform: 'uppercase',

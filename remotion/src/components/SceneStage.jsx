@@ -681,7 +681,7 @@ function SpotlightHeroVisual({ snippet, accent, frame, isOutro, brandName }) {
 /**
  * Full-canvas animated motion stage designed to feel like a living video story rather than static slides.
  */
-export const SceneStage = ({ segment, brandName = 'Jawad Iqbal' }) => {
+export const SceneStage = ({ segment, brandName = 'Jawad Iqbal', isLandscape = false }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -726,6 +726,116 @@ export const SceneStage = ({ segment, brandName = 'Jawad Iqbal' }) => {
         );
     }
   };
+
+  if (isLandscape) {
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          left: 52,
+          right: 52,
+          top: 96,
+          bottom: 118,
+          transform: `perspective(950px) rotateX(${tiltX}deg) rotateY(${tiltY}deg) translateY(${translateY}px) scale(${scale})`,
+          transformStyle: 'preserve-3d',
+          display: 'grid',
+          gridTemplateColumns: '1fr 1.15fr',
+          alignItems: 'center',
+          gap: 36,
+        }}
+      >
+        <div style={{ textAlign: 'left', padding: '0 8px' }}>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '6px 14px',
+              borderRadius: 999,
+              backgroundColor: `${accent}22`,
+              border: `1px solid ${accent}77`,
+              color: accent,
+              fontSize: 12,
+              fontWeight: 900,
+              letterSpacing: 1.8,
+              textTransform: 'uppercase',
+              marginBottom: 12,
+            }}
+          >
+            {renderThemeIcon(segment.visualTheme, accent)}
+            <span>{segment.badge}</span>
+          </div>
+
+          <h1
+            style={{
+              margin: 0,
+              fontFamily: 'Inter, "DejaVu Sans", Arial, sans-serif',
+              fontSize: segment.frameType === 'cover' ? 48 : 40,
+              fontWeight: 900,
+              lineHeight: 1.12,
+              color: '#F8FAFC',
+              textShadow: '0 6px 24px rgba(0,0,0,0.85)',
+            }}
+          >
+            {words.map((word, idx) => {
+              const clean = word.toLowerCase().replace(/[^a-z0-9]/g, '');
+              const isHighlighted = hlLower && clean && hlLower.includes(clean);
+              return (
+                <span key={idx} style={{ color: isHighlighted ? accent : '#F8FAFC' }}>
+                  {word}{' '}
+                </span>
+              );
+            })}
+          </h1>
+
+          {segment.keyPoint && (
+            <div
+              style={{
+                marginTop: 12,
+                fontSize: 19,
+                fontWeight: 600,
+                color: '#CBD5E1',
+                textShadow: '0 2px 10px rgba(0,0,0,0.9)',
+                lineHeight: 1.4,
+              }}
+            >
+              {segment.keyPoint}
+            </div>
+          )}
+
+          <div
+            style={{
+              marginTop: 18,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'flex-start',
+              gap: 6,
+              height: 28,
+            }}
+          >
+            {Array.from({ length: 18 }).map((_, i) => {
+              const wave = Math.abs(Math.sin(frame / 4.0 + i * 0.65));
+              const h = Math.round(6 + wave * 20);
+              return (
+                <div
+                  key={i}
+                  style={{
+                    width: 5,
+                    height: h,
+                    borderRadius: 99,
+                    backgroundColor: i % 3 === 0 ? '#10B981' : accent,
+                    opacity: 0.72,
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        <div>{renderVisualModule()}</div>
+      </div>
+    );
+  }
 
   return (
     <div

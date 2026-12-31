@@ -218,3 +218,69 @@ test('YouTube routes enforce authentication and scheduler blocks non-video YouTu
     /YouTube Shorts require a Short Video/
   );
 });
+
+test('YouTube client uploads 16:9 long-form video (>8MB) via multi-chunk PUT without #Shorts tag', async () => {
+  const chunkHeaders = [];
+  let initBody = null;
+
+  const client = createYouTubeClient({
+    fetchImpl: async (url, init = {}) => {
+      if (url.includes('upload_id=long-99')) {
+        chunkHeaders.push(init.headers['Content-Range']);
+        const isLast = String(init.headers['Content-Range'] || '').startsWith('bytes 8388608-');
+        if (!isLast) {
+          return new Response('', { status: 308 });
+        }
+        return new Response(
+          JSON.stringify({ id: 'ytLongId99', status: { privacyStatus: 'public' } }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/upload/youtube/v3/videos')) {
+        initBody = JSON.parse(init.body || '{}');
+        return new Response(null, {
+          status: 200,
+          headers: {
+            Location: 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=long-99',
+          },
+        });
+      }
+      return new Response('{}', { status: 200 });
+    },
+  });
+
+  const published = await publishContentToYouTubeAccount({
+    content: {
+      id: 'cnt-yt-long',
+      title: 'How Distributed Queues Scale cleanly',
+      body: 'Full architecture walkthrough for production workers.',
+      hashtags: ['#SystemDesign', '#Backend'],
+      mediaAsset: {
+        id: 'med-yt-long',
+        assetType: 'SHORT_VIDEO_MP4',
+        binaryData: Buffer.alloc(9 * 1024 * 1024, 0x55),
+        slideData: {
+          renderStatus: 'READY',
+          aspectRatio: '16:9',
+          estimatedDurationSec: 180,
+        },
+      },
+    },
+    account: {
+      id: 'acc-yt-1',
+      platform: 'YOUTUBE',
+      connectionStatus: 'CONNECTED',
+      tokenExpiresAt: new Date(Date.now() + 3600_000),
+      accessTokenEncrypted: encryptSecret('tok-ok', process.env.TOKEN_ENCRYPTION_KEY),
+      permissions: ['https://www.googleapis.com/auth/youtube.upload'],
+    },
+    prisma: {},
+    youtubeClient: client,
+  });
+
+  assert.equal(chunkHeaders.length, 2);
+  assert.equal(chunkHeaders[0], 'bytes 0-8388607/9437184');
+  assert.equal(chunkHeaders[1], 'bytes 8388608-9437183/9437184');
+  assert.equal(published.externalPostUrl, 'https://www.youtube.com/watch?v=ytLongId99');
+  assert.doesNotMatch(initBody.snippet.description, /#Shorts/i);
+});
