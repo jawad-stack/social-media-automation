@@ -302,13 +302,27 @@ export async function handleMetaCallback({ code, state, error, errorDescription 
   });
 
   const userToken = longTokenRes.access_token || shortTokenRes.access_token;
-  const pages = await client.listManagedPagesAndInstagram(userToken);
+  const pages = await client.listManagedPagesAndInstagram(userToken, {
+    appId: env.META_APP_ID,
+    appSecret: env.META_APP_SECRET,
+  });
 
   if (!pages.length) {
+    await recordActivity(
+      {
+        userId: existingState.userId,
+        level: 'WARN',
+        action: 'META_NO_MANAGED_PAGES',
+        entityType: 'SocialAccount',
+        metadata: { hadConfigId: Boolean(env.META_LOGIN_CONFIG_ID?.trim()) },
+      },
+      prisma
+    );
     return {
       ok: false,
       errorCode: 'NO_MANAGED_PAGES',
-      message: 'No managed Facebook Pages found for this account.',
+      message:
+        'Meta returned 0 Pages. Ensure business_management + pages_show_list are enabled, check at least one Facebook Page during login (or remove post-automation in Facebook Settings -> Business Integrations and reconnect).',
     };
   }
 

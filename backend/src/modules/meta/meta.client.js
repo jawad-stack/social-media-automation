@@ -147,12 +147,71 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
       });
     },
 
-    async listManagedPagesAndInstagram(userAccessToken) {
-      const data = await graphGet('/me/accounts', {
-        fields: 'id,name,access_token,tasks,instagram_business_account{id,username,name}',
+    async listManagedPagesAndInstagram(userAccessToken, { appId, appSecret } = {}) {
+      const pageFields = 'id,name,access_token,tasks,instagram_business_account{id,username,name}';
+      const byId = new Map();
+      const addPage = (page) => {
+        if (page?.id && !byId.has(page.id)) {
+          byId.set(page.id, page);
+        }
+      };
+
+      const direct = await graphGet('/me/accounts', {
+        fields: pageFields,
         access_token: userAccessToken,
       });
-      return data?.data || [];
+      for (const page of direct?.data || []) addPage(page);
+
+      // Fallback 1: Pages owned/managed via a Meta Business Portfolio (New Pages Experience)
+      if (byId.size === 0) {
+        try {
+          const businesses = await graphGet('/me/businesses', {
+            fields: `id,name,owned_pages{${pageFields}},client_pages{${pageFields}}`,
+            access_token: userAccessToken,
+          });
+          for (const biz of businesses?.data || []) {
+            for (const page of biz?.owned_pages?.data || []) addPage(page);
+            for (const page of biz?.client_pages?.data || []) addPage(page);
+          }
+        } catch {
+          // Ignore if business_management scope was not granted
+        }
+      }
+
+      // Fallback 2: Granular target_ids embedded inside the granted token (Facebook Login for Business)
+      if (byId.size === 0 && appId && appSecret) {
+        try {
+          const debugRes = await graphGet('/debug_token', {
+            input_token: userAccessToken,
+            access_token: `${appId}|${appSecret}`,
+          });
+          const granular = debugRes?.data?.granular_scopes || [];
+          const pageIds = new Set();
+          for (const entry of granular) {
+            if (
+              ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement'].includes(entry?.scope) &&
+              Array.isArray(entry.target_ids)
+            ) {
+              for (const id of entry.target_ids) pageIds.add(String(id));
+            }
+          }
+          for (const pageId of pageIds) {
+            try {
+              const page = await graphGet(`/${pageId}`, {
+                fields: pageFields,
+                access_token: userAccessToken,
+              });
+              addPage(page);
+            } catch {
+              // Skip inaccessible target_id
+            }
+          }
+        } catch {
+          // Ignore debug_token fallback failure
+        }
+      }
+
+      return Array.from(byId.values());
     },
 
     async verifyPageAccess({ pageId, pageAccessToken }) {

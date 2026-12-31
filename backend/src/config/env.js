@@ -42,7 +42,7 @@ const envSchema = z.object({
   META_LOGIN_CONFIG_ID: z.string().optional().default(''),
   META_SCOPES: z
     .string()
-    .default('pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish'),
+    .default('pages_show_list,pages_read_engagement,pages_manage_posts,business_management,instagram_basic,instagram_content_publish'),
   PORTFOLIO_GITHUB_TOKEN: z.string().optional().default(''),
   PUBLIC_API_BASE_URL: z.string().optional().default('http://localhost:5000'),
 });

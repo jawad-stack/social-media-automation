@@ -374,6 +374,84 @@ test('getMetaReadinessStatus and validateMetaAccountConnection inspect token val
   assert.equal(fbExpired.publishingEnabled, false);
 });
 
+test('listManagedPagesAndInstagram falls back to /me/businesses and /debug_token granular_scopes when /me/accounts is empty', async () => {
+  const clientBiz = createMetaClient({
+    fetchImpl: async (url) => {
+      if (url.includes('/me/accounts')) {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      if (url.includes('/me/businesses')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: 'biz-1',
+                name: 'Hawkative Business',
+                owned_pages: {
+                  data: [
+                    {
+                      id: 'page-biz-1',
+                      name: 'Hawkative Solutions',
+                      access_token: 'page-biz-token',
+                      instagram_business_account: { id: 'ig-biz-1', username: 'hawkative.ig' },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    },
+  });
+
+  const bizPages = await clientBiz.listManagedPagesAndInstagram('user-tok', {
+    appId: 'app-1',
+    appSecret: 'sec-1',
+  });
+  assert.equal(bizPages.length, 1);
+  assert.equal(bizPages[0].id, 'page-biz-1');
+  assert.equal(bizPages[0].instagram_business_account.username, 'hawkative.ig');
+
+  const clientDebug = createMetaClient({
+    fetchImpl: async (url) => {
+      if (url.includes('/me/accounts') || url.includes('/me/businesses')) {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      if (url.includes('/debug_token')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              granular_scopes: [{ scope: 'pages_manage_posts', target_ids: ['page-gran-1'] }],
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/page-gran-1')) {
+        return new Response(
+          JSON.stringify({
+            id: 'page-gran-1',
+            name: 'Granular Page',
+            access_token: 'gran-page-tok',
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    },
+  });
+
+  const granularPages = await clientDebug.listManagedPagesAndInstagram('user-tok', {
+    appId: 'app-1',
+    appSecret: 'sec-1',
+  });
+  assert.equal(granularPages.length, 1);
+  assert.equal(granularPages[0].name, 'Granular Page');
+});
+
 test('scheduleContentItem blocks text-only Instagram posts and scopes same-day checks per account', async () => {
   const createdJobs = [];
   const brand = {
