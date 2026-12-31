@@ -236,6 +236,7 @@ export async function generateShortVideoPost(
     language = 'EN',
     socialAccountId,
     enableTts = true,
+    renderEngine = 'REMOTION',
     async: isAsync = false,
   },
   deps = {}
@@ -278,6 +279,7 @@ export async function generateShortVideoPost(
     outroCta: video.outroCta,
     outroVoiceover: video.outroVoiceover,
     enableTts,
+    preferredEngine: renderEngine === 'BANG_MOTION' ? 'BANG_MOTION' : 'REMOTION',
     targetDurationSec,
     estimatedDurationSec: targetDurationSec,
     ...(sceneCount ? { targetSceneCount: exactTotalScenes } : {}),
@@ -337,19 +339,23 @@ export async function generateShortVideoPost(
         { ...deps, githubToken, env }
       );
       if (dispatchResult.dispatched) {
+        const callbackEngine =
+          slideDataBase.preferredEngine === 'BANG_MOTION'
+            ? 'BANG_MOTION_GH_ACTIONS'
+            : 'REMOTION_GH_ACTIONS';
         const updatedAsset = await prisma.mediaAsset.update({
           where: { id: created.asset.id },
           data: {
             slideData: {
               ...slideDataBase,
               renderStatus: 'RENDERING',
-              renderEngine: 'REMOTION_GH_ACTIONS',
+              renderEngine: callbackEngine,
             },
           },
         });
         return {
           rendering: true,
-          renderEngine: 'REMOTION_GH_ACTIONS',
+          renderEngine: callbackEngine,
           item: {
             ...sanitizeContentForClient(created.content),
             mediaAsset: sanitizeAssetMetadata(updatedAsset),
@@ -750,6 +756,11 @@ export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
     brandType: content.brand.brandType,
     targetDurationSec: slideData.targetDurationSec || 45,
     enableTts: slideData.enableTts !== false,
+    renderEngine:
+      slideData.preferredEngine === 'BANG_MOTION' ||
+      slideData.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+        ? 'BANG_MOTION'
+        : 'REMOTION',
   };
 }
 

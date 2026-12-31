@@ -64,11 +64,21 @@ jobs:
             fs.writeFileSync('/tmp/reel-input.json', JSON.stringify(parsed.data));
           "
 
-      - name: Render Remotion 9:16 Reel with Karaoke Captions & SFX
+      - name: Render 9:16 Reel (Remotion or Bang Motion)
         id: render
         working-directory: remotion
         run: |
-          node scripts/render-reel.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
+          ENGINE=$(node -e "
+            const fs = require('node:fs');
+            const parsed = JSON.parse(fs.readFileSync('/tmp/reel-input.json', 'utf8'));
+            console.log(parsed.renderEngine === 'BANG_MOTION' ? 'BANG_MOTION' : 'REMOTION');
+          ")
+          echo "Rendering short video reel with engine: ${ENGINE}"
+          if [ "$ENGINE" = "BANG_MOTION" ]; then
+            node scripts/render-bang-motion.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
+          else
+            node scripts/render-reel.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
+          fi
 
       - name: Upload rendered MP4 back to PostCadence backend
         if: success()
@@ -88,9 +98,21 @@ jobs:
             }
             console.log(18);
           ")
+          CALLBACK_ENGINE=$(node -e "
+            const fs = require('node:fs');
+            const lines = fs.readFileSync('/tmp/render-meta.txt', 'utf8').trim().split('\n');
+            for (let i = lines.length - 1; i >= 0; i--) {
+              try {
+                const j = JSON.parse(lines[i]);
+                if (j.renderEngine) { console.log(j.renderEngine); process.exit(0); }
+              } catch {}
+            }
+            const parsed = JSON.parse(fs.readFileSync('/tmp/reel-input.json', 'utf8'));
+            console.log(parsed.renderEngine === 'BANG_MOTION' ? 'BANG_MOTION_GH_ACTIONS' : 'REMOTION_GH_ACTIONS');
+          ")
           curl --silent --show-error --fail-with-body \
             --retry 3 --retry-delay 10 --max-time 120 \
-            -X POST "${BACKEND_URL%/}/api/jobs/video-callback/${CONTENT_ID}?durationSec=${DURATION_SEC}" \
+            -X POST "${BACKEND_URL%/}/api/jobs/video-callback/${CONTENT_ID}?durationSec=${DURATION_SEC}&renderEngine=${CALLBACK_ENGINE}" \
             -H "X-Worker-Secret: ${WORKER_SECRET}" \
             -H "Content-Type: video/mp4" \
             --data-binary @/tmp/reel-out.mp4

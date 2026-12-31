@@ -69,9 +69,13 @@ export function createJobsRouter() {
     express.raw({ type: ['video/mp4', 'application/octet-stream'], limit: '35mb' }),
     async (req, res, next) => {
       try {
+        const requestedEngine =
+          req.query.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+            ? 'BANG_MOTION_GH_ACTIONS'
+            : 'REMOTION_GH_ACTIONS';
         const result = await completeVideoRenderCallback(req.params.contentId, req.body, {
           durationSec: req.query.durationSec ? Number(req.query.durationSec) : undefined,
-          renderEngine: 'REMOTION_GH_ACTIONS',
+          renderEngine: requestedEngine,
         });
         res.status(200).json({ success: true, data: result });
       } catch (error) {

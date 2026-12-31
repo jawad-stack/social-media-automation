@@ -518,3 +518,138 @@ test('buildVideoScriptPrompt defaults to 35-55s animated storytelling beats when
   assert.ok(prompt.includes('PROBLEM_CHAOS'));
   assert.ok(prompt.includes('exactly 7 fast visual animation beats'));
 });
+
+test('BANG_MOTION renderEngine propagates through generateShortVideoPost, job payload, and callback', async () => {
+  const {
+    generateShortVideoPost,
+    getVideoJobPayload,
+    completeVideoRenderCallback,
+  } = await import('../src/modules/media/media.service.js');
+
+  let updatedSlideData = null;
+  const mockContent = {
+    id: 'cnt-bm-1',
+    brandId: 'b-bm-1',
+    brand: {
+      id: 'b-bm-1',
+      userId: 'u-1',
+      name: 'Personal LinkedIn',
+      description: 'AI Systems Engineer',
+      brandType: 'PERSONAL',
+    },
+  };
+  let mockAsset = {
+    id: 'med-bm-1',
+    contentId: 'cnt-bm-1',
+    assetType: 'SHORT_VIDEO_MP4',
+    title: 'Bang Motion Test',
+    fileName: 'bang-motion.mp4',
+    mimeType: 'video/mp4',
+    sizeBytes: 0,
+    slideData: {},
+    binaryData: Buffer.alloc(0),
+  };
+
+  const mockPrisma = {
+    brand: {
+      findFirst: async () => ({
+        id: 'b-bm-1',
+        userId: 'u-1',
+        name: 'Personal LinkedIn',
+        description: 'AI Systems Engineer',
+        brandType: 'PERSONAL',
+        contentPillars: ['AI Agents'],
+        topics: ['Orchestration'],
+        tone: 'Practical',
+      }),
+    },
+    user: { findUnique: async () => ({ id: 'u-1', name: 'Jawad Iqbal' }) },
+    content: {
+      create: async ({ data }) => {
+        if (data?.mediaAsset?.create?.slideData) {
+          mockAsset.slideData = data.mediaAsset.create.slideData;
+        }
+        return { ...mockContent, ...data, mediaAsset: mockAsset };
+      },
+      findFirst: async () => ({ ...mockContent, mediaAsset: mockAsset }),
+    },
+    mediaAsset: {
+      create: async ({ data }) => {
+        mockAsset = { ...mockAsset, ...data };
+        return mockAsset;
+      },
+      update: async ({ data }) => {
+        mockAsset = { ...mockAsset, ...data };
+        updatedSlideData = mockAsset.slideData;
+        return mockAsset;
+      },
+      findFirst: async () => ({ ...mockAsset, content: mockContent }),
+    },
+    activityLog: { create: async () => ({}) },
+    socialAccount: { findFirst: async () => null },
+    $transaction: async (fn) => fn(mockPrisma),
+  };
+
+  const fakeAiClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          title: 'Durable Queues',
+          hook: 'Stop running heavy jobs in web handlers.',
+          body: 'Move rendering to workers so API requests return immediately with 202 Accepted and keep memory flat.',
+          hashtags: ['#Nodejs'],
+          contentPillar: 'Backend Architecture',
+          eyebrow: 'ARCHITECTURE',
+          videoTitle: 'Stop blocking web threads',
+          highlightPhrase: 'web threads',
+          subtitle: 'Offload heavy media builds',
+          hookVoiceover: 'Stop blocking web threads on every request.',
+          scenes: [
+            { badge: 'ISOLATE', headline: 'Dispatch to workers', keyPoint: 'Atomic worker handoff', voiceover: 'Dispatch heavy work cleanly to async runners.' },
+            { badge: 'SCALE', headline: 'Zero RAM spikes', keyPoint: 'Keep API web dynos light', voiceover: 'Keep your main API lean and fast.' },
+          ],
+          outroCta: 'Follow for architecture breakdowns',
+          outroVoiceover: 'Follow for more engineering breakdowns.',
+          reasoning: 'Bang Motion dispatch verification.',
+        }),
+      }),
+    },
+  };
+
+  const res = await generateShortVideoPost(
+    'u-1',
+    {
+      brandId: 'b-bm-1',
+      topic: 'Durable Background Queues',
+      targetDurationSec: 30,
+      renderEngine: 'BANG_MOTION',
+      async: true,
+    },
+    {
+      prisma: mockPrisma,
+      aiClient: fakeAiClient,
+      githubToken: 'ghp_test_token',
+      env: { GITHUB_REPO: 'test/repo' },
+      fetchImpl: async () => new Response(null, { status: 204 }),
+    }
+  );
+
+  assert.equal(res.rendering, true);
+  assert.equal(res.renderEngine, 'BANG_MOTION_GH_ACTIONS');
+  assert.equal(updatedSlideData.preferredEngine, 'BANG_MOTION');
+  assert.equal(updatedSlideData.renderEngine, 'BANG_MOTION_GH_ACTIONS');
+
+  const payload = await getVideoJobPayload('cnt-bm-1', mockPrisma);
+  assert.equal(payload.renderEngine, 'BANG_MOTION');
+
+  const mp4Buf = Buffer.concat([Buffer.from('00000018ftypmp42'), Buffer.alloc(4096, 2)]);
+  const done = await completeVideoRenderCallback(
+    'cnt-bm-1',
+    mp4Buf,
+    { durationSec: 18, renderEngine: 'BANG_MOTION_GH_ACTIONS' },
+    mockPrisma
+  );
+  assert.equal(done.slideData.renderStatus, 'READY');
+  assert.equal(done.slideData.renderEngine, 'BANG_MOTION_GH_ACTIONS');
+  assert.equal(done.sizeBytes, mp4Buf.length);
+});
