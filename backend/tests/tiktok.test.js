@@ -192,19 +192,18 @@ test('TikTok client publishes video MP4 via FILE_UPLOAD with creator privacy fal
 
 test('TikTok verification routes serve text/plain across root, /api/, /api/media/, and /api/tiktok/ without auth', async () => {
   const app = createApp({ checkDb: async () => ({ ok: true, latencyMs: 1 }) });
-  for (const path of [
-    '/tiktok9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv.txt',
-    '/api/tiktok9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv.txt',
-    '/api/media/tiktok9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv.txt',
-    '/api/tiktok/tiktok9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv.txt',
-  ]) {
-    const res = await request(app).get(path);
-    assert.equal(res.statusCode, 200, `Expected 200 for ${path}`);
-    assert.match(res.headers['content-type'] || '', /text\/plain/);
-    assert.equal(
-      res.text,
-      'tiktok-developers-site-verification=9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv'
-    );
+  const tokens = [
+    '9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv',
+    'nUr9ovbYm7df8q5JvTJyXLWIWwJRLALV',
+  ];
+  for (const token of tokens) {
+    for (const prefix of ['', '/api', '/api/media', '/api/tiktok']) {
+      const path = `${prefix}/tiktok${token}.txt`;
+      const res = await request(app).get(path);
+      assert.equal(res.statusCode, 200, `Expected 200 for ${path}`);
+      assert.match(res.headers['content-type'] || '', /text\/plain/);
+      assert.equal(res.text, `tiktok-developers-site-verification=${token}`);
+    }
   }
 });
 

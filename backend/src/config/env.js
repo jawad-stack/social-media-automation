@@ -51,7 +51,9 @@ const envSchema = z.object({
   TIKTOK_SITE_VERIFICATION: z
     .string()
     .optional()
-    .default('tiktok-developers-site-verification=9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv'),
+    .default(
+      'tiktok-developers-site-verification=9WsMHbpDmSOlMeMj3B3VelVinSqVMBkv,tiktok-developers-site-verification=nUr9ovbYm7df8q5JvTJyXLWIWwJRLALV'
+    ),
   TIKTOK_CLIENT_KEY: z.string().optional().default(''),
   TIKTOK_CLIENT_SECRET: z.string().optional().default(''),
   TIKTOK_REDIRECT_URI: z.string().optional().default('http://localhost:5000/api/tiktok/callback'),
