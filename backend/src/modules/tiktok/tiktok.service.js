@@ -422,11 +422,59 @@ export async function publishContentToTikTokAccount({
   }
 
   const caption = formatCopyReadyPost(content).slice(0, 2200);
-  return client.publishVideoFromBuffer({
-    accessToken,
-    title: caption,
-    videoBuffer: asset.binaryData,
-    privacyLevel,
-    mode,
-  });
+  const isUnauditedClientError = (err) => {
+    const code = String(err?.code || '').toLowerCase();
+    const msg = String(err?.message || '').toLowerCase();
+    return (
+      code.includes('unaudited_client') ||
+      msg.includes('content-sharing-guidelines') ||
+      (err?.statusCode === 403 && msg.includes('guidelines'))
+    );
+  };
+
+  try {
+    return await client.publishVideoFromBuffer({
+      accessToken,
+      title: caption,
+      videoBuffer: asset.binaryData,
+      privacyLevel,
+      mode,
+    });
+  } catch (err) {
+    if (mode !== 'DIRECT' || !isUnauditedClientError(err)) {
+      throw err;
+    }
+
+    // 1) Retry Direct Post as SELF_ONLY if PUBLIC_TO_EVERYONE was rejected for an unaudited/sandbox app.
+    if (privacyLevel !== 'SELF_ONLY') {
+      try {
+        return await client.publishVideoFromBuffer({
+          accessToken,
+          title: caption,
+          videoBuffer: asset.binaryData,
+          privacyLevel: 'SELF_ONLY',
+          mode: 'DIRECT',
+        });
+      } catch (selfOnlyErr) {
+        if (!isUnauditedClientError(selfOnlyErr)) {
+          throw selfOnlyErr;
+        }
+        err = selfOnlyErr;
+      }
+    }
+
+    // 2) If TikTok still blocks unaudited Direct Post (e.g. target account is not Private),
+    // fall back to TikTok Inbox Draft upload when video.upload + DIRECT_OR_INBOX are enabled.
+    if (env.TIKTOK_POST_MODE !== 'DIRECT' && scopes.includes('video.upload')) {
+      return client.publishVideoFromBuffer({
+        accessToken,
+        title: caption,
+        videoBuffer: asset.binaryData,
+        privacyLevel: 'SELF_ONLY',
+        mode: 'INBOX',
+      });
+    }
+
+    throw err;
+  }
 }

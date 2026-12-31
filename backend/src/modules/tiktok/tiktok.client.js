@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { getEnv } from '../../config/env.js';
+import { AppError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 
 const TIKTOK_AUTH_URL = 'https://www.tiktok.com/v2/auth/authorize/';
@@ -7,17 +8,13 @@ const TIKTOK_API_BASE = 'https://open.tiktokapis.com/v2';
 const MAX_SINGLE_CHUNK_BYTES = 64 * 1024 * 1024;
 const DEFAULT_CHUNK_SIZE = 10 * 1024 * 1024;
 
-export class TikTokApiError extends Error {
+export class TikTokApiError extends AppError {
   constructor(
     message,
     { statusCode = 502, category = 'TRANSIENT', code = 'TIKTOK_API_ERROR', details } = {}
   ) {
-    super(message);
-    this.name = 'TikTokApiError';
-    this.statusCode = statusCode;
+    super(message, statusCode, code, details);
     this.category = category;
-    this.code = code;
-    this.details = details;
   }
 }
 

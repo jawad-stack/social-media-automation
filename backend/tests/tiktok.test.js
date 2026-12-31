@@ -207,6 +207,90 @@ test('TikTok client publishes video MP4 via FILE_UPLOAD with creator privacy fal
   assert.ok(putCall && putCall.headers['Content-Range'] === 'bytes 0-5999/6000');
 });
 
+test('publishContentToTikTokAccount falls back from PUBLIC_TO_EVERYONE to SELF_ONLY and INBOX on unaudited client rejection', async () => {
+  const initAttempts = [];
+  const client = createTikTokClient({
+    fetchImpl: async (url, init = {}) => {
+      if (url.includes('/creator_info/query/')) {
+        return new Response(
+          JSON.stringify({
+            error: { code: 'ok' },
+            data: { privacy_level_options: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'] },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/post/publish/video/init/')) {
+        const body = JSON.parse(init.body || '{}');
+        initAttempts.push({ mode: 'DIRECT', privacy: body?.post_info?.privacy_level });
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 'unaudited_client_can_only_post_to_private_accounts',
+              message:
+                'Please review our integration guidelines at https://developers.tiktok.com/doc/content-sharing-guidelines/',
+            },
+          }),
+          { status: 403 }
+        );
+      }
+      if (url.includes('/post/publish/inbox/video/init/')) {
+        initAttempts.push({ mode: 'INBOX' });
+        return new Response(
+          JSON.stringify({
+            error: { code: 'ok' },
+            data: { publish_id: 'v_inbox~888', upload_url: 'https://upload.tiktokapis.com/inbox' },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('upload.tiktokapis.com/inbox')) {
+        return new Response(null, { status: 201 });
+      }
+      if (url.includes('/status/fetch/')) {
+        return new Response(
+          JSON.stringify({ error: { code: 'ok' }, data: { status: 'SEND_TO_USER_INBOX' } }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 200 });
+    },
+  });
+
+  const published = await publishContentToTikTokAccount({
+    content: {
+      id: 'cnt-tt-fallback',
+      body: 'Testing unaudited sandbox fallback cleanly.',
+      hashtags: ['#AI'],
+      mediaAsset: {
+        id: 'med-tt-fallback',
+        assetType: 'SHORT_VIDEO_MP4',
+        binaryData: Buffer.alloc(5000, 0x33),
+        slideData: { renderStatus: 'READY' },
+      },
+    },
+    account: {
+      id: 'acc-tt-fallback',
+      platform: 'TIKTOK',
+      connectionStatus: 'CONNECTED',
+      tokenExpiresAt: new Date(Date.now() + 3600_000),
+      accessTokenEncrypted: encryptSecret('tok-ok', process.env.TOKEN_ENCRYPTION_KEY),
+      permissions: ['user.info.basic', 'video.upload', 'video.publish'],
+    },
+    prisma: {},
+    tiktokClient: client,
+  });
+
+  assert.deepEqual(initAttempts, [
+    { mode: 'DIRECT', privacy: 'PUBLIC_TO_EVERYONE' },
+    { mode: 'DIRECT', privacy: 'SELF_ONLY' },
+    { mode: 'INBOX' },
+  ]);
+  assert.equal(published.mode, 'INBOX');
+  assert.equal(published.privacyLevel, 'INBOX_DRAFT');
+  assert.equal(published.externalPostId, 'v_inbox~888');
+});
+
 test('TikTok verification routes serve text/plain across root, /api/, /api/media/, and /api/tiktok/ without auth', async () => {
   const app = createApp({ checkDb: async () => ({ ok: true, latencyMs: 1 }) });
   const tokens = [
