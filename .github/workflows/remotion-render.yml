@@ -37,11 +37,11 @@ jobs:
 
       - name: Install Remotion dependencies
         working-directory: remotion
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
-      - name: Ensure Chromium dependencies on Ubuntu
+      - name: Ensure Remotion headless browser
         working-directory: remotion
-        run: npx remotion browser ensure
+        run: node -e "import('@remotion/renderer').then((r) => r.ensureBrowser())"
 
       - name: Fetch video job storyboard from backend
         env:
