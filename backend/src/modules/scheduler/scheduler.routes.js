@@ -14,6 +14,7 @@ const scheduleSchema = z.object({
   contentId: z.string().min(1),
   scheduledAt: z.string().datetime().optional(),
   socialAccountId: z.string().optional(),
+  socialAccountIds: z.array(z.string().min(1)).max(10).optional(),
   confirmSameDay: z.boolean().optional().default(false),
 });
 

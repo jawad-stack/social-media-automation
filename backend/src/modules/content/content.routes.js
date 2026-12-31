@@ -62,6 +62,10 @@ const regenerateSchema = z.object({
   language: z.enum(['EN', 'UR', 'BILINGUAL']).optional(),
 });
 
+const publishSchema = z.object({
+  socialAccountIds: z.array(z.string().min(1)).max(10).optional(),
+});
+
 const markPublishedSchema = z.object({
   externalPostUrl: z.string().url().optional().or(z.literal('')),
   externalPostId: z.string().max(200).optional(),
@@ -80,7 +84,7 @@ export function createContentRouter() {
   router.patch('/:id', validate({ body: updateDraftSchema }), handleUpdateContent);
   router.post('/:id/regenerate', validate({ body: regenerateSchema }), handleRegenerateContent);
   router.post('/:id/mark-published', validate({ body: markPublishedSchema }), handleMarkPublished);
-  router.post('/:id/publish', handlePublishContentAnyPlatform);
+  router.post('/:id/publish', validate({ body: publishSchema }), handlePublishContentAnyPlatform);
 
   return router;
 }

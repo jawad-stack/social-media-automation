@@ -70,7 +70,8 @@ export const api = {
   manualQueue: () => apiRequest('/content/manual-queue'),
   markPublished: (id, body = {}) =>
     apiRequest(`/content/${id}/mark-published`, { method: 'POST', body: JSON.stringify(body) }),
-  publishNow: (id) => apiRequest(`/content/${id}/publish`, { method: 'POST' }),
+  publishNow: (id, body = {}) =>
+    apiRequest(`/content/${id}/publish`, { method: 'POST', body: JSON.stringify(body) }),
 
   // Media (Carousels, Graphic Cards, Short Videos & Uploads)
   generateCarousel: (body) =>

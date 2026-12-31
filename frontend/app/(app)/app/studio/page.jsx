@@ -33,7 +33,7 @@ function StudioInner() {
   const [accounts, setAccounts] = useState([]);
   const [contents, setContents] = useState([]);
   const [selectedBrandId, setSelectedBrandId] = useState(initialBrandId);
-  const [selectedAccountId, setSelectedAccountId] = useState('');
+  const [selectedAccountIds, setSelectedAccountIds] = useState([]);
   const [formatMode, setFormatMode] = useState('TEXT');
   const [slideCount, setSlideCount] = useState(5);
   const [targetDurationSec, setTargetDurationSec] = useState(45);
@@ -125,14 +125,34 @@ function StudioInner() {
   }, [isVideoRendering, activePost?.id]);
 
   const selectedBrand = brands.find((b) => b.id === selectedBrandId);
-  const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
+  const primaryAccountId = selectedAccountIds[0] || '';
+  const selectedAccounts = accounts.filter((a) => selectedAccountIds.includes(a.id));
+  const selectedAccount = accounts.find((a) => a.id === primaryAccountId);
   const effectivePlatform = selectedAccount?.platform || activePost?.targetPlatform || 'LINKEDIN';
-  const isInstagramSelected = effectivePlatform === 'INSTAGRAM';
+  const isInstagramSelected =
+    selectedAccounts.some((a) => a.platform === 'INSTAGRAM') ||
+    (selectedAccountIds.length === 0 && activePost?.targetPlatform === 'INSTAGRAM');
 
-  function handleAccountChange(nextId) {
-    setSelectedAccountId(nextId);
-    const acc = accounts.find((a) => a.id === nextId);
-    if (acc?.platform === 'INSTAGRAM' && formatMode === 'TEXT') {
+  function toggleAccountSelection(accountId) {
+    setSelectedAccountIds((prev) => {
+      const exists = prev.includes(accountId);
+      const next = exists ? prev.filter((id) => id !== accountId) : [...prev, accountId];
+      const hasIg = accounts.some((a) => next.includes(a.id) && a.platform === 'INSTAGRAM');
+      if (hasIg && formatMode === 'TEXT') {
+        setFormatMode('GRAPHIC');
+      }
+      return next;
+    });
+  }
+
+  function selectAllConnectedAccounts() {
+    const connectedIds = accounts
+      .filter((a) => a.connectionStatus === 'CONNECTED' && a.publishingEnabled !== false)
+      .map((a) => a.id);
+    const targetIds = connectedIds.length > 0 ? connectedIds : accounts.map((a) => a.id);
+    setSelectedAccountIds(targetIds);
+    const hasIg = accounts.some((a) => targetIds.includes(a.id) && a.platform === 'INSTAGRAM');
+    if (hasIg && formatMode === 'TEXT') {
       setFormatMode('GRAPHIC');
     }
   }
@@ -140,7 +160,12 @@ function StudioInner() {
   function loadPostIntoEditor(post) {
     setActivePost(post);
     setSelectedBrandId(post.brandId);
-    setSelectedAccountId(post.socialAccountId || '');
+    setSelectedAccountIds((prev) => {
+      if (post.socialAccountId) {
+        return prev.length > 1 && prev.includes(post.socialAccountId) ? prev : [post.socialAccountId];
+      }
+      return [];
+    });
     setTitle(post.title || '');
     setHook(post.hook || '');
     setBody(post.body || '');
@@ -162,7 +187,7 @@ function StudioInner() {
           topic: topic || undefined,
           slideCount: Number(slideCount) || 5,
           language,
-          socialAccountId: selectedAccountId || undefined,
+          socialAccountId: primaryAccountId || undefined,
         });
         loadPostIntoEditor(res.item);
         setBanner({ type: 'success', text: 'Generated AI PDF Carousel & accompanying post caption.' });
@@ -172,7 +197,7 @@ function StudioInner() {
           pillar: pillar || undefined,
           topic: topic || undefined,
           language,
-          socialAccountId: selectedAccountId || undefined,
+          socialAccountId: primaryAccountId || undefined,
         });
         loadPostIntoEditor(res.item);
         setBanner({ type: 'success', text: 'Generated Branded Graphic Card PNG & accompanying caption.' });
@@ -183,7 +208,7 @@ function StudioInner() {
           topic: topic || undefined,
           targetDurationSec: Number(targetDurationSec) || 45,
           language,
-          socialAccountId: selectedAccountId || undefined,
+          socialAccountId: primaryAccountId || undefined,
           enableTts,
           renderEngine: videoEngine,
           async: true,
@@ -206,7 +231,7 @@ function StudioInner() {
           topic: topic || undefined,
           ideaId: ideaId || undefined,
           language,
-          socialAccountId: selectedAccountId || undefined,
+          socialAccountId: primaryAccountId || undefined,
         });
         loadPostIntoEditor(res.item);
         setIdeaId('');
@@ -238,7 +263,7 @@ function StudioInner() {
           hashtags,
           contentPillar: pillar || undefined,
           language,
-          socialAccountId: selectedAccountId || undefined,
+          socialAccountId: primaryAccountId || undefined,
         });
         loadPostIntoEditor({ ...activePost, ...res.item });
         setBanner({ type: 'success', text: 'Draft updated.' });
@@ -249,7 +274,7 @@ function StudioInner() {
           topic: topic || undefined,
           targetDurationSec: Number(targetDurationSec) || 45,
           language,
-          socialAccountId: selectedAccountId || undefined,
+          socialAccountId: primaryAccountId || undefined,
           enableTts,
           renderEngine: videoEngine,
           async: true,
@@ -274,7 +299,7 @@ function StudioInner() {
           hashtags,
           contentPillar: pillar || undefined,
           language,
-          socialAccountId: selectedAccountId || undefined,
+          socialAccountId: primaryAccountId || undefined,
         });
         loadPostIntoEditor(res.item);
         setBanner({ type: 'success', text: 'Manual draft created.' });
@@ -310,7 +335,7 @@ function StudioInner() {
       if (!targetId) {
         const created = await api.createContent({
           brandId: selectedBrandId,
-          socialAccountId: selectedAccountId || undefined,
+          socialAccountId: primaryAccountId || undefined,
           title: title || file.name.replace(/\.[^.]+$/, ''),
           hook: hook || undefined,
           body: body || 'Sharing a visual update with the network.',
@@ -362,7 +387,10 @@ function StudioInner() {
     if (!activePost) return;
     setBusy('schedule');
     setBanner({ type: '', text: '' });
-    const payload = { contentId: activePost.id };
+    const payload = {
+      contentId: activePost.id,
+      ...(selectedAccountIds.length > 0 ? { socialAccountIds: selectedAccountIds } : {}),
+    };
     if (scheduledAt) {
       payload.scheduledAt = new Date(scheduledAt).toISOString();
     }
@@ -374,38 +402,19 @@ function StudioInner() {
       } catch (err) {
         if (err.code === 'SAME_DAY_CONFLICT' && window.confirm(err.message)) {
           res = await api.scheduleContent({ ...payload, confirmSameDay: true });
-        } else if (formatMode === 'VIDEO') {
-        const res = await api.generateVideo({
-          brandId: selectedBrandId,
-          pillar: pillar || undefined,
-          topic: topic || undefined,
-          targetDurationSec: Number(targetDurationSec) || 45,
-          language,
-          socialAccountId: selectedAccountId || undefined,
-          enableTts,
-          renderEngine: videoEngine,
-          async: true,
-        });
-        loadPostIntoEditor(res.item);
-        setBanner({
-          type: 'success',
-          text: res.rendering
-            ? res.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-              ? 'Storyboard ready! Rendering Bang Motion GSAP Reel (kinetic typography + SVG blur + synth beat) via GitHub Actions (~45-70s)...'
-              : res.renderEngine === 'REMOTION_GH_ACTIONS'
-                ? 'Storyboard ready! Rendering studio-grade Remotion Reel (3D motion + karaoke captions + synth beat) via GitHub Actions (~45-65s)...'
-                : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
-            : 'Generated 100% Free AI Short Video Reel (MP4 + voiceover) and accompanying caption.',
-        });
-      } else {
+        } else {
           throw err;
         }
       }
       loadPostIntoEditor({ ...activePost, ...res.content });
       await loadStudio();
+      const count = Array.isArray(res.results) ? res.results.length : 1;
       setBanner({
         type: 'success',
-        text: `Scheduled for ${formatDateTime(res.content.scheduledAt)}.`,
+        text:
+          count > 1
+            ? `Scheduled simultaneously across ${count} accounts (${formatDateTime(res.content.scheduledAt)}).`
+            : `Scheduled for ${formatDateTime(res.content.scheduledAt)}.`,
       });
     } catch (err) {
       setBanner({ type: 'error', text: err.message });
@@ -419,13 +428,33 @@ function StudioInner() {
     setBusy('publish');
     setBanner({ type: '', text: '' });
     try {
-      const res = await api.publishNow(activePost.id);
+      const payload =
+        selectedAccountIds.length > 0 ? { socialAccountIds: selectedAccountIds } : {};
+      const res = await api.publishNow(activePost.id, payload);
       loadPostIntoEditor({ ...activePost, ...res.item });
       await loadStudio();
-      const target = res.item?.targetPlatform || effectivePlatform || 'LinkedIn';
-      const label =
-        target === 'FACEBOOK' ? 'Facebook Page' : target === 'INSTAGRAM' ? 'Instagram' : 'LinkedIn';
-      setBanner({ type: 'success', text: `Published directly to ${label}!` });
+      if (Array.isArray(res.results) && res.results.length > 1) {
+        const succeeded = res.results.filter((r) => r.ok);
+        const failed = res.results.filter((r) => !r.ok);
+        const okLabels = succeeded.map((r) => `${r.platform} (${r.accountName})`).join(', ');
+        if (failed.length === 0) {
+          setBanner({
+            type: 'success',
+            text: `Published simultaneously to ${okLabels}!`,
+          });
+        } else {
+          const failLabels = failed.map((r) => `${r.platform}: ${r.error}`).join(' | ');
+          setBanner({
+            type: succeeded.length > 0 ? 'success' : 'error',
+            text: `Published to ${okLabels || 'none'}. Failed -> ${failLabels}`,
+          });
+        }
+      } else {
+        const target = res.item?.targetPlatform || effectivePlatform || 'LinkedIn';
+        const label =
+          target === 'FACEBOOK' ? 'Facebook Page' : target === 'INSTAGRAM' ? 'Instagram' : 'LinkedIn';
+        setBanner({ type: 'success', text: `Published directly to ${label}!` });
+      }
     } catch (err) {
       setBanner({ type: 'error', text: err.message });
     } finally {
@@ -507,25 +536,84 @@ function StudioInner() {
                 </select>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Destination Account (LinkedIn / Facebook / Instagram)
-                </label>
-                <select
-                  value={selectedAccountId}
-                  onChange={(e) => handleAccountChange(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="">Default Brand Account</option>
-                  {accounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.platform} · {acc.accountName} ({acc.connectionStatus})
-                    </option>
-                  ))}
-                </select>
+              <div className="sm:col-span-2">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-slate-600">
+                    Destination Accounts (Multi-Select: LinkedIn, Facebook, Instagram)
+                  </label>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={selectAllConnectedAccounts}
+                      className="font-medium text-[#0a66c2] hover:underline"
+                    >
+                      Select All Connected
+                    </button>
+                    {selectedAccountIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAccountIds([])}
+                        className="text-slate-500 hover:underline"
+                      >
+                        Reset to Default
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {accounts.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500">
+                    Default Brand Account (no extra social accounts connected yet).
+                  </p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {accounts.map((acc) => {
+                      const checked = selectedAccountIds.includes(acc.id);
+                      const isConnected = acc.connectionStatus === 'CONNECTED';
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => toggleAccountSelection(acc.id)}
+                          className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-left text-xs transition ${
+                            checked
+                              ? 'border-[#0a66c2] bg-blue-50/70 text-slate-900'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span
+                            className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold ${
+                              checked
+                                ? 'border-[#0a66c2] bg-[#0a66c2] text-white'
+                                : 'border-slate-300 bg-white text-transparent'
+                            }`}
+                          >
+                            ✓
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-semibold">
+                              {acc.accountName}
+                            </span>
+                            <span className="flex items-center gap-1.5 text-[10px] text-slate-500">
+                              <span className="font-semibold uppercase">{acc.platform}</span>
+                              <span>·</span>
+                              <span className={isConnected ? 'text-emerald-700' : 'text-amber-600'}>
+                                {acc.connectionStatus}
+                              </span>
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {selectedAccountIds.length === 0
+                    ? 'Using Default Brand Account. Check multiple accounts above to publish or schedule simultaneously.'
+                    : `Selected ${selectedAccountIds.length} destination${selectedAccountIds.length > 1 ? 's' : ''}: ${selectedAccounts.map((a) => `${a.platform} (${a.accountName})`).join(', ')}`}
+                </p>
                 {isInstagramSelected && (
-                  <p className="mt-1 text-[11px] text-amber-700">
-                    Instagram requires visual media (Graphic Card PNG, PDF Carousel slides, or uploaded image).
+                  <p className="mt-0.5 text-[11px] text-amber-700">
+                    Instagram requires visual media (Graphic Card PNG, PDF Carousel, Short Video, or uploaded image).
                   </p>
                 )}
               </div>
@@ -906,7 +994,11 @@ function StudioInner() {
                     className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    {busy === 'publish' ? 'Publishing...' : 'Publish Now'}
+                    {busy === 'publish'
+                      ? 'Publishing...'
+                      : selectedAccountIds.length > 1
+                        ? `Publish to ${selectedAccountIds.length} Platforms`
+                        : 'Publish Now'}
                   </button>
                 </>
               )}

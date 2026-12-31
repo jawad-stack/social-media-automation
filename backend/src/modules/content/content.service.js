@@ -415,43 +415,74 @@ export async function markContentManuallyPublished(
 }
 
 /**
- * Unified immediate publish endpoint supporting LinkedIn, Facebook Pages, and Instagram Business.
+ * Clone a Content draft (and its binary MediaAsset if attached) for a secondary destination account.
  */
-export async function publishContentToDestination(userId, contentId, deps = {}) {
-  const prisma = deps.prisma || getPrisma();
-  const content = await prisma.content.findFirst({
-    where: { id: contentId, brand: { userId } },
-    include: {
-      brand: true,
-      socialAccount: true,
-      mediaAsset: true,
-    },
+export async function cloneContentForDestination(prisma, sourceContent, targetAccount) {
+  let fullMedia = sourceContent.mediaAsset || null;
+  if (fullMedia && !fullMedia.binaryData && prisma.mediaAsset?.findUnique) {
+    fullMedia = await prisma.mediaAsset.findUnique({ where: { id: fullMedia.id } });
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const cloned = await tx.content.create({
+      data: {
+        brandId: sourceContent.brandId,
+        socialAccountId: targetAccount.id,
+        ideaId: sourceContent.ideaId || null,
+        title: sourceContent.title,
+        hook: sourceContent.hook,
+        body: sourceContent.body,
+        hashtags: sourceContent.hashtags || [],
+        contentPillar: sourceContent.contentPillar || null,
+        targetPlatform: targetAccount.platform,
+        contentType: sourceContent.contentType,
+        language: sourceContent.language,
+        status: 'DRAFT',
+        aiGenerated: Boolean(sourceContent.aiGenerated),
+        aiModel: sourceContent.aiModel || null,
+        aiReasoning: sourceContent.aiReasoning || null,
+        contentHash: sourceContent.contentHash || computeContentHash(sourceContent.body),
+      },
+    });
+
+    if (fullMedia && fullMedia.binaryData && fullMedia.binaryData.length > 0) {
+      await tx.mediaAsset.create({
+        data: {
+          contentId: cloned.id,
+          assetType: fullMedia.assetType,
+          title: fullMedia.title,
+          fileName: fullMedia.fileName,
+          mimeType: fullMedia.mimeType,
+          sizeBytes: fullMedia.sizeBytes,
+          slideData: fullMedia.slideData ?? undefined,
+          binaryData: Buffer.from(fullMedia.binaryData),
+          externalUrn: null,
+        },
+      });
+    }
+
+    return tx.content.findFirst({
+      where: { id: cloned.id },
+      include: {
+        brand: true,
+        socialAccount: true,
+        mediaAsset: true,
+      },
+    });
   });
+}
 
-  if (!content) {
-    throw new NotFoundError('Content not found', 'CONTENT_NOT_FOUND');
-  }
-  if (content.status === 'PUBLISHED' || content.externalPostId) {
-    throw new ConflictError('Content has already been published', 'ALREADY_PUBLISHED');
-  }
-
-  const account =
-    content.socialAccount ||
-    (content.brand.defaultAccountId
-      ? await prisma.socialAccount.findUnique({ where: { id: content.brand.defaultAccountId } })
-      : null);
-
-  if (!account) {
-    throw new BadRequestError('No destination social account selected', 'ACCOUNT_NOT_CONNECTED');
-  }
+async function publishSingleAccountContent(userId, content, account, deps = {}) {
+  const prisma = deps.prisma || getPrisma();
 
   if (account.platform === 'LINKEDIN') {
-    return publishContentToLinkedIn(userId, contentId, deps);
+    const updated = await publishContentToLinkedIn(userId, content.id, deps);
+    return sanitizeContentForClient(updated);
   }
 
   if (account.platform === 'INSTAGRAM' && !content.mediaAsset) {
     throw new BadRequestError(
-      'Instagram posts require an image, Graphic Card PNG, or PDF Carousel. Generate visual media or attach an image first.',
+      'Instagram posts require an image, Graphic Card PNG, Short Video, or PDF Carousel. Generate visual media or attach an image first.',
       'INSTAGRAM_MEDIA_REQUIRED'
     );
   }
@@ -541,4 +572,144 @@ export async function publishContentToDestination(userId, contentId, deps = {}) 
 
     throw error;
   }
+}
+
+/**
+ * Unified immediate publish endpoint supporting single or simultaneous multi-destination
+ * publishing across LinkedIn, Facebook Pages, and Instagram Business.
+ */
+export async function publishContentToDestination(userId, contentId, deps = {}) {
+  const prisma = deps.prisma || getPrisma();
+  const content = await prisma.content.findFirst({
+    where: { id: contentId, brand: { userId } },
+    include: {
+      brand: true,
+      socialAccount: true,
+      mediaAsset: true,
+    },
+  });
+
+  if (!content) {
+    throw new NotFoundError('Content not found', 'CONTENT_NOT_FOUND');
+  }
+  if (content.status === 'PUBLISHED' || content.externalPostId) {
+    throw new ConflictError('Content has already been published', 'ALREADY_PUBLISHED');
+  }
+
+  const requestedIds = Array.isArray(deps.socialAccountIds)
+    ? [...new Set(deps.socialAccountIds.filter(Boolean))]
+    : [];
+
+  if (requestedIds.length > 0 && prisma.socialAccount?.findMany) {
+    const accounts = await prisma.socialAccount.findMany({
+      where: { id: { in: requestedIds }, userId },
+    });
+    const byId = new Map(accounts.map((a) => [a.id, a]));
+    const orderedAccounts = requestedIds.map((id) => byId.get(id)).filter(Boolean);
+
+    if (orderedAccounts.length === 0) {
+      throw new BadRequestError('No valid destination social accounts selected', 'ACCOUNT_NOT_CONNECTED');
+    }
+
+    if (orderedAccounts.some((a) => a.platform === 'INSTAGRAM') && !content.mediaAsset) {
+      throw new BadRequestError(
+        'Instagram requires an image, Graphic Card PNG, Short Video, or PDF Carousel. Generate media or uncheck Instagram.',
+        'INSTAGRAM_MEDIA_REQUIRED'
+      );
+    }
+
+    if (
+      content.mediaAsset?.assetType === 'SHORT_VIDEO_MP4' &&
+      (content.mediaAsset.slideData?.renderStatus === 'RENDERING' || !content.mediaAsset.sizeBytes)
+    ) {
+      throw new ConflictError(
+        'Video is still rendering. Please wait for it to finish before publishing.',
+        'VIDEO_STILL_RENDERING'
+      );
+    }
+
+    const primaryAccount = orderedAccounts[0];
+    const primaryContent =
+      content.socialAccountId === primaryAccount.id
+        ? content
+        : await prisma.content.update({
+            where: { id: content.id },
+            data: {
+              socialAccountId: primaryAccount.id,
+              targetPlatform: primaryAccount.platform,
+            },
+            include: { brand: true, socialAccount: true, mediaAsset: true },
+          });
+
+    const targetPairs = [{ content: primaryContent, account: primaryAccount }];
+    for (const secondaryAccount of orderedAccounts.slice(1)) {
+      const cloned = await cloneContentForDestination(prisma, primaryContent, secondaryAccount);
+      targetPairs.push({ content: cloned, account: secondaryAccount });
+    }
+
+    const settled = await Promise.allSettled(
+      targetPairs.map(({ content: targetContent, account }) =>
+        publishSingleAccountContent(userId, targetContent, account, deps)
+      )
+    );
+
+    const results = settled.map((outcome, idx) => {
+      const { content: targetContent, account } = targetPairs[idx];
+      if (outcome.status === 'fulfilled') {
+        return {
+          accountId: account.id,
+          accountName: account.accountName,
+          platform: account.platform,
+          contentId: targetContent.id,
+          ok: true,
+          externalPostUrl: outcome.value?.externalPostUrl || null,
+          externalPostId: outcome.value?.externalPostId || null,
+        };
+      }
+      return {
+        accountId: account.id,
+        accountName: account.accountName,
+        platform: account.platform,
+        contentId: targetContent.id,
+        ok: false,
+        error: outcome.reason?.message || 'Publishing failed',
+      };
+    });
+
+    if (orderedAccounts.length === 1 && results[0] && !results[0].ok) {
+      throw settled[0].reason;
+    }
+
+    if (results.every((r) => !r.ok)) {
+      throw new BadRequestError(
+        results.map((r) => `${r.accountName} (${r.platform}): ${r.error}`).join('; '),
+        'MULTI_PUBLISH_FAILED'
+      );
+    }
+
+    const refreshedPrimary =
+      settled[0]?.status === 'fulfilled'
+        ? settled[0].value
+        : sanitizeContentForClient(
+            (await prisma.content.findFirst({ where: { id: primaryContent.id } })) || primaryContent
+          );
+
+    return {
+      ...refreshedPrimary,
+      item: refreshedPrimary,
+      results,
+    };
+  }
+
+  const account =
+    content.socialAccount ||
+    (content.brand.defaultAccountId
+      ? await prisma.socialAccount.findUnique({ where: { id: content.brand.defaultAccountId } })
+      : null);
+
+  if (!account) {
+    throw new BadRequestError('No destination social account selected', 'ACCOUNT_NOT_CONNECTED');
+  }
+
+  return publishSingleAccountContent(userId, content, account, deps);
 }

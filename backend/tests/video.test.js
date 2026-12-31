@@ -653,3 +653,182 @@ test('BANG_MOTION renderEngine propagates through generateShortVideoPost, job pa
   assert.equal(done.slideData.renderEngine, 'BANG_MOTION_GH_ACTIONS');
   assert.equal(done.sizeBytes, mp4Buf.length);
 });
+
+test('Multi-destination publishContentToDestination and scheduleContentItem fan out across LinkedIn, Facebook, and Instagram cleanly', async () => {
+  const { publishContentToDestination } = await import('../src/modules/content/content.service.js');
+  const { scheduleContentItem } = await import('../src/modules/scheduler/scheduler.service.js');
+
+  const accounts = [
+    {
+      id: 'acc-li',
+      userId: 'u-1',
+      platform: 'LINKEDIN',
+      accountType: 'PERSONAL',
+      accountName: 'Muhammad Jawad Iqbal',
+      platformUrn: 'urn:li:person:abc',
+      connectionStatus: 'CONNECTED',
+      publishingEnabled: true,
+      accessTokenEncrypted: encryptSecret('li-secret-token', getEnv().TOKEN_ENCRYPTION_KEY),
+      permissions: ['w_member_social'],
+    },
+    {
+      id: 'acc-fb',
+      userId: 'u-1',
+      platform: 'FACEBOOK',
+      accountType: 'ORGANIZATION',
+      accountName: 'Jawad Iqbal Official',
+      platformAccountId: 'fb-page-1',
+      connectionStatus: 'CONNECTED',
+      publishingEnabled: true,
+      accessTokenEncrypted: encryptSecret('fb-secret-token', getEnv().TOKEN_ENCRYPTION_KEY),
+    },
+    {
+      id: 'acc-ig',
+      userId: 'u-1',
+      platform: 'INSTAGRAM',
+      accountType: 'ORGANIZATION',
+      accountName: '@jawadiqbal362',
+      platformAccountId: 'ig-1',
+      connectionStatus: 'CONNECTED',
+      publishingEnabled: true,
+      accessTokenEncrypted: encryptSecret('ig-secret-token', getEnv().TOKEN_ENCRYPTION_KEY),
+    },
+  ];
+
+  const contentsStore = new Map([
+    [
+      'cnt-multi-1',
+      {
+        id: 'cnt-multi-1',
+        brandId: 'b-1',
+        socialAccountId: 'acc-li',
+        targetPlatform: 'LINKEDIN',
+        contentType: 'IMAGE',
+        title: 'Multi-platform release',
+        hook: 'One post, three channels.',
+        body: 'Publish simultaneously across LinkedIn, Facebook, and Instagram.',
+        hashtags: ['#AI', '#Engineering'],
+        language: 'EN',
+        status: 'DRAFT',
+        brand: { id: 'b-1', userId: 'u-1', name: 'Personal LinkedIn', timezone: 'Asia/Karachi', postingDays: [1, 3, 5], postingTime: '09:00', defaultAccountId: 'acc-li' },
+        socialAccount: accounts[0],
+        mediaAsset: {
+          id: 'med-1',
+          contentId: 'cnt-multi-1',
+          assetType: 'GRAPHIC_CARD_PNG',
+          title: 'Card',
+          fileName: 'card.png',
+          mimeType: 'image/png',
+          sizeBytes: 1200,
+          binaryData: Buffer.alloc(1200, 9),
+          externalUrn: null,
+        },
+      },
+    ],
+  ]);
+
+  let cloneCounter = 1;
+  const createdJobs = [];
+  const mockPrisma = {
+    socialAccount: {
+      findMany: async ({ where }) =>
+        accounts.filter((a) => where.id.in.includes(a.id) && a.userId === where.userId),
+      findFirst: async ({ where }) => accounts.find((a) => a.id === where.id) || null,
+    },
+    content: {
+      findFirst: async ({ where }) => {
+        const c = contentsStore.get(where.id);
+        return c ? { ...c, socialAccount: accounts.find((a) => a.id === c.socialAccountId) } : null;
+      },
+      findMany: async () => [],
+      create: async ({ data }) => {
+        cloneCounter += 1;
+        const id = `cnt-multi-${cloneCounter}`;
+        const row = {
+          id,
+          ...data,
+          brand: contentsStore.get('cnt-multi-1').brand,
+          socialAccount: accounts.find((a) => a.id === data.socialAccountId),
+          mediaAsset: null,
+        };
+        contentsStore.set(id, row);
+        return row;
+      },
+      update: async ({ where, data }) => {
+        const existing = contentsStore.get(where.id);
+        const updated = { ...existing, ...data };
+        contentsStore.set(where.id, updated);
+        return {
+          ...updated,
+          brand: existing.brand,
+          socialAccount: accounts.find((a) => a.id === updated.socialAccountId),
+          mediaAsset: existing.mediaAsset,
+        };
+      },
+    },
+    mediaAsset: {
+      create: async ({ data }) => {
+        const parent = contentsStore.get(data.contentId);
+        const asset = { id: `med-${data.contentId}`, ...data };
+        parent.mediaAsset = asset;
+        return asset;
+      },
+      update: async ({ where, data }) => data,
+    },
+    publishingJob: {
+      updateMany: async () => ({ count: 0 }),
+      create: async ({ data }) => {
+        const job = { id: `job-${createdJobs.length + 1}`, ...data };
+        createdJobs.push(job);
+        return job;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+    $transaction: async (fn) => fn(mockPrisma),
+  };
+
+  // 1. Multi-destination scheduling across all 3 platforms
+  const futureSlot = new Date(Date.now() + 3600_000).toISOString();
+  const schedRes = await scheduleContentItem(
+    'u-1',
+    {
+      contentId: 'cnt-multi-1',
+      scheduledAt: futureSlot,
+      socialAccountIds: ['acc-li', 'acc-fb', 'acc-ig'],
+    },
+    mockPrisma
+  );
+  assert.equal(schedRes.results.length, 3);
+  assert.equal(createdJobs.length, 3);
+  assert.deepEqual(
+    schedRes.results.map((r) => r.platform),
+    ['LINKEDIN', 'FACEBOOK', 'INSTAGRAM']
+  );
+
+  // Reset primary status to test multi-destination immediate publishing
+  contentsStore.get('cnt-multi-1').status = 'DRAFT';
+  contentsStore.get('cnt-multi-1').externalPostId = null;
+
+  const mockMetaClient = {
+    publishToFacebookPage: async () => ({ id: 'fb-post-99', url: 'https://fb.com/99' }),
+    publishToInstagram: async () => ({ id: 'ig-post-99', url: 'https://instagram.com/p/99' }),
+  };
+  const mockLiClient = {
+    uploadImageAsset: async () => 'urn:li:image:99',
+    createPost: async () => ({ id: 'urn:li:share:99' }),
+  };
+
+  const pubRes = await publishContentToDestination('u-1', 'cnt-multi-1', {
+    prisma: mockPrisma,
+    socialAccountIds: ['acc-li', 'acc-fb', 'acc-ig'],
+    metaClient: mockMetaClient,
+    linkedInClient: mockLiClient,
+  });
+
+  assert.equal(pubRes.results.length, 3);
+  assert.ok(pubRes.results.every((r) => r.ok));
+  assert.deepEqual(
+    pubRes.results.map((r) => r.platform),
+    ['LINKEDIN', 'FACEBOOK', 'INSTAGRAM']
+  );
+});

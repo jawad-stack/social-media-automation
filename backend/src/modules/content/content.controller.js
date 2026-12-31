@@ -115,8 +115,17 @@ export async function handleMarkPublished(req, res, next) {
 
 export async function handlePublishContentAnyPlatform(req, res, next) {
   try {
-    const item = await publishContentToDestination(req.user.id, req.params.id);
-    res.status(200).json({ success: true, data: { item } });
+    const result = await publishContentToDestination(req.user.id, req.params.id, {
+      socialAccountIds: req.body?.socialAccountIds,
+    });
+    const item = result?.item || result;
+    res.status(200).json({
+      success: true,
+      data: {
+        item,
+        ...(Array.isArray(result?.results) ? { results: result.results } : {}),
+      },
+    });
   } catch (error) {
     next(error);
   }

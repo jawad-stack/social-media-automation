@@ -1,20 +1,122 @@
 import crypto from 'node:crypto';
 import { getPrisma } from '../../config/prisma.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors.js';
-import { sanitizeContentForClient } from '../content/content.service.js';
+import { cloneContentForDestination, sanitizeContentForClient } from '../content/content.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 import { computeNextScheduleSlots, getDateKeyInTimeZone } from './scheduler.timezone.js';
 
 /**
- * Schedule an existing Content item and enqueue a database-backed PublishingJob.
+ * Schedule an existing Content item (or clone and schedule simultaneously across multiple
+ * destination accounts when `socialAccountIds` has > 1 account).
  * If scheduledAt is omitted, automatically picks the next open slot for the brand's timezone.
  * Enforces a 1-post-per-day warning (`SAME_DAY_CONFLICT`) unless `confirmSameDay` is true.
  */
 export async function scheduleContentItem(
   userId,
-  { contentId, scheduledAt, socialAccountId, confirmSameDay = false },
+  { contentId, scheduledAt, socialAccountId, socialAccountIds, confirmSameDay = false },
   prisma = getPrisma()
 ) {
+  const uniqueMultiIds = Array.isArray(socialAccountIds)
+    ? [...new Set(socialAccountIds.filter(Boolean))]
+    : [];
+
+  if (uniqueMultiIds.length > 1) {
+    const sourceContent = await prisma.content.findFirst({
+      where: { id: contentId, brand: { userId } },
+      include: { brand: true, socialAccount: true, mediaAsset: true },
+    });
+    if (!sourceContent) {
+      throw new NotFoundError('Content item not found', 'CONTENT_NOT_FOUND');
+    }
+
+    const accounts = await prisma.socialAccount.findMany({
+      where: { id: { in: uniqueMultiIds }, userId },
+    });
+    const byId = new Map(accounts.map((a) => [a.id, a]));
+    const ordered = uniqueMultiIds.map((id) => byId.get(id)).filter(Boolean);
+
+    if (ordered.length === 0) {
+      throw new BadRequestError('No valid destination social accounts selected', 'ACCOUNT_NOT_CONNECTED');
+    }
+    if (ordered.some((a) => a.platform === 'INSTAGRAM') && !sourceContent.mediaAsset) {
+      throw new BadRequestError(
+        'Instagram posts require an image, Graphic Card PNG, Short Video, or Carousel before scheduling.',
+        'INSTAGRAM_MEDIA_REQUIRED'
+      );
+    }
+
+    // Pre-check same-day conflicts cleanly before creating sibling clones
+    if (scheduledAt && !confirmSameDay) {
+      const targetDate = new Date(scheduledAt);
+      if (Number.isNaN(targetDate.getTime())) {
+        throw new BadRequestError('Invalid scheduledAt timestamp', 'INVALID_SCHEDULE_TIME');
+      }
+      const targetDayKey = getDateKeyInTimeZone(targetDate, sourceContent.brand.timezone);
+      const conflictItems = await prisma.content.findMany({
+        where: {
+          brandId: sourceContent.brandId,
+          id: { not: sourceContent.id },
+          socialAccountId: { in: ordered.map((a) => a.id) },
+          status: { in: ['SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'PENDING_MANUAL'] },
+          scheduledAt: { not: null },
+        },
+        select: { title: true, scheduledAt: true, socialAccountId: true },
+      });
+      const sameDayMatch = conflictItems.find(
+        (item) => getDateKeyInTimeZone(item.scheduledAt, sourceContent.brand.timezone) === targetDayKey
+      );
+      if (sameDayMatch) {
+        const conflictAcc = byId.get(sameDayMatch.socialAccountId);
+        throw new ConflictError(
+          `${conflictAcc?.accountName || sourceContent.brand.name} already has a post ("${sameDayMatch.title}") scheduled on ${targetDayKey}. Confirm to schedule anyway.`,
+          'SAME_DAY_CONFLICT'
+        );
+      }
+    }
+
+    const primaryRes = await scheduleContentItem(
+      userId,
+      { contentId, scheduledAt, socialAccountId: ordered[0].id, confirmSameDay },
+      prisma
+    );
+
+    const results = [
+      {
+        accountId: ordered[0].id,
+        accountName: ordered[0].accountName,
+        platform: ordered[0].platform,
+        ...primaryRes,
+      },
+    ];
+
+    for (const secondaryAccount of ordered.slice(1)) {
+      const cloned = await cloneContentForDestination(prisma, sourceContent, secondaryAccount);
+      const secRes = await scheduleContentItem(
+        userId,
+        {
+          contentId: cloned.id,
+          scheduledAt,
+          socialAccountId: secondaryAccount.id,
+          confirmSameDay,
+        },
+        prisma
+      );
+      results.push({
+        accountId: secondaryAccount.id,
+        accountName: secondaryAccount.accountName,
+        platform: secondaryAccount.platform,
+        ...secRes,
+      });
+    }
+
+    return {
+      ...primaryRes,
+      results,
+    };
+  }
+
+  const effectiveSingleAccountId =
+    uniqueMultiIds.length === 1 ? uniqueMultiIds[0] : socialAccountId;
   const content = await prisma.content.findFirst({
     where: { id: contentId, brand: { userId } },
     include: { brand: true, socialAccount: true, mediaAsset: true },
@@ -30,9 +132,14 @@ export async function scheduleContentItem(
     throw new ConflictError('Content is currently being published', 'CONTENT_IN_FLIGHT');
   }
 
-  const targetAccountId = socialAccountId ?? content.socialAccountId ?? content.brand.defaultAccountId;
+  const targetAccountId =
+    effectiveSingleAccountId ?? content.socialAccountId ?? content.brand.defaultAccountId;
   let targetPlatform = content.socialAccount?.platform || content.targetPlatform || 'LINKEDIN';
-  if (targetAccountId && (!socialAccountId || socialAccountId !== content.socialAccountId) && prisma.socialAccount?.findFirst) {
+  if (
+    targetAccountId &&
+    (!effectiveSingleAccountId || effectiveSingleAccountId !== content.socialAccountId) &&
+    prisma.socialAccount?.findFirst
+  ) {
     const acc = await prisma.socialAccount.findFirst({
       where: { id: targetAccountId, userId },
       select: { platform: true },
