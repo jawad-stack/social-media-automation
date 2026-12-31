@@ -23,6 +23,7 @@ const { selectWeeklyFormats, runWeeklyContentGenerationJob } = await import(
   '../src/modules/jobs/jobs.service.js'
 );
 const { stripExternalUrls } = await import('../src/modules/ai/ai.prompts.js');
+const { completeVideoRenderCallback } = await import('../src/modules/media/media.service.js');
 const {
   computeRetryDelayMs,
   processSinglePublishingJob,
@@ -624,6 +625,20 @@ test('stripExternalUrls removes URLs cleanly and PERSONAL weekly job schedules 4
       },
     },
     mediaAsset: {
+      findUnique: async ({ where }) => createdAssets.find((a) => a.id === where.id) || null,
+      findFirst: async ({ where }) => {
+        const asset = createdAssets.find((a) => a.contentId === where.contentId) || null;
+        if (!asset) return null;
+        const owner = createdContents.find((c) => c.id === asset.contentId);
+        return { ...asset, content: owner };
+      },
+      findMany: async ({ where }) =>
+        createdAssets.filter((a) => {
+          if (where?.id?.not && a.id === where.id.not) return false;
+          if (where?.assetType && a.assetType !== where.assetType) return false;
+          if (where?.sizeBytes !== undefined && (a.sizeBytes || 0) !== where.sizeBytes) return false;
+          return true;
+        }),
       create: async ({ data }) => {
         const asset = { id: `med-${createdAssets.length + 1}`, ...data };
         createdAssets.push(asset);
@@ -651,29 +666,38 @@ test('stripExternalUrls removes URLs cleanly and PERSONAL weekly job schedules 4
     activityLog: { create: async () => ({}) },
   };
 
+  let githubDispatchCount = 0;
   const result = await runWeeklyContentGenerationJob({
     prisma: mockPrisma,
     aiClient: mockAiClient,
     now: new Date('2027-01-03T13:00:00.000Z'), // Sunday 18:00 PKT
     githubToken: 'gh-remotion-tok',
-    fetchImpl: async () => new Response(null, { status: 204 }),
+    fetchImpl: async () => {
+      githubDispatchCount += 1;
+      return new Response(null, { status: 204 });
+    },
     feeds: [],
   });
+
+  // Only 3 Bang Motion video renders dispatched total (1 LI shared to IG+FB, + 2 IG shared to FB)
+  assert.equal(githubDispatchCount, 3);
 
   // LinkedIn: 4/wk (1 Carousel, 2 Images, 1 Video)
   assert.equal(result.brands[0].needed, 4);
   assert.equal(result.brands[0].scheduled, 4);
   assert.deepEqual(result.brands[0].formats, ['CAROUSEL', 'IMAGE', 'VIDEO', 'IMAGE']);
 
-  // Instagram: 5 Feed/wk (3 Reels + 2 Carousels) + 7 daily Stories/wk
+  // Instagram: 5 Feed/wk (3 Reels + 2 Carousels; reuses LI Video #1 & Carousel #1) + 7 daily Stories/wk
   const igRes = result.metaAccounts.find((m) => m.platform === 'INSTAGRAM');
   assert.equal(igRes.scheduled, 5);
+  assert.equal(igRes.reused, 2);
   assert.deepEqual(igRes.formats, ['VIDEO', 'CAROUSEL', 'VIDEO', 'CAROUSEL', 'VIDEO']);
   assert.equal(igRes.stories.scheduled, 7);
 
-  // Facebook: 6/wk (3 Reels + 3 Native Image/Text Question posts, ZERO links)
+  // Facebook: 6/wk (3 Reels reused + 3 Native Image/Text Question posts, ZERO links)
   const fbRes = result.metaAccounts.find((m) => m.platform === 'FACEBOOK');
   assert.equal(fbRes.scheduled, 6);
+  assert.equal(fbRes.reused, 3);
   assert.deepEqual(fbRes.formats, [
     'VIDEO',
     'IMAGE_QUESTION',
@@ -687,6 +711,28 @@ test('stripExternalUrls removes URLs cleanly and PERSONAL weekly job schedules 4
   for (const post of fbContents) {
     assert.ok(!/https?:\/\/|www\./i.test(post.body), `Expected zero URLs in FB body: ${post.body}`);
   }
+
+  // Verify Bang Motion default & callback MP4 sync across cloned siblings
+  const liVideo = createdContents.find(
+    (c) => c.socialAccountId === 'acc-li' && c.contentType === 'VIDEO'
+  );
+  assert.equal(liVideo.mediaAsset.slideData.preferredEngine, 'BANG_MOTION');
+  const clonedVideoAsset = createdAssets.find(
+    (a) => a.slideData?.sharedFromContentId === liVideo.id
+  );
+  assert.ok(clonedVideoAsset, 'Expected cloned FB/IG video asset linked via sharedFromContentId');
+
+  const fakeMp4 = Buffer.alloc(6000, 0x41);
+  await completeVideoRenderCallback(
+    liVideo.id,
+    fakeMp4,
+    { durationSec: 42, renderEngine: 'BANG_MOTION_GH_ACTIONS' },
+    mockPrisma
+  );
+  const refreshedClone = createdAssets.find((a) => a.id === clonedVideoAsset.id);
+  assert.equal(refreshedClone.sizeBytes, 6000);
+  assert.equal(refreshedClone.slideData.renderStatus, 'READY');
+  assert.equal(refreshedClone.slideData.renderEngine, 'BANG_MOTION_GH_ACTIONS');
 });
 
 test('processSinglePublishingJob defers VIDEO still in RENDERING state with retry backoff', async () => {

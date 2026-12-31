@@ -945,6 +945,36 @@ export async function completeVideoRenderCallback(
     },
   });
 
+  // Sync rendered MP4 binary cleanly to any cloned sibling destinations sharing this video
+  if (prisma.mediaAsset.findMany) {
+    const pendingSiblings = await prisma.mediaAsset.findMany({
+      where: {
+        id: { not: asset.id },
+        assetType: 'SHORT_VIDEO_MP4',
+        sizeBytes: 0,
+      },
+      select: { id: true, slideData: true },
+    });
+    for (const sibling of pendingSiblings) {
+      if (sibling.slideData?.sharedFromContentId === contentId) {
+        await prisma.mediaAsset.update({
+          where: { id: sibling.id },
+          data: {
+            binaryData: Buffer.from(buf),
+            sizeBytes: buf.length,
+            slideData: {
+              ...sibling.slideData,
+              estimatedDurationSec: durationSec || sibling.slideData.estimatedDurationSec || 18,
+              renderStatus: 'READY',
+              renderEngine,
+              renderError: null,
+            },
+          },
+        });
+      }
+    }
+  }
+
   await recordActivity(
     {
       userId: asset.content.brand.userId,
@@ -973,16 +1003,42 @@ export async function failVideoRenderCallback(contentId, errorMessage, prisma = 
   }
 
   const prevSlideData = asset.slideData && typeof asset.slideData === 'object' ? asset.slideData : {};
+  const cleanError = String(errorMessage || 'Remotion render failed').slice(0, 400);
   const updated = await prisma.mediaAsset.update({
     where: { id: asset.id },
     data: {
       slideData: {
         ...prevSlideData,
         renderStatus: 'FAILED',
-        renderError: String(errorMessage || 'Remotion render failed').slice(0, 400),
+        renderError: cleanError,
       },
     },
   });
+
+  if (prisma.mediaAsset.findMany) {
+    const pendingSiblings = await prisma.mediaAsset.findMany({
+      where: {
+        id: { not: asset.id },
+        assetType: 'SHORT_VIDEO_MP4',
+        sizeBytes: 0,
+      },
+      select: { id: true, slideData: true },
+    });
+    for (const sibling of pendingSiblings) {
+      if (sibling.slideData?.sharedFromContentId === contentId) {
+        await prisma.mediaAsset.update({
+          where: { id: sibling.id },
+          data: {
+            slideData: {
+              ...sibling.slideData,
+              renderStatus: 'FAILED',
+              renderError: cleanError,
+            },
+          },
+        });
+      }
+    }
+  }
 
   return sanitizeAssetMetadata(updated);
 }

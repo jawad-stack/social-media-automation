@@ -26,7 +26,7 @@ export default function CalendarPage() {
   const [previewItem, setPreviewItem] = useState(null);
 
   useEffect(() => {
-    Promise.all([api.listContent({ limit: 100 }), api.listBrands()])
+    Promise.all([api.listContent({ limit: 200 }), api.listBrands()])
       .then(([contentData, brandData]) => {
         setItems(contentData.items || []);
         setBrands(brandData.brands || []);
@@ -36,6 +36,8 @@ export default function CalendarPage() {
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
+      if (item.status === 'DRAFT' || item.status === 'CANCELLED') return false;
+      if (!item.scheduledAt && !item.publishedAt) return false;
       if (brandFilter && item.brandId !== brandFilter) return false;
       const plat = item.socialAccount?.platform || item.targetPlatform || 'LINKEDIN';
       if (platformFilter && plat !== platformFilter) return false;
@@ -92,7 +94,7 @@ export default function CalendarPage() {
   return (
     <DashboardShell
       title="Content Calendar"
-      subtitle="Weekly and monthly publishing schedule across both brands (Asia/Karachi)"
+      subtitle="Scheduled, in-progress, and published posts across your accounts (Asia/Karachi — drafts hidden)"
       actions={
         <Link
           href="/app/studio"

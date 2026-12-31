@@ -1,6 +1,7 @@
 import { getPrisma } from '../../config/prisma.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors.js';
 import { computeContentHash, findDuplicateOrSimilarPost } from '../../utils/textSimilarity.js';
+import { stripExternalUrls } from '../ai/ai.prompts.js';
 import { generateBrandPost, rewriteBrandPost } from '../ai/ai.service.js';
 import { getBrandById } from '../brands/brands.service.js';
 import { publishContentToLinkedIn } from '../linkedin/linkedin.service.js';
@@ -50,7 +51,7 @@ export async function listContents(
       },
     },
     orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'desc' }],
-    take: Math.min(Number(limit) || 50, 100),
+    take: Math.min(Number(limit) || 50, 200),
   });
 
   return rows.map(sanitizeContentForClient);
@@ -424,13 +425,32 @@ export async function markContentManuallyPublished(
 }
 
 /**
- * Clone a Content draft (and its binary MediaAsset if attached) for a secondary destination account.
+ * Clone a Content draft (and its MediaAsset if attached, including in-flight async MP4 renders)
+ * for a secondary destination account.
  */
-export async function cloneContentForDestination(prisma, sourceContent, targetAccount) {
+export async function cloneContentForDestination(
+  prisma,
+  sourceContent,
+  targetAccount,
+  { stripUrls = false } = {}
+) {
   let fullMedia = sourceContent.mediaAsset || null;
   if (fullMedia && !fullMedia.binaryData && prisma.mediaAsset?.findUnique) {
     fullMedia = await prisma.mediaAsset.findUnique({ where: { id: fullMedia.id } });
   }
+
+  const cleanBody = stripUrls ? stripExternalUrls(sourceContent.body) : sourceContent.body;
+  const cleanHook = stripUrls && sourceContent.hook ? stripExternalUrls(sourceContent.hook) : sourceContent.hook;
+  const isPendingVideo =
+    fullMedia?.assetType === 'SHORT_VIDEO_MP4' &&
+    fullMedia?.slideData?.renderStatus === 'RENDERING';
+  const hasBinary = Boolean(fullMedia?.binaryData && fullMedia.binaryData.length > 0);
+  const clonedSlideData =
+    fullMedia?.slideData && typeof fullMedia.slideData === 'object'
+      ? isPendingVideo
+        ? { ...fullMedia.slideData, sharedFromContentId: sourceContent.id }
+        : fullMedia.slideData
+      : undefined;
 
   return prisma.$transaction(async (tx) => {
     const cloned = await tx.content.create({
@@ -439,8 +459,8 @@ export async function cloneContentForDestination(prisma, sourceContent, targetAc
         socialAccountId: targetAccount.id,
         ideaId: sourceContent.ideaId || null,
         title: sourceContent.title,
-        hook: sourceContent.hook,
-        body: sourceContent.body,
+        hook: cleanHook,
+        body: cleanBody,
         hashtags: sourceContent.hashtags || [],
         contentPillar: sourceContent.contentPillar || null,
         targetPlatform: targetAccount.platform,
@@ -450,11 +470,11 @@ export async function cloneContentForDestination(prisma, sourceContent, targetAc
         aiGenerated: Boolean(sourceContent.aiGenerated),
         aiModel: sourceContent.aiModel || null,
         aiReasoning: sourceContent.aiReasoning || null,
-        contentHash: sourceContent.contentHash || computeContentHash(sourceContent.body),
+        contentHash: computeContentHash(cleanBody),
       },
     });
 
-    if (fullMedia && fullMedia.binaryData && fullMedia.binaryData.length > 0) {
+    if (fullMedia && (hasBinary || isPendingVideo)) {
       await tx.mediaAsset.create({
         data: {
           contentId: cloned.id,
@@ -462,9 +482,9 @@ export async function cloneContentForDestination(prisma, sourceContent, targetAc
           title: fullMedia.title,
           fileName: fullMedia.fileName,
           mimeType: fullMedia.mimeType,
-          sizeBytes: fullMedia.sizeBytes,
-          slideData: fullMedia.slideData ?? undefined,
-          binaryData: Buffer.from(fullMedia.binaryData),
+          sizeBytes: fullMedia.sizeBytes || 0,
+          slideData: clonedSlideData,
+          binaryData: hasBinary ? Buffer.from(fullMedia.binaryData) : Buffer.alloc(0),
           externalUrn: null,
         },
       });

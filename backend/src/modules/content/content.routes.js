@@ -19,7 +19,7 @@ const listQuerySchema = z.object({
   status: z
     .enum(['DRAFT', 'SCHEDULED', 'PUBLISHING', 'PUBLISHED', 'FAILED', 'PENDING_MANUAL', 'CANCELLED'])
     .optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
 });
 
 const generateSchema = z.object({

@@ -4,6 +4,7 @@ import { logger } from '../../utils/logger.js';
 import { computeContentHash } from '../../utils/textSimilarity.js';
 import { stripExternalUrls } from '../ai/ai.prompts.js';
 import { AIQuotaExhaustedError, generateBrandPost } from '../ai/ai.service.js';
+import { cloneContentForDestination } from '../content/content.service.js';
 import { recordActivity } from '../logs/logs.service.js';
 import {
   generateCarouselPost,
@@ -54,7 +55,7 @@ function getLinkedInBrandPlan(brand) {
       postsPerWeek: brand.postsPerWeek || 4,
       postingDays: brand.postingDays?.length >= 4 ? brand.postingDays : [1, 3, 5, 6],
       rotation: PERSONAL_LINKEDIN_ROTATION,
-      carouselSlideCount: 6,
+      carouselSlideCount: 5,
     };
   }
   return {
@@ -63,6 +64,29 @@ function getLinkedInBrandPlan(brand) {
     rotation: WEEKLY_FORMAT_ROTATION,
     carouselSlideCount: 5,
   };
+}
+
+function buildSharedWeeklyTopicPool(brand, availableIdeas = []) {
+  const pool = [];
+  const seen = new Set();
+
+  for (const idea of availableIdeas) {
+    const label = String(idea?.topic || '').trim();
+    if (label && !seen.has(label.toLowerCase())) {
+      seen.add(label.toLowerCase());
+      pool.push({ topic: label, idea });
+    }
+  }
+
+  for (const topic of brand.topics || []) {
+    const label = String(topic || '').trim();
+    if (label && !seen.has(label.toLowerCase())) {
+      seen.add(label.toLowerCase());
+      pool.push({ topic: label, idea: null });
+    }
+  }
+
+  return pool.slice(0, 8);
 }
 
 function getMetaAccountWeeklyPlan(metaAccount, hostBrand) {
@@ -151,8 +175,16 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
 
   const summary = [];
   let anyQuotaExhausted = false;
+  const sharedByUser = new Map();
+  const getSharedPool = (userId) => {
+    if (!sharedByUser.has(userId)) {
+      sharedByUser.set(userId, { topics: [], videos: [], carousels: [] });
+    }
+    return sharedByUser.get(userId);
+  };
 
   for (const brand of brands) {
+    const sharedPool = brand.brandType === 'PERSONAL' ? getSharedPool(brand.userId) : null;
     // Respect brand-level auto-schedule start/resume date (e.g., Personal paused until next Sunday)
     if (brand.autoScheduleStartAt && now < new Date(brand.autoScheduleStartAt)) {
       summary.push({
@@ -229,8 +261,12 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
     const availableIdeas = await prisma.contentIdea.findMany({
       where: { brandId: brand.id, status: { in: ['NEW', 'APPROVED'] } },
       orderBy: [{ relevanceScore: 'desc' }, { createdAt: 'desc' }],
-      take: slots.length,
+      take: 6,
     });
+
+    if (sharedPool && sharedPool.topics.length === 0) {
+      sharedPool.topics = buildSharedWeeklyTopicPool(brand, availableIdeas);
+    }
 
     const pillars = brand.contentPillars?.length ? brand.contentPillars : [undefined];
     let createdCount = 0;
@@ -241,11 +277,14 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       const slot = slots[i];
       const targetFormat = formats[i];
       const pillar = pillars[i % pillars.length];
-      const idea = availableIdeas[i] || null;
+      const sharedEntry = sharedPool?.topics?.[i % Math.max(1, sharedPool.topics.length)];
+      const idea = sharedEntry?.idea || availableIdeas[i] || null;
+      const focusTopic = sharedEntry?.topic || idea?.topic;
       let createdContentId = null;
 
       try {
         const useAsyncRemotion = shouldUseAsyncRemotionVideo(deps);
+        const preferredPersonalEngine = brand.brandType === 'PERSONAL' ? 'BANG_MOTION' : 'REMOTION';
         if (targetFormat === 'VIDEO') {
           try {
             const res = await generateShortVideoPost(
@@ -254,15 +293,18 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
                 brandId: brand.id,
                 socialAccountId: brand.defaultAccountId || undefined,
                 pillar,
-                topic: idea?.topic,
+                topic: focusTopic,
                 targetDurationSec: 45,
                 language: 'EN',
-                renderEngine: useAsyncRemotion ? 'REMOTION' : 'FFMPEG_LOCAL',
+                renderEngine: useAsyncRemotion ? preferredPersonalEngine : 'FFMPEG_LOCAL',
                 async: useAsyncRemotion,
               },
               { ...deps, prisma }
             );
             createdContentId = res.item.id;
+            if (sharedPool) {
+              sharedPool.videos.push({ contentId: res.item.id, topic: focusTopic, pillar });
+            }
           } catch (mediaErr) {
             if (mediaErr instanceof AIQuotaExhaustedError) throw mediaErr;
             logger.warn('Video generation fallback to TEXT', { error: mediaErr.message });
@@ -275,13 +317,16 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
                 brandId: brand.id,
                 socialAccountId: brand.defaultAccountId || undefined,
                 pillar,
-                topic: idea?.topic,
+                topic: focusTopic,
                 slideCount: brandPlan.carouselSlideCount,
                 language: 'EN',
               },
               { ...deps, prisma }
             );
             createdContentId = res.item.id;
+            if (sharedPool) {
+              sharedPool.carousels.push({ contentId: res.item.id, topic: focusTopic, pillar });
+            }
           } catch (mediaErr) {
             if (mediaErr instanceof AIQuotaExhaustedError) throw mediaErr;
             logger.warn('Carousel generation fallback to TEXT', { error: mediaErr.message });
@@ -294,7 +339,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
                 brandId: brand.id,
                 socialAccountId: brand.defaultAccountId || undefined,
                 pillar,
-                topic: idea?.topic,
+                topic: focusTopic,
                 language: 'EN',
               },
               { ...deps, prisma }
@@ -414,6 +459,13 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       orderBy: { createdAt: 'asc' },
     });
 
+    // Process Instagram accounts before Facebook so shared Reels generated during Instagram feed pass
+    // are ready for zero-token cloning on Facebook!
+    connectedMetaAccounts.sort((a, b) => {
+      if (a.platform === b.platform) return 0;
+      return a.platform === 'INSTAGRAM' ? -1 : 1;
+    });
+
     for (const metaAccount of connectedMetaAccounts) {
       if (defaultIds.has(metaAccount.id)) continue;
       const isPersonalNamed = /jawad/i.test(metaAccount.accountName || '');
@@ -424,6 +476,11 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
           brands.find((b) => b.userId === metaAccount.userId) ||
           brands[0];
       if (!hostBrand) continue;
+
+      const sharedPool = hostBrand.brandType === 'PERSONAL' ? getSharedPool(hostBrand.userId) : null;
+      if (sharedPool && sharedPool.topics.length === 0) {
+        sharedPool.topics = buildSharedWeeklyTopicPool(hostBrand, []);
+      }
 
       const metaPlan = getMetaAccountWeeklyPlan(metaAccount, hostBrand);
       const existingMetaWeek = await prisma.content.findMany({
@@ -443,6 +500,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
         needed: neededMeta,
         created: 0,
         scheduled: 0,
+        reused: 0,
         formats: [],
       };
 
@@ -477,6 +535,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
         });
 
         const isInstagram = metaAccount.platform === 'INSTAGRAM';
+        const isFacebook = metaAccount.platform === 'FACEBOOK';
         const metaFormats = selectWeeklyFormats(
           existingMetaWeek.map((p) => normalizeExistingFormatForPool(p.contentType, metaPlan.rotation)),
           metaSlots.length,
@@ -485,42 +544,94 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
         feedResult.formats = metaFormats;
 
         const useAsyncRemotion = shouldUseAsyncRemotionVideo(deps);
+        const preferredPersonalEngine = hostBrand.brandType === 'PERSONAL' ? 'BANG_MOTION' : 'REMOTION';
+        let videoCursor = 0;
+        let carouselCursor = 0;
 
         for (let i = 0; i < metaSlots.length; i += 1) {
           const slot = metaSlots[i];
           const fmt = metaFormats[i];
+          const sharedEntry =
+            sharedPool?.topics?.length > 0
+              ? sharedPool.topics[i % sharedPool.topics.length]
+              : null;
+          const focusTopic = sharedEntry?.topic;
           const pillar = pillarsMeta[i % pillarsMeta.length];
           let contentId = null;
 
           try {
             if (fmt === 'VIDEO') {
-              const res = await generateShortVideoPost(
-                hostBrand.userId,
-                {
-                  brandId: hostBrand.id,
-                  socialAccountId: metaAccount.id,
-                  pillar,
-                  targetDurationSec: 45,
-                  language: 'EN',
-                  renderEngine: useAsyncRemotion ? 'REMOTION' : 'FFMPEG_LOCAL',
-                  async: useAsyncRemotion,
-                },
-                { ...deps, prisma }
-              );
-              contentId = res.item.id;
+              const reusable = sharedPool?.videos?.[videoCursor];
+              videoCursor += 1;
+              if (reusable?.contentId) {
+                const sourceFull = await prisma.content.findFirst({
+                  where: { id: reusable.contentId },
+                  include: { brand: true, socialAccount: true, mediaAsset: true },
+                });
+                if (sourceFull) {
+                  const cloned = await cloneContentForDestination(prisma, sourceFull, metaAccount, {
+                    stripUrls: isFacebook,
+                  });
+                  contentId = cloned.id;
+                  feedResult.reused += 1;
+                }
+              }
+
+              if (!contentId) {
+                const res = await generateShortVideoPost(
+                  hostBrand.userId,
+                  {
+                    brandId: hostBrand.id,
+                    socialAccountId: metaAccount.id,
+                    pillar,
+                    topic: focusTopic,
+                    targetDurationSec: 45,
+                    language: 'EN',
+                    renderEngine: useAsyncRemotion ? preferredPersonalEngine : 'FFMPEG_LOCAL',
+                    async: useAsyncRemotion,
+                  },
+                  { ...deps, prisma }
+                );
+                contentId = res.item.id;
+                if (sharedPool) {
+                  sharedPool.videos.push({ contentId: res.item.id, topic: focusTopic, pillar });
+                }
+              }
             } else if (fmt === 'CAROUSEL') {
-              const res = await generateCarouselPost(
-                hostBrand.userId,
-                {
-                  brandId: hostBrand.id,
-                  socialAccountId: metaAccount.id,
-                  pillar,
-                  slideCount: metaPlan.carouselSlideCount,
-                  language: 'EN',
-                },
-                { ...deps, prisma }
-              );
-              contentId = res.item.id;
+              const reusableCarousel = sharedPool?.carousels?.[carouselCursor];
+              carouselCursor += 1;
+              if (reusableCarousel?.contentId) {
+                const sourceFull = await prisma.content.findFirst({
+                  where: { id: reusableCarousel.contentId },
+                  include: { brand: true, socialAccount: true, mediaAsset: true },
+                });
+                if (sourceFull) {
+                  const cloned = await cloneContentForDestination(prisma, sourceFull, metaAccount, {
+                    stripUrls: isFacebook,
+                  });
+                  contentId = cloned.id;
+                  feedResult.reused += 1;
+                }
+              }
+
+              if (!contentId) {
+                const res = await generateCarouselPost(
+                  hostBrand.userId,
+                  {
+                    brandId: hostBrand.id,
+                    socialAccountId: metaAccount.id,
+                    pillar,
+                    topic: focusTopic,
+                    slideCount: metaPlan.carouselSlideCount,
+                    language: 'EN',
+                  },
+                  { ...deps, prisma }
+                );
+                contentId = res.item.id;
+                if (sharedPool) {
+                  sharedPool.carousels.push({ contentId: res.item.id, topic: focusTopic, pillar });
+                }
+              }
             } else if (fmt === 'IMAGE_QUESTION' || fmt === 'IMAGE' || isInstagram) {
               const platformStyle =
                 fmt === 'IMAGE_QUESTION' ? 'FACEBOOK_NATIVE_QUESTION' : 'DEFAULT';
@@ -530,6 +641,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
                   brandId: hostBrand.id,
                   socialAccountId: metaAccount.id,
                   pillar,
+                  topic: focusTopic,
                   language: 'EN',
                   platformStyle,
                 },
@@ -542,6 +654,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
                 {
                   brand: hostBrand,
                   pillar,
+                  topic: focusTopic,
                   language: 'EN',
                   recentPosts: recentMetaPosts,
                   platformStyle: isFbQuestion ? 'FACEBOOK_NATIVE_QUESTION' : 'DEFAULT',
@@ -642,6 +755,10 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
               INSTAGRAM_STORY_ROTATION[
                 (existingStoriesWeek.length + s) % INSTAGRAM_STORY_ROTATION.length
               ];
+            const sharedEntry =
+              sharedPool?.topics?.length > 0
+                ? sharedPool.topics[s % sharedPool.topics.length]
+                : null;
             const pillar = pillarsMeta[s % pillarsMeta.length];
             storySummary.storyTypes.push(storyType);
             try {
@@ -651,6 +768,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
                   brandId: hostBrand.id,
                   socialAccountId: metaAccount.id,
                   pillar,
+                  topic: sharedEntry?.topic,
                   storyType,
                   language: 'EN',
                 },
