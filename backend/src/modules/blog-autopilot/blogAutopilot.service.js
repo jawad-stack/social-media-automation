@@ -1,18 +1,27 @@
 import { getEnv } from '../../config/env.js';
 import { getPrisma } from '../../config/prisma.js';
 import { decryptSecret, encryptSecret } from '../../utils/crypto.js';
-import { BadRequestError, NotFoundError } from '../../utils/errors.js';
+import { NotFoundError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
-import { findDuplicateOrSimilarPost } from '../../utils/textSimilarity.js';
+import { computeSimilarity, findDuplicateOrSimilarPost } from '../../utils/textSimilarity.js';
 import { AIQuotaExhaustedError, generateStructuredJson } from '../ai/ai.service.js';
 import { recordActivity } from '../logs/logs.service.js';
-import { discoverTopicsForBrand } from '../research/research.service.js';
+import {
+  discoverPortfolioBlogTrends,
+  discoverTopicsForBrand,
+} from '../research/research.service.js';
+import { canonicalizeUrl, normalizeTitleForDedupe } from '../research/research.trending.js';
 import { computeNextScheduleSlots } from '../scheduler/scheduler.timezone.js';
 import {
   PORTFOLIO_BLOG_RESPONSE_SCHEMA,
   buildPortfolioBlogPrompt,
   buildPortfolioBlogSystemInstruction,
+  computeBoundedReadingTimeMinutes,
+  detectBannedCliches,
+  extractKeyTakeaways,
+  normalizeBodyMarkdown,
   portfolioBlogGeneratedSchema,
+  runBlogSeoAudit,
 } from './blogAutopilot.prompt.js';
 import { publishPostToPortfolioRepo, verifyGithubRepoAccess } from './githubPublisher.js';
 
@@ -154,7 +163,63 @@ async function ensureUniqueBlogSlug(baseSlug, prisma) {
   return candidate;
 }
 
-function buildPortfolioJsonEntry(post, siteConfig) {
+function inferSourceNameFromUrl(sourceUrl) {
+  if (!sourceUrl || typeof sourceUrl !== 'string') return undefined;
+  try {
+    const hostname = new URL(sourceUrl).hostname.toLowerCase().replace(/^www\./, '');
+    if (hostname === 'news.ycombinator.com') return 'Hacker News';
+    if (hostname === 'dev.to') return 'Dev.to';
+    if (hostname === 'github.com' || hostname.endsWith('.github.com')) return 'GitHub Trending';
+    if (hostname === 'news.google.com') return 'Google News';
+    if (hostname === 'nodejs.org') return 'Node.js Official Blog';
+    if (hostname === 'vercel.com') return 'Vercel Engineering';
+    if (hostname === 'blog.langchain.dev') return 'LangChain Blog';
+    if (hostname === 'linkedin.com' || hostname.endsWith('.linkedin.com')) return 'LinkedIn';
+    return hostname || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isCandidateMatchingExisting(candidate, existingUrls, existingTitles) {
+  const sourceUrl = candidate?.sourceUrl;
+  const canon = candidate?.canonicalUrl || canonicalizeUrl(sourceUrl);
+  if (canon && existingUrls.has(canon)) {
+    return true;
+  }
+
+  const rawTitle = candidate?.title || candidate?.topic || '';
+  const candNorm = normalizeTitleForDedupe(rawTitle);
+  const candSlug = candNorm.replace(/\s+/g, '-');
+  for (const existing of existingTitles) {
+    if (candSlug && existing.slug && candSlug === existing.slug) {
+      return true;
+    }
+    if (candNorm && existing.norm && computeSimilarity(candNorm, existing.norm, 1) >= 0.62) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function toTrendingScoreInt(candidate) {
+  const raw = candidate?.scoreBreakdown?.compositeScore ?? candidate?.relevanceScore;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return undefined;
+  }
+  const scaled = raw <= 1 ? raw * 100 : raw;
+  return Math.max(0, Math.min(100, Math.round(scaled)));
+}
+
+export function buildPortfolioJsonEntry(post, siteConfig, extras = {}) {
+  const inferredSourceName = extras.sourceName || inferSourceNameFromUrl(post.sourceUrl);
+  const takeaways = Array.isArray(extras.keyTakeaways)
+    ? extras.keyTakeaways.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 3)
+    : [];
+  const hasTrendingScore =
+    typeof extras.trendingScore === 'number' && Number.isFinite(extras.trendingScore);
+  const normalizedBody = normalizeBodyMarkdown(post.bodyMd || '');
+
   return {
     slug: post.slug,
     title: post.title,
@@ -162,24 +227,29 @@ function buildPortfolioJsonEntry(post, siteConfig) {
     category: post.category || 'Engineering',
     tags: Array.isArray(post.tags) && post.tags.length > 0 ? post.tags : ['Software Engineering'],
     primaryKeyword: post.primaryKeyword || post.title,
-    readingTimeMinutes: post.readingTimeMinutes || 5,
+    readingTimeMinutes: computeBoundedReadingTimeMinutes(normalizedBody, post.readingTimeMinutes),
     publishedAt: (post.publishedAt || new Date()).toISOString(),
     updatedAt: new Date().toISOString(),
     authorName: 'Jawad Iqbal',
     aiAssisted: Boolean(post.aiAssisted),
     ...(post.sourceUrl ? { sourceUrl: post.sourceUrl } : {}),
-    bodyMd: post.bodyMd,
+    ...(inferredSourceName ? { sourceName: inferredSourceName } : {}),
+    ...(takeaways.length > 0 ? { keyTakeaways: takeaways } : {}),
+    ...(hasTrendingScore
+      ? { trendingScore: Math.max(0, Math.min(100, Math.round(extras.trendingScore))) }
+      : {}),
+    bodyMd: normalizedBody,
     faq: Array.isArray(post.faq) ? post.faq : [],
   };
 }
 
 /**
  * Generate a new blog post targeting the user's PersonalSiteConfig (Portfolio-Website)
- * with research grounding and duplicate-topic prevention.
+ * with fresh trending research grounding, duplicate-topic prevention, and dry-run support.
  */
 export async function generatePortfolioBlogPost(
   userId,
-  { topic, scheduledAt = null, idea = null, publishNow = false } = {},
+  { topic, scheduledAt = null, idea = null, publishNow = false, dryRun = false } = {},
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
@@ -188,13 +258,50 @@ export async function generatePortfolioBlogPost(
   const recentPortfolioPosts = await prisma.blogPost.findMany({
     where: { destination: 'PORTFOLIO' },
     orderBy: { createdAt: 'desc' },
-    take: 25,
-    select: { id: true, slug: true, title: true, bodyMd: true, primaryKeyword: true },
+    take: 50,
+    select: { id: true, slug: true, title: true, bodyMd: true, primaryKeyword: true, sourceUrl: true },
   });
+
+  const existingUrls = new Set(
+    recentPortfolioPosts.map((p) => canonicalizeUrl(p.sourceUrl)).filter(Boolean)
+  );
+  const existingTitles = recentPortfolioPosts
+    .map((p) => {
+      const norm = normalizeTitleForDedupe(p.title);
+      return { norm, slug: norm.replace(/\s+/g, '-') };
+    })
+    .filter((entry) => Boolean(entry.norm));
+
+  let effectiveIdea = idea || null;
+  if (!topic?.trim() && !effectiveIdea) {
+    const discoverTrendsFn = deps.discoverPortfolioBlogTrends || discoverPortfolioBlogTrends;
+    try {
+      const trendResult = await discoverTrendsFn(
+        userId,
+        { topics: config.topics, limitPerSource: 5 },
+        { ...deps, prisma }
+      );
+      const nonDuplicateTrends = (Array.isArray(trendResult?.trends) ? trendResult.trends : [])
+        .filter((candidate) => !isCandidateMatchingExisting(candidate, existingUrls, existingTitles))
+        .sort(
+          (a, b) =>
+            (b?.scoreBreakdown?.compositeScore ?? b?.relevanceScore ?? 0) -
+            (a?.scoreBreakdown?.compositeScore ?? a?.relevanceScore ?? 0)
+        );
+      if (nonDuplicateTrends.length > 0) {
+        effectiveIdea = nonDuplicateTrends[0];
+      }
+    } catch (error) {
+      logger.warn('Blank-topic fresh trending discovery failed cleanly; falling back to configured topics', {
+        error: error.message,
+      });
+    }
+  }
 
   const chosenTopic =
     topic?.trim() ||
-    idea?.topic ||
+    effectiveIdea?.topic ||
+    effectiveIdea?.title ||
     config.topics[recentPortfolioPosts.length % Math.max(config.topics.length, 1)] ||
     'Production Full-Stack Architecture with React, Next.js, and Node.js';
 
@@ -213,7 +320,7 @@ export async function generatePortfolioBlogPost(
     const prompt = buildPortfolioBlogPrompt({
       config,
       topic: chosenTopic,
-      idea,
+      idea: effectiveIdea,
       recentTitles,
       avoidReason,
     });
@@ -232,43 +339,91 @@ export async function generatePortfolioBlogPost(
       { title: validated.title, body: validated.bodyMd },
       similarCorpus
     );
-    if (!dup.duplicate) {
+    const cliches = detectBannedCliches(
+      `${validated.title}\n${validated.description}\n${validated.bodyMd}`
+    );
+
+    if (!dup.isDuplicate && cliches.length === 0) {
       break;
     }
 
-    avoidReason = `Previous draft overlapped too closely with "${dup.matchedTitle}". Pick a clearly different technical angle.`;
+    const reasons = [];
+    if (dup.isDuplicate) {
+      reasons.push(
+        `Previous draft overlapped too closely with "${dup.matchedTitle}". Pick a clearly different technical angle.`
+      );
+    }
+    if (cliches.length > 0) {
+      reasons.push(
+        `Remove banned AI cliches (${cliches.join(', ')}) and write in direct, grounded engineering prose.`
+      );
+    }
+    avoidReason = reasons.join(' ');
+
     if (attempt === 2) {
-      logger.warn('Portfolio blog draft still had similarity on retry; keeping distinct slug', {
-        matchedTitle: dup.matchedTitle,
+      logger.warn('Portfolio blog draft completed retry with remaining similarity or cliché warnings', {
+        matchedTitle: dup.matchedTitle || null,
+        cliches,
       });
     }
   }
 
   const uniqueSlug = await ensureUniqueBlogSlug(validated.slug, prisma);
-  const defaultAuthor = await prisma.author.findFirst({ orderBy: { id: 'asc' } });
+  const defaultAuthor = prisma.author?.findFirst
+    ? await prisma.author.findFirst({ orderBy: { id: 'asc' } })
+    : null;
   const normalizedSiteUrl = config.siteUrl.replace(/\/$/, '');
 
+  const sourceName =
+    effectiveIdea?.source || inferSourceNameFromUrl(effectiveIdea?.sourceUrl);
+  const trendingScore = toTrendingScoreInt(effectiveIdea);
+  const keyTakeaways = extractKeyTakeaways({
+    keyTakeaways: validated.keyTakeaways,
+    bodyMd: validated.bodyMd,
+    faq: validated.faq,
+  });
+
+  // Strict BlogPost Prisma column allowlist (never persist sourceName, keyTakeaways, trendingScore)
+  const candidatePostPayload = {
+    userId,
+    destination: 'PORTFOLIO',
+    slug: uniqueSlug,
+    title: validated.title,
+    description: validated.description.slice(0, 170),
+    bodyMd: validated.bodyMd,
+    faq: validated.faq,
+    category: validated.category,
+    tags: validated.tags,
+    readingTimeMinutes: validated.readingTimeMinutes,
+    primaryKeyword: validated.primaryKeyword,
+    authorId: defaultAuthor?.id ?? null,
+    status: scheduledAt ? 'scheduled' : 'draft',
+    scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+    sourceUrl: effectiveIdea?.sourceUrl || null,
+    externalUrl: `${normalizedSiteUrl}/blog/${uniqueSlug}`,
+    aiAssisted: true,
+    reviewedBy: config.autoPublish ? 'Autopilot (Jawad Iqbal)' : null,
+  };
+
+  const portfolioEntry = buildPortfolioJsonEntry(candidatePostPayload, config, {
+    sourceName,
+    keyTakeaways,
+    trendingScore,
+  });
+  const seoAudit = runBlogSeoAudit(portfolioEntry);
+
+  if (dryRun) {
+    return {
+      dryRun: true,
+      item: candidatePostPayload,
+      portfolioEntry,
+      research: effectiveIdea || null,
+      seoAudit,
+    };
+  }
+
   const created = await prisma.blogPost.create({
-    data: {
-      userId,
-      destination: 'PORTFOLIO',
-      slug: uniqueSlug,
-      title: validated.title,
-      description: validated.description.slice(0, 170),
-      bodyMd: validated.bodyMd,
-      faq: validated.faq,
-      category: validated.category,
-      tags: validated.tags,
-      readingTimeMinutes: validated.readingTimeMinutes,
-      primaryKeyword: validated.primaryKeyword,
-      authorId: defaultAuthor?.id ?? null,
-      status: scheduledAt ? 'scheduled' : 'draft',
-      scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
-      sourceUrl: idea?.sourceUrl || null,
-      externalUrl: `${normalizedSiteUrl}/blog/${uniqueSlug}`,
-      aiAssisted: true,
-      reviewedBy: config.autoPublish ? 'Autopilot (Jawad Iqbal)' : null,
-    },
+    data: candidatePostPayload,
   });
 
   await prisma.personalSiteConfig.update({
@@ -282,13 +437,21 @@ export async function generatePortfolioBlogPost(
       action: 'PORTFOLIO_BLOG_GENERATED',
       entityType: 'BlogPost',
       entityId: String(created.id),
-      metadata: { slug: created.slug, status: created.status, scheduledAt: created.scheduledAt },
+      metadata: {
+        slug: created.slug,
+        status: created.status,
+        scheduledAt: created.scheduledAt,
+        seoAuditPassed: seoAudit.passed,
+      },
     },
     prisma
   );
 
   if (publishNow) {
-    return publishPortfolioPostNow(userId, created.id, deps);
+    return publishPortfolioPostNow(userId, created.id, {
+      ...deps,
+      transientExtras: { sourceName, keyTakeaways, trendingScore },
+    });
   }
 
   return created;
@@ -312,7 +475,7 @@ export async function publishPortfolioPostNow(userId, postId, deps = {}) {
 
   const config = await getOrCreatePersonalSiteConfig(userId || post.userId, prisma);
   const { token } = resolveGithubToken(config, env);
-  const entry = buildPortfolioJsonEntry(post, config);
+  const entry = buildPortfolioJsonEntry(post, config, deps.transientExtras || {});
 
   const result = await publishPostToPortfolioRepo(
     {
@@ -377,13 +540,15 @@ export async function publishPortfolioPostNow(userId, postId, deps = {}) {
 }
 
 /**
- * Weekly cron job: generates up to `postsPerWeek` blog articles for every enabled PersonalSiteConfig
- * and schedules them on configured days without placing two posts on the same calendar day.
+ * Weekly cron job: runs fresh trending discovery and generates up to `postsPerWeek` blog articles
+ * for every enabled PersonalSiteConfig, scheduling them on configured days without collisions.
  */
 export async function runWeeklyPortfolioBlogGenerationJob(deps = {}) {
   const prisma = deps.prisma || getPrisma();
   const now = deps.now || new Date();
+  const dryRun = Boolean(deps.dryRun);
   const weekAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const discoverTrendsFn = deps.discoverPortfolioBlogTrends || discoverPortfolioBlogTrends;
 
   const configs = await prisma.personalSiteConfig.findMany({
     where: { isEnabled: true },
@@ -392,16 +557,19 @@ export async function runWeeklyPortfolioBlogGenerationJob(deps = {}) {
   const results = [];
 
   for (const config of configs) {
-    const existingThisWeek = await prisma.blogPost.count({
-      where: {
-        destination: 'PORTFOLIO',
-        userId: config.userId,
-        OR: [
-          { scheduledAt: { gte: now, lte: weekAhead }, status: { in: ['scheduled', 'published'] } },
-          { publishedAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000), lte: weekAhead } },
-        ],
-      },
-    });
+    const existingThisWeek =
+      typeof prisma.blogPost?.count === 'function'
+        ? await prisma.blogPost.count({
+            where: {
+              destination: 'PORTFOLIO',
+              userId: config.userId,
+              OR: [
+                { scheduledAt: { gte: now, lte: weekAhead }, status: { in: ['scheduled', 'published'] } },
+                { publishedAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000), lte: weekAhead } },
+              ],
+            },
+          })
+        : 0;
 
     const needed = Math.max(0, (config.postsPerWeek || 2) - existingThisWeek);
     if (needed === 0) {
@@ -410,6 +578,7 @@ export async function runWeeklyPortfolioBlogGenerationJob(deps = {}) {
         needed: 0,
         created: 0,
         skipped: 'WEEK_ALREADY_FILLED',
+        ...(dryRun ? { dryRun: true, plannedSlots: [], previews: [] } : {}),
       });
       continue;
     }
@@ -432,12 +601,50 @@ export async function runWeeklyPortfolioBlogGenerationJob(deps = {}) {
       occupiedTimestamps: occupiedPosts.map((o) => o.scheduledAt),
     });
 
-    // Pull grounded unused ideas from user's Personal LinkedIn brand if available
-    const personalBrand = await prisma.brand.findFirst({
-      where: { userId: config.userId, brandType: 'PERSONAL', isActive: true },
-      select: { id: true },
+    const recentPortfolioPosts = await prisma.blogPost.findMany({
+      where: { destination: 'PORTFOLIO' },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: { id: true, title: true, sourceUrl: true },
     });
-    if (personalBrand) {
+    const usedUrls = new Set(
+      recentPortfolioPosts.map((p) => canonicalizeUrl(p.sourceUrl)).filter(Boolean)
+    );
+    const usedTitles = recentPortfolioPosts
+      .map((p) => {
+        const norm = normalizeTitleForDedupe(p.title);
+        return { norm, slug: norm.replace(/\s+/g, '-') };
+      })
+      .filter((entry) => Boolean(entry.norm));
+
+    // Always run fresh trending research even when no PERSONAL Brand exists
+    let freshTrends = [];
+    try {
+      const trendResult = await discoverTrendsFn(
+        config.userId,
+        { topics: config.topics, limitPerSource: 5 },
+        { ...deps, prisma }
+      );
+      freshTrends = (Array.isArray(trendResult?.trends) ? trendResult.trends : [])
+        .filter((candidate) => !isCandidateMatchingExisting(candidate, usedUrls, usedTitles))
+        .sort(
+          (a, b) =>
+            (b?.scoreBreakdown?.compositeScore ?? b?.relevanceScore ?? 0) -
+            (a?.scoreBreakdown?.compositeScore ?? a?.relevanceScore ?? 0)
+        );
+    } catch (err) {
+      logger.warn('Portfolio weekly fresh trend discovery skipped cleanly', { error: err.message });
+    }
+
+    // Pull grounded unused ideas from user's Personal LinkedIn brand if available
+    const personalBrand = prisma.brand?.findFirst
+      ? await prisma.brand.findFirst({
+          where: { userId: config.userId, brandType: 'PERSONAL', isActive: true },
+          select: { id: true },
+        })
+      : null;
+
+    if (personalBrand && !dryRun) {
       try {
         await discoverTopicsForBrand(config.userId, personalBrand.id, { limitPerFeed: 2 }, deps);
       } catch (err) {
@@ -445,32 +652,59 @@ export async function runWeeklyPortfolioBlogGenerationJob(deps = {}) {
       }
     }
 
-    const ideas = personalBrand
-      ? await prisma.contentIdea.findMany({
-          where: { brandId: personalBrand.id, status: { in: ['NEW', 'APPROVED'] } },
-          orderBy: [{ relevanceScore: 'desc' }, { createdAt: 'desc' }],
-          take: slots.length,
-        })
-      : [];
+    const brandIdeas =
+      personalBrand && prisma.contentIdea?.findMany
+        ? await prisma.contentIdea.findMany({
+            where: { brandId: personalBrand.id, status: { in: ['NEW', 'APPROVED'] } },
+            orderBy: [{ relevanceScore: 'desc' }, { createdAt: 'desc' }],
+            take: slots.length * 2,
+          })
+        : [];
+
+    const rankedCandidates = [];
+    for (const trend of freshTrends) {
+      if (!isCandidateMatchingExisting(trend, usedUrls, usedTitles)) {
+        rankedCandidates.push(trend);
+        const canon = trend.canonicalUrl || canonicalizeUrl(trend.sourceUrl);
+        if (canon) usedUrls.add(canon);
+        const norm = normalizeTitleForDedupe(trend.title || trend.topic);
+        if (norm) usedTitles.push({ norm, slug: norm.replace(/\s+/g, '-') });
+      }
+    }
+    for (const ideaRow of brandIdeas) {
+      if (!isCandidateMatchingExisting(ideaRow, usedUrls, usedTitles)) {
+        rankedCandidates.push(ideaRow);
+        const canon = canonicalizeUrl(ideaRow.sourceUrl);
+        if (canon) usedUrls.add(canon);
+        const norm = normalizeTitleForDedupe(ideaRow.topic);
+        if (norm) usedTitles.push({ norm, slug: norm.replace(/\s+/g, '-') });
+      }
+    }
 
     let createdCount = 0;
     let abortedDueToQuota = false;
+    const previews = [];
 
     for (let i = 0; i < slots.length; i += 1) {
-      const idea = ideas[i] || null;
+      const candidate = rankedCandidates[i] || null;
       const fallbackTopic = config.topics[i % Math.max(config.topics.length, 1)];
       try {
-        await generatePortfolioBlogPost(
+        const result = await generatePortfolioBlogPost(
           config.userId,
           {
-            topic: idea?.topic || fallbackTopic,
-            idea,
+            topic: candidate?.topic || candidate?.title || fallbackTopic,
+            idea: candidate,
             scheduledAt: slots[i],
             publishNow: false,
+            dryRun,
           },
           { ...deps, prisma }
         );
-        createdCount += 1;
+        if (dryRun) {
+          previews.push(result);
+        } else {
+          createdCount += 1;
+        }
       } catch (error) {
         if (error instanceof AIQuotaExhaustedError) {
           abortedDueToQuota = true;
@@ -483,12 +717,19 @@ export async function runWeeklyPortfolioBlogGenerationJob(deps = {}) {
     results.push({
       siteUrl: config.siteUrl,
       needed,
-      created: createdCount,
+      created: dryRun ? 0 : createdCount,
       abortedDueToQuota,
+      ...(dryRun
+        ? {
+            dryRun: true,
+            plannedSlots: slots.map((s) => s.toISOString()),
+            previews,
+          }
+        : {}),
     });
   }
 
-  return { sites: results };
+  return dryRun ? { dryRun: true, sites: results } : { sites: results };
 }
 
 /**

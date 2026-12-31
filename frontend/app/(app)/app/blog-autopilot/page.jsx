@@ -1,19 +1,30 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
+  AlertTriangle,
+  Calendar,
   CheckCircle2,
   Clock,
+  Code2,
   ExternalLink,
+  Eye,
   FileText,
+  Flame,
   GitBranch,
+  Link2,
   Play,
+  Radar,
   RefreshCw,
   Save,
   Send,
   ShieldCheck,
   Sparkles,
+  Tag,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
 import DashboardShell from '@/components/DashboardShell';
@@ -36,6 +47,100 @@ const STATUS_BADGES = {
   failed: 'bg-red-50 text-red-700 border-red-200',
 };
 
+const SOURCE_BADGE_MAP = {
+  hackernews: {
+    label: 'Hacker News',
+    classes: 'border-orange-200 bg-orange-50 text-orange-700',
+  },
+  devto: {
+    label: 'Dev.to',
+    classes: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+  },
+  github: {
+    label: 'GitHub Trending',
+    classes: 'border-slate-300 bg-slate-100 text-slate-800',
+  },
+  google_news: {
+    label: 'Google News',
+    classes: 'border-sky-200 bg-sky-50 text-sky-700',
+  },
+  rss: {
+    label: 'RSS',
+    classes: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  },
+};
+
+function getSourceBadge(trend) {
+  const sourceType = trend?.sourceType || 'rss';
+  if (SOURCE_BADGE_MAP[sourceType]) {
+    return SOURCE_BADGE_MAP[sourceType];
+  }
+  const srcLower = String(trend?.source || '').toLowerCase();
+  if (srcLower.includes('hacker news')) return SOURCE_BADGE_MAP.hackernews;
+  if (srcLower.includes('dev.to')) return SOURCE_BADGE_MAP.devto;
+  if (srcLower.includes('github')) return SOURCE_BADGE_MAP.github;
+  if (srcLower.includes('google news')) return SOURCE_BADGE_MAP.google_news;
+  return SOURCE_BADGE_MAP.rss;
+}
+
+function toPercent(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  const scaled = value <= 1 ? value * 100 : value;
+  return Math.max(0, Math.min(100, Math.round(scaled)));
+}
+
+function formatTrendMetrics(metrics = {}) {
+  const pills = [];
+  if (typeof metrics.points === 'number') {
+    pills.push(`${metrics.points.toLocaleString()} pts`);
+  }
+  if (typeof metrics.reactions === 'number') {
+    pills.push(`${metrics.reactions.toLocaleString()} reactions`);
+  }
+  if (typeof metrics.starsToday === 'number' && metrics.starsToday > 0) {
+    pills.push(`+${metrics.starsToday.toLocaleString()} stars today`);
+  } else if (typeof metrics.totalStars === 'number' && metrics.totalStars > 0) {
+    pills.push(`${metrics.totalStars.toLocaleString()} stars`);
+  }
+  if (typeof metrics.comments === 'number') {
+    pills.push(`${metrics.comments.toLocaleString()} comments`);
+  }
+  if (metrics.language) {
+    pills.push(metrics.language);
+  }
+  return pills;
+}
+
+function ScoreMicroBar({ label, value, barClass }) {
+  const pct = toPercent(value);
+  return (
+    <div className="min-w-[74px] flex-1">
+      <div className="mb-0.5 flex items-center justify-between text-[10px] font-medium text-slate-500">
+        <span>{label}</span>
+        <span className="tabular-nums text-slate-700">{pct}%</span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+        <div
+          className={`h-full rounded-full transition-all ${barClass}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+const AUDIT_LABELS = {
+  canonicalSlug: 'Canonical Slug',
+  titleLength: 'Title Length',
+  descriptionLength: 'Description Length',
+  noH1InBody: 'No Duplicate H1',
+  minH2Count: 'H2 Sections',
+  hasComparisonTable: 'Comparison Table',
+  hasCodeBlock: 'Code Block',
+  minFaqCount: 'FAQ Count',
+  noBannedCliches: 'Cliché Check',
+};
+
 export default function PersonalBlogAutopilotPage() {
   const [config, setConfig] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -43,15 +148,28 @@ export default function PersonalBlogAutopilotPage() {
   const [savingConfig, setSavingConfig] = useState(false);
   const [verifyingRepo, setVerifyingRepo] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const [publishingId, setPublishingId] = useState(null);
   const [runningDue, setRunningDue] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
+
+  // Trending Radar states
+  const [trends, setTrends] = useState([]);
+  const [trendSourceErrors, setTrendSourceErrors] = useState([]);
+  const [discoveredAt, setDiscoveredAt] = useState(null);
+  const [scanningTrends, setScanningTrends] = useState(false);
+  const [hasScannedTrends, setHasScannedTrends] = useState(false);
+
+  // Preview Modal states
+  const [previewData, setPreviewData] = useState(null);
+  const [showRawContractJson, setShowRawContractJson] = useState(false);
 
   // Form states
   const [githubTokenInput, setGithubTokenInput] = useState('');
   const [topicsInput, setTopicsInput] = useState('');
   const [topicPrompt, setTopicPrompt] = useState('');
   const [editingPost, setEditingPost] = useState(null);
+  const topicInputRef = useRef(null);
 
   async function loadAll() {
     setLoading(true);
@@ -73,6 +191,22 @@ export default function PersonalBlogAutopilotPage() {
   useEffect(() => {
     loadAll();
   }, []);
+
+  useEffect(() => {
+    if (!previewData && !editingPost) return undefined;
+    function onKeyDown(e) {
+      if (e.key !== 'Escape') return;
+      if (previewData && !generating) {
+        setPreviewData(null);
+        return;
+      }
+      if (editingPost) {
+        setEditingPost(null);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewData, editingPost, generating]);
 
   function togglePostingDay(dayNum) {
     if (!config) return;
@@ -141,17 +275,70 @@ export default function PersonalBlogAutopilotPage() {
     }
   }
 
-  async function handleGenerate({ publishNow }) {
+  async function handleDiscoverTrends() {
+    setScanningTrends(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      const parsedTopics = topicsInput
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const res = await api.discoverPortfolioTrends({
+        topics: parsedTopics.length > 0 ? parsedTopics : config?.topics,
+      });
+      setTrends(Array.isArray(res?.trends) ? res.trends : []);
+      setTrendSourceErrors(Array.isArray(res?.sourceErrors) ? res.sourceErrors : []);
+      setDiscoveredAt(res?.discoveredAt || new Date().toISOString());
+      setHasScannedTrends(true);
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Failed to scan viral trends.' });
+    } finally {
+      setScanningTrends(false);
+    }
+  }
+
+  function handleSelectTrendTopic(trend) {
+    const selectedTitle = trend?.title || '';
+    if (!selectedTitle) return;
+    setTopicPrompt(selectedTitle);
+    topicInputRef.current?.focus();
+    topicInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function handleDryRunPreview() {
+    setPreviewing(true);
+    setFeedback({ type: '', message: '' });
+    setShowRawContractJson(false);
+    try {
+      const res = await api.generatePortfolioBlog({
+        topic: topicPrompt.trim() || undefined,
+        dryRun: true,
+      });
+      setPreviewData(res);
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Dry-run preview failed.' });
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  async function handleGenerate({ publishNow, topicOverride }) {
     setGenerating(true);
     setFeedback({ type: '', message: '' });
     try {
       const scheduledAt = publishNow ? null : new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const resolvedTopic =
+        typeof topicOverride === 'string' && topicOverride.trim()
+          ? topicOverride.trim()
+          : topicPrompt.trim() || undefined;
+
       const res = await api.generatePortfolioBlog({
-        topic: topicPrompt.trim() || undefined,
+        topic: resolvedTopic,
         scheduledAt,
         publishNow,
       });
       setTopicPrompt('');
+      setPreviewData(null);
       setFeedback({
         type: 'success',
         message: publishNow
@@ -232,10 +419,17 @@ export default function PersonalBlogAutopilotPage() {
   const publishedCount = posts.filter((p) => p.status === 'published').length;
   const scheduledCount = posts.filter((p) => p.status === 'scheduled').length;
 
+  const previewEntry = previewData?.portfolioEntry || previewData?.item || null;
+  const previewAudit = previewData?.seoAudit || null;
+  const previewTakeaways =
+    previewData?.portfolioEntry?.keyTakeaways || previewData?.item?.keyTakeaways || [];
+  const previewFaqs = previewData?.portfolioEntry?.faq || previewData?.item?.faq || [];
+  const previewCommitTopic = previewData?.item?.title || topicPrompt.trim() || undefined;
+
   return (
     <DashboardShell
       title="Personal Website Blog Autopilot"
-      subtitle="Full autopilot: RSS research + Gemini drafting + auto-commit to jawad-stack/Portfolio-Website on Vercel"
+      subtitle="Full autopilot: Live viral trend radar + Gemini SEO/GEO drafting + auto-commit to Portfolio-Website"
       actions={
         <div className="flex flex-wrap gap-2">
           {config?.siteUrl && (
@@ -249,6 +443,7 @@ export default function PersonalBlogAutopilotPage() {
             </a>
           )}
           <button
+            type="button"
             onClick={handleRunDueNow}
             disabled={runningDue}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
@@ -277,7 +472,7 @@ export default function PersonalBlogAutopilotPage() {
       )}
 
       {/* Summary Stats */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-4">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Autopilot Status</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">
@@ -303,24 +498,39 @@ export default function PersonalBlogAutopilotPage() {
 
       {/* Generate Now Box */}
       <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
           <div className="flex-1">
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="portfolio-topic-prompt"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            >
               Generate Portfolio Blog Article On Demand
             </label>
             <input
+              id="portfolio-topic-prompt"
+              ref={topicInputRef}
               type="text"
               value={topicPrompt}
               onChange={(e) => setTopicPrompt(e.target.value)}
-              placeholder="Optional topic (leave blank to auto-pick from your tech pillars or RSS research)..."
+              placeholder="Optional topic (leave blank to auto-pick from fresh viral trend discovery)..."
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0a66c2] focus:outline-none"
             />
           </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={handleDryRunPreview}
+              disabled={generating || previewing || loading}
+              title="Run full trend discovery + Gemini draft + SEO/GEO audit without saving or pushing"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+            >
+              <Eye className={`h-3.5 w-3.5 ${previewing ? 'animate-pulse' : ''}`} />
+              {previewing ? 'Previewing...' : 'Dry-Run Preview'}
+            </button>
+            <button
+              type="button"
               onClick={() => handleGenerate({ publishNow: false })}
-              disabled={generating || loading}
+              disabled={generating || previewing || loading}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#0a66c2]" />
@@ -329,7 +539,7 @@ export default function PersonalBlogAutopilotPage() {
             <button
               type="button"
               onClick={() => handleGenerate({ publishNow: true })}
-              disabled={generating || loading || !config?.hasGithubToken}
+              disabled={generating || previewing || loading || !config?.hasGithubToken}
               title={
                 !config?.hasGithubToken
                   ? 'Add your GitHub token in settings below first'
@@ -342,6 +552,184 @@ export default function PersonalBlogAutopilotPage() {
             </button>
           </div>
         </div>
+      </section>
+
+      {/* Live Trending Topics Radar Card */}
+      <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Radar className="h-4 w-4 text-[#0a66c2]" />
+              Live Trending Topics Radar
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Scans Hacker News, Dev.to, GitHub Trending, Google News, and engineering RSS feeds, ranked by Viral + GEO + Niche fit.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {discoveredAt && (
+              <span className="text-[11px] text-slate-500">
+                Scanned {new Date(discoveredAt).toLocaleTimeString()}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleDiscoverTrends}
+              disabled={scanningTrends || loading}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${scanningTrends ? 'animate-spin' : ''}`} />
+              {scanningTrends ? 'Scanning...' : 'Scan Viral Trends'}
+            </button>
+          </div>
+        </div>
+
+        {trendSourceErrors.length > 0 && (
+          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>Some sources returned partial or degraded results:</span>
+            </div>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[11px]">
+              {trendSourceErrors.map((err, idx) => (
+                <li key={`${err.source}-${idx}`}>
+                  <span className="font-medium">{err.source}:</span> {err.error}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {!hasScannedTrends ? (
+          <div className="mt-4 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center">
+            <p className="text-xs font-medium text-slate-700">
+              Click &ldquo;Scan Viral Trends&rdquo; to inspect today&apos;s top engineering discussions before generating or dry-running.
+            </p>
+          </div>
+        ) : trends.length === 0 ? (
+          <div className="mt-4 rounded-lg border border-dashed border-slate-200 p-6 text-center">
+            <p className="text-xs font-medium text-slate-700">
+              No fresh non-duplicate trending topics matched right now.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {trends.map((trend, idx) => {
+              const badge = getSourceBadge(trend);
+              const compositePct = toPercent(
+                trend?.scoreBreakdown?.compositeScore ?? trend?.relevanceScore
+              );
+              const metricsPills = formatTrendMetrics(
+                trend?.scoreBreakdown?.metrics || trend?.metrics
+              );
+              const isSelected = topicPrompt.trim() === trend.title;
+
+              return (
+                <article
+                  key={`${trend.canonicalUrl || trend.sourceUrl || trend.title}-${idx}`}
+                  className={`flex flex-col justify-between rounded-xl border p-4 transition ${
+                    isSelected
+                      ? 'border-[#0a66c2] bg-blue-50/40'
+                      : 'border-slate-200 bg-slate-50/50 hover:border-slate-300'
+                  }`}
+                >
+                  <div>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badge.classes}`}
+                        >
+                          {badge.label}
+                        </span>
+                        {trend.corroborationCount > 1 && (
+                          <span className="rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700">
+                            {trend.corroborationCount} sources
+                          </span>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+                        <Flame className="h-3 w-3 text-amber-400" />
+                        {compositePct}%
+                      </span>
+                    </div>
+
+                    <h3 className="text-sm font-semibold leading-snug text-slate-900">
+                      {trend.title}
+                    </h3>
+
+                    {trend.description && (
+                      <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+                        {trend.description}
+                      </p>
+                    )}
+
+                    {/* Score breakdown micro-bars */}
+                    {trend.scoreBreakdown && (
+                      <div className="mt-3 flex flex-wrap gap-3 rounded-lg border border-slate-200/80 bg-white px-3 py-2">
+                        <ScoreMicroBar
+                          label="Viral"
+                          value={trend.scoreBreakdown.viralScore}
+                          barClass="bg-amber-500"
+                        />
+                        <ScoreMicroBar
+                          label="GEO"
+                          value={trend.scoreBreakdown.geoOpportunityScore}
+                          barClass="bg-emerald-500"
+                        />
+                        <ScoreMicroBar
+                          label="Niche"
+                          value={trend.scoreBreakdown.nicheScore}
+                          barClass="bg-[#0a66c2]"
+                        />
+                      </div>
+                    )}
+
+                    {/* Key metrics pills */}
+                    {metricsPills.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {metricsPills.map((pill) => (
+                          <span
+                            key={pill}
+                            className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600"
+                          >
+                            {pill}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
+                    {trend.sourceUrl ? (
+                      <a
+                        href={trend.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-[#0a66c2]"
+                      >
+                        Source <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : (
+                      <span />
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTrendTopic(trend)}
+                      className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        isSelected
+                          ? 'bg-[#0a66c2] text-white'
+                          : 'border border-slate-300 bg-white text-slate-700 hover:border-[#0a66c2] hover:text-[#0a66c2]'
+                      }`}
+                    >
+                      {isSelected ? 'Selected Topic' : 'Use Topic'}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-5">
@@ -530,7 +918,7 @@ export default function PersonalBlogAutopilotPage() {
             <div className="rounded-lg border border-dashed border-slate-200 p-8 text-center">
               <p className="text-sm font-medium text-slate-700">No portfolio blog posts generated yet.</p>
               <p className="mt-1 text-xs text-slate-500">
-                Click &ldquo;Generate &amp; Publish Now&rdquo; above or wait for Sunday&apos;s weekly cron.
+                Use &ldquo;Dry-Run Preview&rdquo; or &ldquo;Generate &amp; Publish Now&rdquo; above, or wait for Sunday&apos;s weekly cron.
               </p>
             </div>
           ) : (
@@ -542,7 +930,7 @@ export default function PersonalBlogAutopilotPage() {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <div className="mb-1.5 flex flex-wrap items-center gap-2">
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${
                             STATUS_BADGES[post.status] || STATUS_BADGES.draft
@@ -555,11 +943,29 @@ export default function PersonalBlogAutopilotPage() {
                             {post.category} · {post.readingTimeMinutes || 5} min
                           </span>
                         )}
+                        {post.primaryKeyword && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
+                            <Tag className="h-2.5 w-2.5" />
+                            {post.primaryKeyword}
+                          </span>
+                        )}
                       </div>
                       <h3 className="text-sm font-semibold text-slate-900">{post.title}</h3>
                       <p className="mt-1 line-clamp-2 text-xs text-slate-600">{post.description}</p>
                       <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                         <span className="font-mono">/blog/{post.slug}</span>
+                        {post.sourceUrl && (
+                          <a
+                            href={post.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-medium text-slate-600 hover:border-[#0a66c2] hover:text-[#0a66c2]"
+                          >
+                            <Link2 className="h-3 w-3" />
+                            Trend Source
+                            <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        )}
                         {post.scheduledAt && post.status === 'scheduled' && (
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3 w-3" />
@@ -625,9 +1031,248 @@ export default function PersonalBlogAutopilotPage() {
         </section>
       </div>
 
+      {/* Dry-Run Preview Modal */}
+      {previewData && previewEntry && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dry-run-preview-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !generating) {
+              setPreviewData(null);
+            }
+          }}
+        >
+          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                    Dry-Run Preview · Zero Live Writes
+                  </span>
+                  {previewAudit && (
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        previewAudit.passed
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-red-200 bg-red-50 text-red-700'
+                      }`}
+                    >
+                      {previewAudit.passed ? 'SEO/GEO Audit Passed' : 'SEO/GEO Audit Needs Attention'}
+                    </span>
+                  )}
+                  {previewEntry.category && (
+                    <span className="text-xs font-medium text-slate-500">
+                      {previewEntry.category} · {previewEntry.readingTimeMinutes || 5} min read
+                    </span>
+                  )}
+                </div>
+                <h3
+                  id="dry-run-preview-title"
+                  className="text-base font-bold text-slate-900 sm:text-lg"
+                >
+                  {previewEntry.title}
+                </h3>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  <span className="font-mono">/blog/{previewEntry.slug}</span>
+                  {previewEntry.primaryKeyword && (
+                    <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                      <Tag className="h-3 w-3" />
+                      {previewEntry.primaryKeyword}
+                    </span>
+                  )}
+                  {previewData?.research?.sourceUrl && (
+                    <a
+                      href={previewData.research.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-[#0a66c2] hover:underline"
+                    >
+                      Grounded Source <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewData(null)}
+                disabled={generating}
+                aria-label="Close preview modal"
+                className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Modal Scrollable Body */}
+            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+              {/* Meta Description & SEO/GEO Audit */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Meta Description ({String(previewEntry.description || '').length} chars)
+                </p>
+                <p className="mt-1 text-sm text-slate-700">{previewEntry.description}</p>
+
+                {previewAudit && (
+                  <div className="mt-4 border-t border-slate-200 pt-3">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-slate-800">
+                        SEO / GEO Audit Checklist
+                      </p>
+                      <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                        Word Count: {previewAudit.wordCount ?? 0} words
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {Object.entries(previewAudit.checks || {}).map(([key, check]) => {
+                        const isWarn = !check.passed && check.severity === 'warning';
+                        const badgeClass = check.passed
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : isWarn
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-red-200 bg-red-50 text-red-700';
+
+                        return (
+                          <span
+                            key={key}
+                            title={check.message}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${badgeClass}`}
+                          >
+                            {check.passed ? (
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
+                            ) : isWarn ? (
+                              <AlertTriangle className="h-3 w-3 shrink-0" />
+                            ) : (
+                              <XCircle className="h-3 w-3 shrink-0" />
+                            )}
+                            <span>{AUDIT_LABELS[key] || key}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Key Takeaways */}
+              {previewTakeaways.length > 0 && (
+                <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#0a66c2]">
+                    Key Takeaways
+                  </p>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
+                    {previewTakeaways.map((takeaway, idx) => (
+                      <li key={idx}>{takeaway}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Rendered Markdown Preview */}
+              <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+                <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Rendered Markdown Preview
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRawContractJson((prev) => !prev)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    <Code2 className="h-3.5 w-3.5" />
+                    {showRawContractJson ? 'Hide posts.json Contract' : 'View posts.json Contract'}
+                  </button>
+                </div>
+
+                {showRawContractJson && (
+                  <pre className="mb-4 max-h-72 overflow-auto rounded-xl bg-slate-900 p-4 text-xs text-slate-100">
+                    {JSON.stringify(previewData.portfolioEntry || previewEntry, null, 2)}
+                  </pre>
+                )}
+
+                <div className="space-y-4 text-sm leading-relaxed text-slate-700 [&_a]:font-medium [&_a]:text-[#0a66c2] [&_a]:underline [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-slate-900 [&_h3]:mt-4 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:text-slate-900 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:leading-relaxed [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-slate-900 [&_pre]:p-3.5 [&_pre]:text-xs [&_pre]:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_strong]:text-slate-900 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_table]:rounded-lg [&_table]:border [&_table]:border-slate-200 [&_table]:text-left [&_table]:text-xs [&_td]:border-t [&_td]:border-slate-200 [&_td]:px-3 [&_td]:py-2 [&_th]:bg-slate-50 [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold [&_th]:text-slate-900 [&_ul]:list-disc [&_ul]:pl-5">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {previewEntry.bodyMd || ''}
+                  </ReactMarkdown>
+                </div>
+              </div>
+
+              {/* FAQ List */}
+              {previewFaqs.length > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    FAQ Schema Preview ({previewFaqs.length})
+                  </p>
+                  <div className="space-y-3">
+                    {previewFaqs.map((faqItem, idx) => (
+                      <div key={idx} className="rounded-lg border border-slate-200 bg-white p-3">
+                        <p className="text-xs font-semibold text-slate-900">{faqItem.q}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-600">{faqItem.a}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3.5 sm:px-6">
+              <div className="text-[11px] text-slate-500">
+                {!config?.hasGithubToken
+                  ? 'GitHub token not configured: you can schedule this draft or add a PAT in settings to publish live.'
+                  : 'Committing from preview uses the exact previewed topic.'}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPreviewData(null)}
+                  disabled={generating}
+                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleGenerate({ publishNow: false, topicOverride: previewCommitTopic })
+                  }
+                  disabled={generating}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-[#0a66c2]" />
+                  {generating ? 'Working...' : 'Schedule'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleGenerate({ publishNow: true, topicOverride: previewCommitTopic })
+                  }
+                  disabled={generating || !config?.hasGithubToken}
+                  title={
+                    !config?.hasGithubToken
+                      ? 'Add your GitHub token in settings below to enable live publishing'
+                      : 'Publish this topic to Portfolio-Website now'
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0a66c2] px-4 py-2 text-xs font-semibold text-white hover:bg-[#08529c] disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {generating ? 'Publishing...' : 'Proceed to Publish'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Article Editor Modal */}
       {editingPost && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
           <form
             onSubmit={handleSavePostEdit}
             className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"

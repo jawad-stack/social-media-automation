@@ -163,6 +163,8 @@ export const api = {
   verifyBlogAutopilotRepo: () =>
     apiRequest('/blog-autopilot/config/verify', { method: 'POST' }),
   listPortfolioBlogs: () => apiRequest('/blog-autopilot/posts'),
+  discoverPortfolioTrends: (body = {}) =>
+    apiRequest('/blog-autopilot/discover-trends', { method: 'POST', body: JSON.stringify(body) }),
   generatePortfolioBlog: (body) =>
     apiRequest('/blog-autopilot/generate', { method: 'POST', body: JSON.stringify(body) }),
   updatePortfolioBlog: (id, body) =>

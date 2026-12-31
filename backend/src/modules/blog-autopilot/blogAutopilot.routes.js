@@ -4,6 +4,7 @@ import { getPrisma } from '../../config/prisma.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { BadRequestError, NotFoundError } from '../../utils/errors.js';
+import { discoverPortfolioBlogTrends } from '../research/research.service.js';
 import {
   generatePortfolioBlogPost,
   getOrCreatePersonalSiteConfig,
@@ -33,10 +34,26 @@ const updateConfigSchema = z.object({
 });
 
 const generateBlogSchema = z.object({
-  topic: z.string().trim().min(3).max(200).optional(),
+  topic: z.preprocess(
+    (value) => {
+      if (typeof value !== 'string') return value;
+      const trimmed = value.trim();
+      return trimmed.length === 0 ? undefined : trimmed;
+    },
+    z.string().min(3).max(200).optional()
+  ),
   scheduledAt: z.string().datetime().nullable().optional(),
   publishNow: z.boolean().optional().default(false),
+  dryRun: z.boolean().optional().default(false),
 });
+
+const discoverTrendsSchema = z
+  .object({
+    topics: z.array(z.string().trim().min(2).max(80)).max(20).optional(),
+    limitPerSource: z.coerce.number().int().min(1).max(15).optional().default(5),
+  })
+  .optional()
+  .default({});
 
 const updatePortfolioPostSchema = z.object({
   title: z.string().trim().min(5).max(160).optional(),
@@ -93,10 +110,32 @@ export function createBlogAutopilotRouter() {
     }
   });
 
+  router.post(
+    '/discover-trends',
+    validate({ body: discoverTrendsSchema }),
+    async (req, res, next) => {
+      try {
+        const { trends, sourceErrors, discoveredAt } = await discoverPortfolioBlogTrends(
+          req.user.id,
+          req.body
+        );
+        res.status(200).json({
+          success: true,
+          data: { trends, sourceErrors, discoveredAt },
+        });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+
   router.post('/generate', validate({ body: generateBlogSchema }), async (req, res, next) => {
     try {
-      const item = await generatePortfolioBlogPost(req.user.id, req.body);
-      res.status(201).json({ success: true, data: { item } });
+      const result = await generatePortfolioBlogPost(req.user.id, req.body);
+      if (req.body.dryRun) {
+        return res.status(200).json({ success: true, data: result });
+      }
+      return res.status(201).json({ success: true, data: { item: result } });
     } catch (error) {
       next(error);
     }
