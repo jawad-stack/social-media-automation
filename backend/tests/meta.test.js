@@ -99,6 +99,20 @@ test('Meta OAuth start and callback connect Facebook Page and linked Instagram B
     scopes: ['pages_manage_posts', 'instagram_content_publish'],
   });
   assert.ok(authUrl.includes('facebook.com/v22.0/dialog/oauth'));
+  assert.ok(new URL(authUrl).searchParams.get('scope').includes('pages_manage_posts'));
+
+  const bizUrl = new URL(
+    buildMetaAuthorizationUrl({
+      appId: 'meta-app-123',
+      redirectUri: 'http://localhost:5000/api/meta/callback',
+      state: 'st-1',
+      scopes: ['pages_manage_posts'],
+      configId: 'cfg_123456',
+    })
+  );
+  assert.equal(bizUrl.searchParams.get('config_id'), 'cfg_123456');
+  assert.equal(bizUrl.searchParams.get('override_default_response_type'), 'true');
+  assert.equal(bizUrl.searchParams.get('scope'), null);
 
   const rawState = 'meta-state-xyz';
   const stateHash = sha256Hex(rawState);

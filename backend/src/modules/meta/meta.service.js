@@ -71,6 +71,7 @@ export function getMetaReadinessStatus(env = getEnv()) {
     publicApiBaseUrl: env.PUBLIC_API_BASE_URL,
     isPublicMediaReady,
     graphVersion: env.META_GRAPH_VERSION,
+    hasLoginConfigId: Boolean(env.META_LOGIN_CONFIG_ID?.trim()),
     scopes: env.metaScopes,
   };
 }
@@ -189,6 +190,7 @@ export async function startMetaOAuth(userId, prisma = getPrisma()) {
     state: rawState,
     scopes: env.metaScopes,
     graphVersion: env.META_GRAPH_VERSION,
+    configId: env.META_LOGIN_CONFIG_ID,
   });
 
   await recordActivity(

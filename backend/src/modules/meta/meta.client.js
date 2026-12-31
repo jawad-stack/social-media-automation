@@ -46,14 +46,28 @@ export function classifyMetaError(statusCode, json = null) {
   });
 }
 
-export function buildMetaAuthorizationUrl({ appId, redirectUri, state, scopes, graphVersion = 'v22.0' }) {
+export function buildMetaAuthorizationUrl({
+  appId,
+  redirectUri,
+  state,
+  scopes = [],
+  graphVersion = 'v22.0',
+  configId = '',
+}) {
   const params = new URLSearchParams({
     client_id: appId,
     redirect_uri: redirectUri,
     state,
-    scope: scopes.join(','),
     response_type: 'code',
   });
+
+  if (configId && String(configId).trim()) {
+    params.set('config_id', String(configId).trim());
+    params.set('override_default_response_type', 'true');
+  } else {
+    params.set('scope', scopes.join(','));
+  }
+
   return `${META_OAUTH_DIALOG}/${graphVersion}/dialog/oauth?${params.toString()}`;
 }
 

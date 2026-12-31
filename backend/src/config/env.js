@@ -39,6 +39,7 @@ const envSchema = z.object({
   META_APP_SECRET: z.string().optional().default(''),
   META_REDIRECT_URI: z.string().optional().default('http://localhost:5000/api/meta/callback'),
   META_GRAPH_VERSION: z.string().default('v22.0'),
+  META_LOGIN_CONFIG_ID: z.string().optional().default(''),
   META_SCOPES: z
     .string()
     .default('pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish'),
