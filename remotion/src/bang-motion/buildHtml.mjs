@@ -494,13 +494,13 @@ html, body {
   position: relative;
   z-index: 4;
   height: 100%;
-  padding: 96px 40px 230px;
+  padding: 132px 40px 270px;
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
-.story-inner { justify-content: flex-start; padding-top: 110px; }
-.hook-inner { align-items: center; text-align: center; padding-top: 110px; }
+.story-inner { justify-content: center; padding-top: 136px; }
+.hook-inner { align-items: center; text-align: center; padding-top: 128px; }
 .hook-orb {
   width: 78px;
   height: 78px;
@@ -747,7 +747,7 @@ html, body {
 .flow-tag { font-size: 11px; font-weight: 900; color: var(--mod-accent); letter-spacing: 0.12em; }
 .flow-row b { font-size: 18px; color: #F8FAFC; }
 .module-foot { margin-top: 12px; text-align: center; font-size: 15px; font-weight: 800; color: var(--mod-accent); }
-.outro-inner { align-items: center; text-align: center; padding: 110px 44px 230px; }
+.outro-inner { align-items: center; text-align: center; padding: 128px 44px 270px; }
 .orbit-rings { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1; }
 .orbit-rings .ring { position: absolute; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent-lit) 28%, transparent); }
 .orbit-rings .r1 { width: 340px; height: 340px; }
@@ -816,7 +816,7 @@ html, body {
   position: absolute;
   left: 32px;
   right: 32px;
-  bottom: 120px;
+  bottom: 192px;
   z-index: 35;
   display: flex;
   justify-content: center;

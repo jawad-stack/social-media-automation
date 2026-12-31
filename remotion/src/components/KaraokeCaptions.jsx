@@ -46,7 +46,7 @@ export const KaraokeCaptions = ({ wordTimings = [], accentColor = '#38BDF8' }) =
         position: 'absolute',
         left: 34,
         right: 34,
-        bottom: 155,
+        bottom: 215,
         display: 'flex',
         flexWrap: 'wrap',
         justifyContent: 'center',

@@ -832,3 +832,21 @@ test('Multi-destination publishContentToDestination and scheduleContentItem fan 
     ['LINKEDIN', 'FACEBOOK', 'INSTAGRAM']
   );
 });
+
+test('Bang Motion and Remotion templates use tightened caption and content vertical spacing', async () => {
+  const { buildBangMotionHtml } = await import('../../remotion/src/bang-motion/buildHtml.mjs');
+  const html = buildBangMotionHtml({
+    brandName: 'Jawad Iqbal',
+    brandType: 'PERSONAL',
+    videoTitle: 'Clean Queue Patterns',
+    segments: [
+      { type: 'hook', start: 0, end: 4, headline: 'Stop losing background jobs' },
+      { type: 'scene', start: 4, end: 10, headline: 'Lock atomically' },
+      { type: 'outro', start: 10, end: 14, headline: 'Follow for more' },
+    ],
+    totalDurationSec: 14,
+  });
+
+  assert.ok(html.includes('bottom: 192px;'));
+  assert.ok(html.includes('.story-inner { justify-content: center; padding-top: 136px; }'));
+});

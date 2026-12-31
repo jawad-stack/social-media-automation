@@ -37,9 +37,18 @@ export function createJobsRouter() {
     }
   });
 
-  router.post('/weekly-generation', async (_req, res, next) => {
+  router.post('/weekly-generation', async (req, res, next) => {
     try {
-      const summary = await runWeeklyContentGenerationJob();
+      const overrideNow = req.body?.now ? new Date(req.body.now) : undefined;
+      if (overrideNow && Number.isNaN(overrideNow.getTime())) {
+        return res.status(400).json({
+          success: false,
+          error: { code: 'INVALID_DATE', message: 'Invalid optional now timestamp' },
+        });
+      }
+      const summary = await runWeeklyContentGenerationJob(
+        overrideNow ? { now: overrideNow } : {}
+      );
       res.status(200).json({ success: true, data: summary });
     } catch (error) {
       next(error);
