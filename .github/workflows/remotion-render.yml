@@ -27,15 +27,21 @@ jobs:
           cache: 'npm'
           cache-dependency-path: remotion/package-lock.json
 
+      - name: Cache Remotion node_modules
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: remotion/node_modules
+          key: remotion-nm-${{ runner.os }}-${{ hashFiles('remotion/package-lock.json') }}
+
       - name: Cache Remotion Chromium browser binary
         uses: actions/cache@v4
         with:
-          path: |
-            remotion/node_modules/.remotion
-            ~/.cache/remotion
+          path: ~/.cache/remotion
           key: remotion-chromium-${{ runner.os }}-${{ hashFiles('remotion/package.json') }}
 
       - name: Install Remotion dependencies
+        if: steps.nm-cache.outputs.cache-hit != 'true'
         working-directory: remotion
         run: npm ci --no-audit --no-fund
 

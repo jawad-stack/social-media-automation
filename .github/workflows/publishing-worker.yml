@@ -2,8 +2,9 @@ name: Publishing Worker
 
 on:
   schedule:
-    # Run every 20 minutes to process due publishing jobs and missed-slot recovery
-    - cron: '*/20 * * * *'
+    # Active publishing hours (08:00-20:59 Asia/Karachi) at exact :00/:30 slots + hourly overnight recovery
+    - cron: '0,30 3-15 * * *'
+    - cron: '0 16-23,0-2 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -13,7 +14,7 @@ concurrency:
 jobs:
   run-publishing-queue:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
       - name: Trigger backend publishing worker
         env:
@@ -25,7 +26,7 @@ jobs:
             exit 1
           fi
           curl --silent --show-error --fail-with-body \
-            --retry 3 --retry-delay 15 --max-time 90 \
+            --retry 2 --retry-delay 10 --max-time 60 \
             -X POST "${BACKEND_URL%/}/api/jobs/run-publishing" \
             -H "X-Worker-Secret: ${WORKER_SECRET}" \
             -H "Content-Type: application/json"
