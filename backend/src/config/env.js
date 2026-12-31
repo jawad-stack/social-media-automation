@@ -42,6 +42,7 @@ const envSchema = z.object({
   META_SCOPES: z
     .string()
     .default('pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish'),
+  PORTFOLIO_GITHUB_TOKEN: z.string().optional().default(''),
   PUBLIC_API_BASE_URL: z.string().optional().default('http://localhost:5000'),
 });
 
@@ -82,6 +83,9 @@ export function parseEnv(sourceEnv = process.env) {
       data.META_APP_ID &&
         data.META_APP_SECRET &&
         !data.META_APP_ID.startsWith('replace-')
+    ),
+    hasPortfolioGithubToken: Boolean(
+      data.PORTFOLIO_GITHUB_TOKEN && !data.PORTFOLIO_GITHUB_TOKEN.startsWith('replace-')
     ),
   };
 }

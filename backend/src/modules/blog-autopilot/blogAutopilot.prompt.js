@@ -1,0 +1,132 @@
+import { z } from 'zod';
+
+export const PORTFOLIO_BLOG_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    slug: {
+      type: 'STRING',
+      description: 'URL-friendly lowercase kebab-case slug (3 to 8 words, letters/numbers/hyphens only)',
+    },
+    title: {
+      type: 'STRING',
+      description: 'Clear, specific engineering article headline (45 to 95 characters)',
+    },
+    description: {
+      type: 'STRING',
+      description: 'Concise SEO meta description (115 to 160 characters)',
+    },
+    category: {
+      type: 'STRING',
+      description: 'Article category such as Full-Stack Engineering, AI Agents, Next.js, or Backend Architecture',
+    },
+    tags: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+      description: '3 to 5 concise technology/topic tags without #',
+    },
+    primaryKeyword: {
+      type: 'STRING',
+      description: 'Main search keyword phrase targeted by the article',
+    },
+    readingTimeMinutes: {
+      type: 'INTEGER',
+      description: 'Estimated reading time in minutes (4 to 9)',
+    },
+    bodyMd: {
+      type: 'STRING',
+      description:
+        'Complete Markdown article body (950 to 1600 words) with clear H2/H3 sections, practical insights, and optional code blocks. Do NOT include H1.',
+    },
+    faq: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          q: { type: 'STRING' },
+          a: { type: 'STRING' },
+        },
+        required: ['q', 'a'],
+      },
+      description: '3 practical FAQ pairs answering common developer questions on the topic',
+    },
+  },
+  required: [
+    'slug',
+    'title',
+    'description',
+    'category',
+    'tags',
+    'primaryKeyword',
+    'readingTimeMinutes',
+    'bodyMd',
+    'faq',
+  ],
+};
+
+export const portfolioBlogGeneratedSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((v) => v.replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100))
+    .refine((v) => v.length >= 4, 'Generated slug must be at least 4 characters'),
+  title: z.string().trim().min(12).max(160),
+  description: z.string().trim().min(60).max(200),
+  category: z.string().trim().min(2).max(60),
+  tags: z.array(z.string().trim().min(1).max(40)).min(2).max(6),
+  primaryKeyword: z.string().trim().min(2).max(100),
+  readingTimeMinutes: z.coerce.number().int().min(2).max(20).default(5),
+  bodyMd: z.string().trim().min(500),
+  faq: z
+    .array(
+      z.object({
+        q: z.string().trim().min(5).max(220),
+        a: z.string().trim().min(10).max(600),
+      })
+    )
+    .min(1)
+    .max(5),
+});
+
+export function buildPortfolioBlogSystemInstruction(config) {
+  return `You are writing technical blog articles for Jawad Iqbal (${config.siteUrl}), a Senior Software Engineer & MERN Stack Developer based in Lahore, Pakistan specializing in React.js, Next.js, TypeScript, Node.js, Express.js, MongoDB, PostgreSQL/Prisma, and applied AI agent workflows.
+
+Voice & editorial guidelines:
+- ${config.toneOfVoice}
+- Write clearly for practicing engineers, engineering leads, and founders.
+- Start directly with a concise 2-sentence direct thesis answering the reader's core question—never start with fluff like "In today's fast-paced world...".
+- Structure the article with practical question-based H2 headings (## ...) and crisp paragraphs, bullet lists, and clean TypeScript/JavaScript code snippets where helpful.
+- Never fabricate benchmarks, fake client case studies, fake employer credentials, or invented metrics.
+- Avoid empty AI clichés ("revolutionize", "game-changer", "delve into", "tapestry", "unlock").
+- Do not include an H1 (# Title) inside bodyMd because the page renders the H1 from the title field.`;
+}
+
+export function buildPortfolioBlogPrompt({
+  config,
+  topic,
+  idea,
+  recentTitles = [],
+  avoidReason = '',
+}) {
+  const researchBlock = idea
+    ? `\nGrounded industry reference (do not copy verbatim; cite as inspiration if relevant):\n- Topic: ${idea.topic}\n- Summary: ${idea.researchSummary || idea.description}\n- Source (${idea.source}): ${idea.sourceUrl || 'N/A'}\n`
+    : '';
+
+  const recentBlock =
+    recentTitles.length > 0
+      ? `\nPreviously published/drafted titles to AVOID repeating:\n- ${recentTitles.slice(0, 15).join('\n- ')}\n`
+      : '';
+
+  const retryNote = avoidReason ? `\nAdjustment required: ${avoidReason}\n` : '';
+
+  return `Write one original, practical technical blog article for ${config.siteName}.
+
+Target topic / focus: ${topic}
+${researchBlock}${recentBlock}${retryNote}
+Requirements:
+- Return valid JSON matching the requested schema.
+- description must be 115–160 characters, written as an engaging search-result summary.
+- bodyMd should be roughly 950–1,500 words in clean Markdown (H2/H3, paragraphs, concise lists, and practical JS/TS/SQL examples where appropriate).
+- Distinguish clearly between established facts from any source reference and practical architectural judgment.
+- End with 3 specific, accurate FAQ items in the faq array.`;
+}

@@ -7,6 +7,7 @@ import { generateCarouselPost, generateGraphicCardPost } from '../media/media.se
 import { discoverTopicsForBrand } from '../research/research.service.js';
 import { computeNextScheduleSlots } from '../scheduler/scheduler.timezone.js';
 import { scheduleContentItem } from '../scheduler/scheduler.service.js';
+import { runWeeklyPortfolioBlogGenerationJob } from '../blog-autopilot/blogAutopilot.service.js';
 
 const WEEKLY_FORMAT_ROTATION = ['CAROUSEL', 'IMAGE', 'TEXT'];
 
@@ -50,6 +51,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
   });
 
   const summary = [];
+  let anyQuotaExhausted = false;
 
   for (const brand of brands) {
     // Respect brand-level auto-schedule start/resume date (e.g., Personal paused until next Sunday)
@@ -212,6 +214,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       } catch (error) {
         if (error instanceof AIQuotaExhaustedError) {
           abortedDueToQuota = true;
+          anyQuotaExhausted = true;
           await recordActivity(
             {
               userId: brand.userId,
@@ -254,7 +257,17 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
     }
   }
 
-  return { brands: summary };
+  let portfolioBlogs = { sites: [] };
+  if (!anyQuotaExhausted && prisma.personalSiteConfig) {
+    try {
+      portfolioBlogs = await runWeeklyPortfolioBlogGenerationJob(deps);
+    } catch (error) {
+      logger.error('Weekly portfolio blog generation failed cleanly', { error: error.message });
+      portfolioBlogs = { error: error.message };
+    }
+  }
+
+  return { brands: summary, portfolioBlogs };
 }
 
 /**

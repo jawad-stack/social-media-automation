@@ -87,6 +87,7 @@ export async function listPublishedPosts({ fields } = {}) {
 
   const posts = await prisma.blogPost.findMany({
     where: {
+      destination: 'PLATFORM',
       status: 'published',
       reviewedBy: { not: null },
     },
@@ -126,6 +127,7 @@ export async function getPublishedPostBySlug(slug) {
   const post = await prisma.blogPost.findFirst({
     where: {
       slug,
+      destination: 'PLATFORM',
       status: 'published',
       reviewedBy: { not: null },
     },

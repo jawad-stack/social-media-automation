@@ -26,6 +26,7 @@ import { createMediaRouter } from './modules/media/media.routes.js';
 import { createMetaRouter } from './modules/meta/meta.routes.js';
 import { createPublicRouter } from './modules/public/public.routes.js';
 import { createSeoRouter } from './modules/seo/seo.routes.js';
+import { createBlogAutopilotRouter } from './modules/blog-autopilot/blogAutopilot.routes.js';
 import { ForbiddenError } from './utils/errors.js';
 
 /**
@@ -91,6 +92,7 @@ export function createApp(deps = {}) {
   app.use('/api/meta', createMetaRouter());
   app.use('/api/public', createPublicRouter());
   app.use('/api/seo', createSeoRouter());
+  app.use('/api/blog-autopilot', createBlogAutopilotRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

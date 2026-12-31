@@ -105,11 +105,13 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  socialAccounts SocialAccount[]
-  brands         Brand[]
-  oauthStates    OAuthState[]
-  activityLogs   ActivityLog[]
-  notifications  Notification[]
+  socialAccounts     SocialAccount[]
+  brands             Brand[]
+  oauthStates        OAuthState[]
+  activityLogs       ActivityLog[]
+  notifications      Notification[]
+  personalSiteConfig PersonalSiteConfig?
+  blogPosts          BlogPost[]
 }
 
 model OAuthState {
@@ -391,23 +393,63 @@ model Author {
 }
 
 model BlogPost {
-  id             Int       @id @default(autoincrement())
-  slug           String    @unique
-  title          String
-  description    String
-  bodyMd         String
-  faq            Json      @default("[]")
-  primaryKeyword String?
-  authorId       Int?
-  status         String    @default("draft")
-  publishedAt    DateTime?
-  updatedAt      DateTime  @updatedAt
-  aiAssisted     Boolean   @default(false)
-  reviewedBy     String?
+  id                Int       @id @default(autoincrement())
+  userId            String?
+  destination       String    @default("PLATFORM")
+  slug              String    @unique
+  title             String
+  description       String
+  bodyMd            String
+  faq               Json      @default("[]")
+  category          String?
+  tags              String[]  @default([])
+  readingTimeMinutes Int      @default(5)
+  primaryKeyword    String?
+  authorId          Int?
+  status            String    @default("draft")
+  scheduledAt       DateTime?
+  publishedAt       DateTime?
+  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime  @default(now())
+  aiAssisted        Boolean   @default(false)
+  reviewedBy        String?
+  externalUrl       String?
+  externalCommitSha String?
+  sourceUrl         String?
+  lastError         String?
+  attempts          Int       @default(0)
 
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   author Author? @relation(fields: [authorId], references: [id], onDelete: SetNull)
 
   @@index([status, publishedAt(sort: Desc)])
+  @@index([destination, status, scheduledAt])
+}
+
+model PersonalSiteConfig {
+  id                   String    @id @default(cuid())
+  userId               String    @unique
+  siteName             String    @default("Jawad Iqbal Engineering Blog")
+  siteUrl              String    @default("https://jawad-iqbal.vercel.app")
+  githubOwner          String    @default("jawad-stack")
+  githubRepo           String    @default("Portfolio-Website")
+  githubBranch         String    @default("master")
+  postsFilePath        String    @default("src/data/blog/posts.json")
+  githubTokenEncrypted String?
+  toneOfVoice          String    @default("Authentic, practical, senior full-stack software engineer sharing real-world production lessons without hype.")
+  topics               String[]  @default(["React.js & Next.js Performance", "Node.js & Express Architecture", "TypeScript & Full-Stack Patterns", "PostgreSQL, Prisma & MongoDB", "AI Agents, LangGraph & Gemini Workflows", "Web Performance & Technical SEO"])
+  postsPerWeek         Int       @default(2)
+  postingDays          Int[]     @default([2, 6])
+  postingTime          String    @default("10:00")
+  timezone             String    @default("Asia/Karachi")
+  autoPublish          Boolean   @default(true)
+  isEnabled            Boolean   @default(true)
+  lastGeneratedAt      DateTime?
+  lastPublishedAt      DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model ComparisonPage {

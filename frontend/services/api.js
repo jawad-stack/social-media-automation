@@ -155,4 +155,22 @@ export const api = {
     apiRequest('/seo/drafts', { method: 'POST', body: JSON.stringify(body) }),
   updateSeoPost: (id, body) =>
     apiRequest(`/seo/posts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+
+  // Personal Website Blog Autopilot (Portfolio-Website)
+  getBlogAutopilotConfig: () => apiRequest('/blog-autopilot/config'),
+  updateBlogAutopilotConfig: (body) =>
+    apiRequest('/blog-autopilot/config', { method: 'PATCH', body: JSON.stringify(body) }),
+  verifyBlogAutopilotRepo: () =>
+    apiRequest('/blog-autopilot/config/verify', { method: 'POST' }),
+  listPortfolioBlogs: () => apiRequest('/blog-autopilot/posts'),
+  generatePortfolioBlog: (body) =>
+    apiRequest('/blog-autopilot/generate', { method: 'POST', body: JSON.stringify(body) }),
+  updatePortfolioBlog: (id, body) =>
+    apiRequest(`/blog-autopilot/posts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  publishPortfolioBlogNow: (id) =>
+    apiRequest(`/blog-autopilot/posts/${id}/publish`, { method: 'POST' }),
+  deletePortfolioBlog: (id) =>
+    apiRequest(`/blog-autopilot/posts/${id}`, { method: 'DELETE' }),
+  runDuePortfolioBlogs: () =>
+    apiRequest('/blog-autopilot/run-due', { method: 'POST' }),
 };
