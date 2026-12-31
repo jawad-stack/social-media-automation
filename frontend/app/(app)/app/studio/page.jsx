@@ -282,11 +282,13 @@ function StudioInner() {
         setBanner({
           type: 'success',
           text: res.rendering
-            ? res.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-              ? 'Storyboard ready! Rendering Bang Motion GSAP Video via GitHub Actions (~1–3 min depending on length)...'
-              : res.renderEngine === 'REMOTION_GH_ACTIONS'
-                ? 'Storyboard ready! Rendering studio-grade Remotion Video via GitHub Actions (~1–3 min depending on length)...'
-                : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
+            ? res.renderEngine === 'CARTOON_3D_GH_ACTIONS'
+              ? 'Storyboard ready! Rendering Cartoon 3D Diorama (Three.js 3D world + paper-cutout characters) via GitHub Actions (~1–3 min)...'
+              : res.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+                ? 'Storyboard ready! Rendering Bang Motion GSAP Video via GitHub Actions (~1–3 min depending on length)...'
+                : res.renderEngine === 'REMOTION_GH_ACTIONS'
+                  ? 'Storyboard ready! Rendering studio-grade Remotion Video via GitHub Actions (~1–3 min depending on length)...'
+                  : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
             : 'Generated 100% Free AI Video (MP4 + voiceover) and accompanying caption.',
         });
       } else {
@@ -349,11 +351,13 @@ function StudioInner() {
         setBanner({
           type: 'success',
           text: res.rendering
-            ? res.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-              ? 'Storyboard ready! Rendering Bang Motion GSAP Video via GitHub Actions (~1–3 min depending on length)...'
-              : res.renderEngine === 'REMOTION_GH_ACTIONS'
-                ? 'Storyboard ready! Rendering studio-grade Remotion Video via GitHub Actions (~1–3 min depending on length)...'
-                : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
+            ? res.renderEngine === 'CARTOON_3D_GH_ACTIONS'
+              ? 'Storyboard ready! Rendering Cartoon 3D Diorama (Three.js 3D world + paper-cutout characters) via GitHub Actions (~1–3 min)...'
+              : res.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+                ? 'Storyboard ready! Rendering Bang Motion GSAP Video via GitHub Actions (~1–3 min depending on length)...'
+                : res.renderEngine === 'REMOTION_GH_ACTIONS'
+                  ? 'Storyboard ready! Rendering studio-grade Remotion Video via GitHub Actions (~1–3 min depending on length)...'
+                  : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
             : 'Generated 100% Free AI Video (MP4 + voiceover) and accompanying caption.',
         });
       } else {
@@ -765,6 +769,7 @@ function StudioInner() {
                       >
                         <option value="REMOTION">Remotion (Karaoke Reel)</option>
                         <option value="BANG_MOTION">Bang Motion (Cinematic GSAP)</option>
+                        <option value="CARTOON_3D">Cartoon 3D Diorama (3D World + Characters)</option>
                       </select>
                     </div>
                     <div className="w-44">
@@ -908,18 +913,22 @@ function StudioInner() {
                     <div className="flex flex-col items-center justify-center rounded-lg border border-blue-200 bg-slate-950 px-6 py-12 text-center text-white">
                       <div className="mb-3 h-7 w-7 animate-spin rounded-full border-2 border-sky-400 border-t-transparent" />
                       <p className="text-sm font-semibold text-sky-300">
-                        {asset.slideData?.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-                          ? 'Rendering Bang Motion GSAP Reel (GitHub Actions 7 GB Runner)...'
-                          : asset.slideData?.renderEngine === 'REMOTION_GH_ACTIONS'
-                            ? 'Rendering Remotion HD Reel (GitHub Actions 7 GB Runner)...'
-                            : 'Rendering Motion AI Video + Voiceover...'}
+                        {asset.slideData?.renderEngine === 'CARTOON_3D_GH_ACTIONS'
+                          ? 'Rendering Cartoon 3D Diorama (Three.js 3D World + 2D Cutouts)...'
+                          : asset.slideData?.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+                            ? 'Rendering Bang Motion GSAP Reel (GitHub Actions 7 GB Runner)...'
+                            : asset.slideData?.renderEngine === 'REMOTION_GH_ACTIONS'
+                              ? 'Rendering Remotion HD Reel (GitHub Actions 7 GB Runner)...'
+                              : 'Rendering Motion AI Video + Voiceover...'}
                       </p>
                       <p className="mt-1 max-w-md text-xs text-slate-400">
-                        {asset.slideData?.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-                          ? 'Choreographing continuous camera rig, 3D glass perspective cards, SVG blur entrances, word-synced captions & beat. Short reels take ~1 min; 2–4 min videos take ~3–7 min.'
-                          : asset.slideData?.renderEngine === 'REMOTION_GH_ACTIONS'
-                            ? 'Compiling animated 3D UI scenes, millisecond-synced karaoke captions, electronic beat, and SFX cleanly. Short reels take ~1 min; 2–4 min videos take ~3–7 min.'
-                            : 'Building animated camera zoom, code/architecture stage graphics, and AI voiceover cleanly in the background. Preview will load automatically.'}
+                        {asset.slideData?.renderEngine === 'CARTOON_3D_GH_ACTIONS'
+                          ? 'Building sunlit 3D Three.js diorama courtyard, expressive paper-cutout characters, 3D hero props & synced captions.'
+                          : asset.slideData?.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+                            ? 'Choreographing continuous camera rig, 3D glass perspective cards, SVG blur entrances, word-synced captions & beat. Short reels take ~1 min; 2–4 min videos take ~3–7 min.'
+                            : asset.slideData?.renderEngine === 'REMOTION_GH_ACTIONS'
+                              ? 'Compiling animated 3D UI scenes, millisecond-synced karaoke captions, electronic beat, and SFX cleanly. Short reels take ~1 min; 2–4 min videos take ~3–7 min.'
+                              : 'Building animated camera zoom, code/architecture stage graphics, and AI voiceover cleanly in the background. Preview will load automatically.'}
                       </p>
                       <div className="mt-3 flex items-center gap-3">
                         <span className="text-[11px] font-medium text-slate-400">
@@ -964,13 +973,16 @@ function StudioInner() {
                         {asset.slideData.aspectRatio || '9:16'}
                       </span>
                       <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">
-                        {asset.slideData?.renderEngine === 'BANG_MOTION_GH_ACTIONS' ||
-                        asset.slideData?.preferredEngine === 'BANG_MOTION'
-                          ? 'Bang Motion GSAP'
-                          : asset.slideData?.renderEngine === 'REMOTION_GH_ACTIONS' ||
-                              asset.slideData?.preferredEngine === 'REMOTION'
-                            ? 'Remotion Reel'
-                            : 'Animated Storytelling Mode'}
+                        {asset.slideData?.renderEngine === 'CARTOON_3D_GH_ACTIONS' ||
+                        asset.slideData?.preferredEngine === 'CARTOON_3D'
+                          ? 'Cartoon 3D Diorama'
+                          : asset.slideData?.renderEngine === 'BANG_MOTION_GH_ACTIONS' ||
+                              asset.slideData?.preferredEngine === 'BANG_MOTION'
+                            ? 'Bang Motion GSAP'
+                            : asset.slideData?.renderEngine === 'REMOTION_GH_ACTIONS' ||
+                                asset.slideData?.preferredEngine === 'REMOTION'
+                              ? 'Remotion Reel'
+                              : 'Animated Storytelling Mode'}
                       </span>
                       <span className="text-slate-500">
                         Includes kinetic animations, word-synced captions, synth beat &amp; SFX.

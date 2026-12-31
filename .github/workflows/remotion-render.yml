@@ -70,17 +70,21 @@ jobs:
             fs.writeFileSync('/tmp/reel-input.json', JSON.stringify(parsed.data));
           "
 
-      - name: Render 9:16 Reel (Remotion or Bang Motion)
+      - name: Render Video (Remotion, Bang Motion, or Cartoon 3D)
         id: render
         working-directory: remotion
         run: |
           ENGINE=$(node -e "
             const fs = require('node:fs');
             const parsed = JSON.parse(fs.readFileSync('/tmp/reel-input.json', 'utf8'));
-            console.log(parsed.renderEngine === 'BANG_MOTION' ? 'BANG_MOTION' : 'REMOTION');
+            if (parsed.renderEngine === 'CARTOON_3D') console.log('CARTOON_3D');
+            else if (parsed.renderEngine === 'BANG_MOTION') console.log('BANG_MOTION');
+            else console.log('REMOTION');
           ")
-          echo "Rendering short video reel with engine: ${ENGINE}"
-          if [ "$ENGINE" = "BANG_MOTION" ]; then
+          echo "Rendering video with engine: ${ENGINE}"
+          if [ "$ENGINE" = "CARTOON_3D" ]; then
+            node scripts/render-cartoon-3d.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
+          elif [ "$ENGINE" = "BANG_MOTION" ]; then
             node scripts/render-bang-motion.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
           else
             node scripts/render-reel.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
@@ -114,7 +118,9 @@ jobs:
               } catch {}
             }
             const parsed = JSON.parse(fs.readFileSync('/tmp/reel-input.json', 'utf8'));
-            console.log(parsed.renderEngine === 'BANG_MOTION' ? 'BANG_MOTION_GH_ACTIONS' : 'REMOTION_GH_ACTIONS');
+            if (parsed.renderEngine === 'CARTOON_3D') console.log('CARTOON_3D_GH_ACTIONS');
+            else if (parsed.renderEngine === 'BANG_MOTION') console.log('BANG_MOTION_GH_ACTIONS');
+            else console.log('REMOTION_GH_ACTIONS');
           ")
           curl --silent --show-error --fail-with-body \
             --retry 3 --retry-delay 10 --max-time 240 \

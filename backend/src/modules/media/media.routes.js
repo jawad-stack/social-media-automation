@@ -39,7 +39,7 @@ const videoSchema = z.object({
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
   enableTts: z.boolean().optional().default(true),
-  renderEngine: z.enum(['REMOTION', 'BANG_MOTION']).optional().default('REMOTION'),
+  renderEngine: z.enum(['REMOTION', 'BANG_MOTION', 'CARTOON_3D']).optional().default('REMOTION'),
   async: z.boolean().optional().default(false),
 });
 

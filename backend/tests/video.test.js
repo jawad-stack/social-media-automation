@@ -850,3 +850,134 @@ test('Bang Motion and Remotion templates use tightened caption and content verti
   assert.ok(html.includes('bottom: 192px;'));
   assert.ok(html.includes('.story-inner { justify-content: center; padding-top: 136px; }'));
 });
+
+test('CARTOON_3D renderEngine propagates through generateShortVideoPost, payload, callback, and Three.js HTML', async () => {
+  const {
+    generateShortVideoPost,
+    getVideoJobPayload,
+    completeVideoRenderCallback,
+  } = await import('../src/modules/media/media.service.js');
+  const { buildCartoon3dHtml } = await import('../../remotion/src/cartoon-3d/buildCartoonHtml.mjs');
+
+  let updatedSlideData = null;
+  const mockContent = {
+    id: 'cnt-c3d-1',
+    brandId: 'b-c3d-1',
+    brand: {
+      id: 'b-c3d-1',
+      userId: 'u-1',
+      name: 'Personal LinkedIn',
+      description: 'AI Systems Engineer',
+      brandType: 'PERSONAL',
+    },
+  };
+  let mockAsset = {
+    id: 'med-c3d-1',
+    contentId: 'cnt-c3d-1',
+    assetType: 'SHORT_VIDEO_MP4',
+    title: 'Cartoon 3D Diorama',
+    fileName: 'cartoon-3d.mp4',
+    mimeType: 'video/mp4',
+    sizeBytes: 0,
+    slideData: {},
+  };
+
+  const mockPrisma = {
+    brand: { findFirst: async () => mockContent.brand },
+    content: {
+      create: async ({ data }) => ({ ...mockContent, ...data }),
+      findFirst: async () => ({ ...mockContent, mediaAsset: mockAsset }),
+      findMany: async () => [],
+    },
+    mediaAsset: {
+      create: async ({ data }) => {
+        mockAsset = { ...mockAsset, ...data };
+        return mockAsset;
+      },
+      update: async ({ data }) => {
+        mockAsset = { ...mockAsset, ...data };
+        updatedSlideData = mockAsset.slideData;
+        return mockAsset;
+      },
+      findFirst: async () => ({ ...mockAsset, content: mockContent }),
+    },
+    activityLog: { create: async () => ({}) },
+    socialAccount: { findFirst: async () => null },
+    $transaction: async (fn) => fn(mockPrisma),
+  };
+
+  const fakeAiClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          title: '3D Queues Story',
+          hook: 'Why async queues save APIs.',
+          body: 'Move heavy video renders to background workers cleanly so API handlers return immediately with 202 Accepted.',
+          hashtags: ['#Nodejs'],
+          contentPillar: 'Backend Architecture',
+          eyebrow: '3D STORY',
+          videoTitle: 'Queues beat sync handlers',
+          highlightPhrase: 'sync handlers',
+          subtitle: 'Paper cutouts in a 3D world',
+          hookVoiceover: 'Why queues beat synchronous handlers.',
+          scenes: [
+            {
+              badge: 'THE PAIN',
+              headline: 'Server timeouts',
+              keyPoint: 'Long requests block workers',
+              visualTheme: 'PROBLEM_CHAOS',
+              voiceover: 'Blocking HTTP handlers stall users.',
+            },
+          ],
+          outroCta: 'Follow for more',
+          outroVoiceover: 'Follow for more.',
+          reasoning: 'Cartoon 3D dispatch check.',
+        }),
+      }),
+    },
+  };
+
+  const res = await generateShortVideoPost(
+    'u-1',
+    {
+      brandId: 'b-c3d-1',
+      topic: 'Async Queue Diorama',
+      targetDurationSec: 30,
+      renderEngine: 'CARTOON_3D',
+      async: true,
+    },
+    {
+      prisma: mockPrisma,
+      aiClient: fakeAiClient,
+      githubToken: 'ghp_test_token',
+      env: { GITHUB_REPO: 'test/repo' },
+      fetchImpl: async () => new Response(null, { status: 204 }),
+    }
+  );
+
+  assert.equal(res.rendering, true);
+  assert.equal(res.renderEngine, 'CARTOON_3D_GH_ACTIONS');
+  assert.equal(updatedSlideData.preferredEngine, 'CARTOON_3D');
+
+  const payload = await getVideoJobPayload('cnt-c3d-1', mockPrisma);
+  assert.equal(payload.renderEngine, 'CARTOON_3D');
+
+  const mp4Buf = Buffer.concat([Buffer.from('00000018ftypmp42'), Buffer.alloc(4096, 3)]);
+  const done = await completeVideoRenderCallback(
+    'cnt-c3d-1',
+    mp4Buf,
+    { durationSec: 28, renderEngine: 'CARTOON_3D_GH_ACTIONS' },
+    mockPrisma
+  );
+  assert.equal(done.slideData.renderStatus, 'READY');
+  assert.equal(done.slideData.renderEngine, 'CARTOON_3D_GH_ACTIONS');
+
+  const html = buildCartoon3dHtml({
+    brandName: 'Jawad Iqbal',
+    videoTitle: '3D Queue Story',
+    segments: [{ type: 'hook', start: 0, end: 5, duration: 5, headline: 'Queues win' }],
+    totalDurationSec: 15,
+  });
+  assert.ok(html.includes('createCutoutCharacter'));
+  assert.ok(html.includes('window.CARTOON3D'));
+});

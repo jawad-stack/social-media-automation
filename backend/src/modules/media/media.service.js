@@ -371,6 +371,13 @@ export async function generateShortVideoPost(
     targetDurationSec,
     aspectRatio: normalizedAspectRatio,
   };
+  const normalizedPreferredEngine =
+    renderEngine === 'CARTOON_3D'
+      ? 'CARTOON_3D'
+      : renderEngine === 'BANG_MOTION'
+        ? 'BANG_MOTION'
+        : 'REMOTION';
+
   const slideDataBase = {
     eyebrow: video.eyebrow,
     videoTitle: video.videoTitle,
@@ -381,7 +388,7 @@ export async function generateShortVideoPost(
     outroCta: video.outroCta,
     outroVoiceover: video.outroVoiceover,
     enableTts,
-    preferredEngine: renderEngine === 'BANG_MOTION' ? 'BANG_MOTION' : 'REMOTION',
+    preferredEngine: normalizedPreferredEngine,
     aspectRatio: normalizedAspectRatio,
     targetDurationSec,
     estimatedDurationSec: targetDurationSec,
@@ -443,9 +450,11 @@ export async function generateShortVideoPost(
       );
       if (dispatchResult.dispatched) {
         const callbackEngine =
-          slideDataBase.preferredEngine === 'BANG_MOTION'
-            ? 'BANG_MOTION_GH_ACTIONS'
-            : 'REMOTION_GH_ACTIONS';
+          slideDataBase.preferredEngine === 'CARTOON_3D'
+            ? 'CARTOON_3D_GH_ACTIONS'
+            : slideDataBase.preferredEngine === 'BANG_MOTION'
+              ? 'BANG_MOTION_GH_ACTIONS'
+              : 'REMOTION_GH_ACTIONS';
         const updatedAsset = await prisma.mediaAsset.update({
           where: { id: created.asset.id },
           data: {
@@ -913,10 +922,13 @@ export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
     targetDurationSec: slideData.targetDurationSec || 45,
     enableTts: slideData.enableTts !== false,
     renderEngine:
-      slideData.preferredEngine === 'BANG_MOTION' ||
-      slideData.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-        ? 'BANG_MOTION'
-        : 'REMOTION',
+      slideData.preferredEngine === 'CARTOON_3D' ||
+      slideData.renderEngine === 'CARTOON_3D_GH_ACTIONS'
+        ? 'CARTOON_3D'
+        : slideData.preferredEngine === 'BANG_MOTION' ||
+            slideData.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+          ? 'BANG_MOTION'
+          : 'REMOTION',
   };
 }
 
