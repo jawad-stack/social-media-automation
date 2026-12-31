@@ -100,6 +100,23 @@ test('TikTok OAuth PKCE start and callback connect creator account cleanly', asy
   assert.equal(cb.account.platform, 'TIKTOK');
   assert.equal(cb.account.accountName, '@jawadiqbal362');
   assert.equal(cb.account.publishingEnabled, true);
+
+  // Verify real client omits `username` (which requires user.info.profile) unless explicitly granted
+  let requestedFields = '';
+  const basicClient = createTikTokClient({
+    fetchImpl: async (url) => {
+      requestedFields = new URL(url).searchParams.get('fields') || '';
+      return new Response(
+        JSON.stringify({
+          error: { code: 'ok' },
+          data: { user: { open_id: 'o1', display_name: 'Jawad' } },
+        }),
+        { status: 200 }
+      );
+    },
+  });
+  await basicClient.getUserInfo({ accessToken: 'tok', scopes: ['user.info.basic'] });
+  assert.equal(requestedFields, 'open_id,union_id,avatar_url,display_name');
 });
 
 test('TikTok client publishes video MP4 via FILE_UPLOAD with creator privacy fallback and auto token refresh', async () => {

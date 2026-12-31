@@ -191,9 +191,13 @@ export function createTikTokClient({ fetchImpl = fetch } = {}) {
       );
     },
 
-    async getUserInfo({ accessToken }) {
+    async getUserInfo({ accessToken, scopes = [] }) {
+      const hasProfileScope = Array.isArray(scopes) && scopes.includes('user.info.profile');
+      const fields = hasProfileScope
+        ? 'open_id,union_id,avatar_url,display_name,username'
+        : 'open_id,union_id,avatar_url,display_name';
       const url = new URL(`${TIKTOK_API_BASE}/user/info/`);
-      url.searchParams.set('fields', 'open_id,union_id,avatar_url,display_name,username');
+      url.searchParams.set('fields', fields);
       const res = await fetchImpl(url.toString(), {
         method: 'GET',
         headers: { Authorization: `Bearer ${accessToken}` },

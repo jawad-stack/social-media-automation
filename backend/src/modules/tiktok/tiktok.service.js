@@ -236,7 +236,11 @@ export async function handleTikTokCallback(
   });
 
   const accessToken = tokenRes.access_token;
-  const userInfo = await client.getUserInfo({ accessToken });
+  const scopes = String(tokenRes.scope || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const userInfo = await client.getUserInfo({ accessToken, scopes });
   const creatorInfo = await client.queryCreatorInfo({ accessToken });
 
   const openId = tokenRes.open_id || userInfo.open_id;
@@ -246,11 +250,6 @@ export async function handleTikTokCallback(
       category: 'TRANSIENT',
     });
   }
-
-  const scopes = String(tokenRes.scope || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
 
   const cap = buildCapabilitySummary(scopes, creatorInfo, env.TIKTOK_POST_MODE);
   const displayName = userInfo.username
@@ -339,7 +338,7 @@ export async function validateTikTokAccountConnection(userId, accountId, deps = 
 
   try {
     const accessToken = await getUsableTikTokAccessToken(account, { prisma, tiktokClient: client });
-    const userInfo = await client.getUserInfo({ accessToken });
+    const userInfo = await client.getUserInfo({ accessToken, scopes: account.permissions || [] });
     const creatorInfo = await client.queryCreatorInfo({ accessToken });
     const cap = buildCapabilitySummary(account.permissions || [], creatorInfo, env.TIKTOK_POST_MODE);
 
