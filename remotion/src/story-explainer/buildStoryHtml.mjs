@@ -786,6 +786,60 @@ html, body {
       return;
     }
 
+    if (seg.mode === 'BANG_CARD') {
+      const th = DATA.themeTokens || { bg: '#090D16', surface: '#111827', accent: '#38BDF8', highlight: '#FACC15', textPrimary: '#F8FAFC' };
+      el.classList.add('bg-blueprint');
+      const particles = Array.from({ length: 14 }, (_, pi) => {
+        const px = ((pi * 173) % 90) + 5;
+        const py = ((pi * 97) % 80) + 10;
+        const ps = 4 + (pi % 4) * 2;
+        return '<div class="bk-dot" style="position:absolute;left:' + px + '%;top:' + py + '%;width:' + ps + 'px;height:' + ps + 'px;border-radius:50%;background:' + th.accent + ';opacity:0.45;"></div>';
+      }).join('');
+      el.innerHTML =
+        particles +
+        '<div style="position:relative;z-index:2;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:' + (L ? '32px 60px 100px' : '72px 36px 260px') + ';">' +
+          '<div class="bk-card" style="width:100%;max-width:' + (L ? 680 : 620) + 'px;background:rgba(15,23,42,0.9);border:2.5px solid ' + th.accent + ';border-radius:24px;padding:' + (L ? '28px 34px' : '34px 28px') + ';box-shadow:0 28px 70px rgba(0,0,0,0.6), 0 0 36px rgba(56,189,248,0.18);">' +
+            '<div style="font-family:monospace;font-size:15px;font-weight:900;letter-spacing:0.14em;color:' + th.accent + ';">' + esc(seg.eyebrow) + '</div>' +
+            '<div class="ed-head ed-head-light" style="margin-top:12px;font-size:' + (L ? 42 : 48) + 'px;">' +
+              highlightHeadline(seg.headline, seg.highlight, 'hl-yellow') +
+            '</div>' +
+            (seg.subtext ? '<p style="margin-top:14px;font-size:21px;line-height:1.4;color:#CBD5E1;font-weight:600;">' + esc(seg.subtext) + '</p>' : '') +
+            (seg.stat ? '<div style="margin-top:20px;display:inline-block;padding:10px 18px;border-radius:10px;background:#FACC15;color:#111827;font-family:monospace;font-size:20px;font-weight:900;">' + esc(seg.stat) + '</div>' : '') +
+          '</div>' +
+        '</div>';
+      host.appendChild(el);
+      masterTl.set(el, { opacity: 1 }, t0);
+      masterTl.fromTo(el.querySelector('.bk-card'), { y: 42, scale: 0.9, rotationX: 12, opacity: 0 }, { y: 0, scale: 1, rotationX: 0, opacity: 1, duration: 0.48, ease: 'back.out(1.7)' }, t0 + 0.08);
+      masterTl.to(el.querySelectorAll('.bk-dot'), { y: -26, opacity: 0.85, duration: dur, stagger: 0.04, ease: 'none' }, t0);
+      masterTl.set(el, { opacity: 0 }, t0 + dur);
+      return;
+    }
+
+    if (seg.mode === 'CHARACTER_STAGE') {
+      el.classList.add('bg-cream-grid');
+      el.innerHTML =
+        '<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:' + (L ? '28px 54px 96px' : '78px 36px 268px') + ';">' +
+          '<div class="cs-head ed-head ed-head-dark" style="font-size:' + (L ? 42 : 48) + 'px;">' +
+            highlightHeadline(seg.headline, seg.highlight, 'hl-red') +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;align-items:center;gap:18px;">' +
+            '<div class="ch-bubble" style="max-width:580px;background:#FFF;border:4px solid #1E1B18;border-radius:20px;padding:18px 24px;font-size:22px;font-weight:800;color:#1E1B18;box-shadow:0 8px 0 #1E1B18;">' + esc(seg.subtext || seg.stat || seg.headline) + '</div>' +
+            '<div style="display:flex;align-items:flex-end;gap:28px;">' +
+              '<div class="ch-left" style="width:155px;height:175px;">' + characterBustSvg('shocked') + '</div>' +
+              '<div class="ch-right" style="width:155px;height:175px;">' + characterBustSvg('happy') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="height:8px;"></div>' +
+        '</div>';
+      host.appendChild(el);
+      masterTl.set(el, { opacity: 1 }, t0);
+      masterTl.fromTo(el.querySelector('.ch-bubble'), { scale: 0.7, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.38, ease: 'back.out(2)' }, t0 + 0.1);
+      masterTl.fromTo(el.querySelector('.ch-left'), { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: 'back.out(1.6)' }, t0 + 0.2);
+      masterTl.fromTo(el.querySelector('.ch-right'), { x: 40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.42, ease: 'back.out(1.6)' }, t0 + 0.35);
+      masterTl.set(el, { opacity: 0 }, t0 + dur);
+      return;
+    }
+
     // INTERACTIVE_CTA (Rotating crimson-magenta sunburst + debate prompt)
     el.classList.add('bg-sunburst');
     el.innerHTML =

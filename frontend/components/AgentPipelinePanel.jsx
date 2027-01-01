@@ -171,6 +171,16 @@ export default function AgentPipelinePanel({ agentTrace, onRerunStep, busy }) {
                   {step.id === 'art_director' && step.output && (
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
+                        {step.output.chosenEngine && (
+                          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                            Engine: {step.output.chosenEngine}
+                          </span>
+                        )}
+                        {step.output.targetVisualCount && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                            Custom Visuals: {step.output.targetVisualCount}
+                          </span>
+                        )}
                         <span className="font-semibold text-slate-900">
                           {step.output.themeName} ({step.output.themeId})
                         </span>

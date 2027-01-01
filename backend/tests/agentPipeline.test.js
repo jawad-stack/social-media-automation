@@ -17,7 +17,9 @@ resetEnvCache();
 
 const { sanitizeCustomSvg } = await import('../src/modules/agent-pipeline/svgSanitizer.js');
 const { resolveVisualTheme } = await import('../src/modules/agent-pipeline/themes.js');
-const { buildFallbackMetaphorSvg } = await import('../src/modules/agent-pipeline/directorManager.js');
+const { buildFallbackMetaphorSvg, computeVisualBudget } = await import(
+  '../src/modules/agent-pipeline/directorManager.js'
+);
 const { renderGraphicCardPngBuffer } = await import('../src/modules/media/media.renderer.js');
 const { buildStoryExplainerHtml } = await import(
   '../../remotion/src/story-explainer/buildStoryHtml.mjs'
@@ -227,6 +229,8 @@ test('Agentic VIDEO funnel executes Manager anti-repeat, Critic cycle revision, 
           return {
             text: JSON.stringify({
               themeId: 'DARK_BLUEPRINT', // banned! Director/ArtDirector enforces rotation
+              chosenEngine: artCalls >= 3 ? 'CARTOON_3D' : 'HYBRID_STORY',
+              recommendedVisualCount: 2,
               visualRationale: 'High contrast cafe diagram',
               typographyVibe: 'Bold Editorial',
               sceneDirections: [
@@ -318,11 +322,11 @@ test('Agentic VIDEO funnel executes Manager anti-repeat, Critic cycle revision, 
   assert.equal(storedAsset.slideData.agentIllustrations.length, 2);
   assert.ok(storedAsset.slideData.agentIllustrations[0].svgMarkup.includes('Cafe') || storedAsset.slideData.agentIllustrations[0].conceptTitle === 'Cafe Counter Ticket');
 
-  // Test rerunContentAgentStep starting from story_concept preserves novelty_scout step!
-  const rerunRes = await rerunContentAgentStep(
+  // Test rerunContentAgentStep starting from art_director (mid-pipeline!) with language='UR' preserves title/scenes/body & switches engine + voice language!
+  const rerunArt = await rerunContentAgentStep(
     'u-1',
     'cnt-ag-1',
-    { stepId: 'story_concept', instruction: 'Use airport boarding gate analogy', async: true },
+    { stepId: 'art_director', instruction: 'Switch to Cartoon 3D', language: 'UR', async: true },
     {
       prisma: mockPrisma,
       aiClient: fakeAiClient,
@@ -334,11 +338,16 @@ test('Agentic VIDEO funnel executes Manager anti-repeat, Critic cycle revision, 
     }
   );
 
-  assert.equal(rerunRes.generating, true);
-  await rerunRes.pipelinePromise;
+  assert.equal(rerunArt.generating, true);
+  await rerunArt.pipelinePromise;
   const noveltyStep = storedContent.agentTrace.steps.find((s) => s.id === 'novelty_scout');
   assert.equal(noveltyStep.status, 'DONE');
   assert.equal(storedContent.agentTrace.status, 'DONE');
+  assert.equal(storedContent.language, 'UR');
+  assert.equal(storedAsset.slideData.language, 'UR');
+  assert.equal(storedAsset.slideData.preferredEngine, 'CARTOON_3D');
+  assert.equal(storedContent.title, 'Why Order Tickets Save Slow APIs');
+  assert.equal(storedAsset.slideData.scenes.length, 2);
 
   // Verify rerun route auth
   const app = createApp({ checkDb: async () => true });
@@ -346,6 +355,29 @@ test('Agentic VIDEO funnel executes Manager anti-repeat, Critic cycle revision, 
     .post('/api/content/cnt-ag-1/rerun-agent-step')
     .send({ stepId: 'story_concept' });
   assert.equal(unauthRerun.statusCode, 401);
+});
+
+test('computeVisualBudget enforces <=30s (1-2), 31-60s (2), and >60s Manager range, and buildStoryExplainerHtml supports BANG_CARD & CHARACTER_STAGE', () => {
+  const shortUnder30 = computeVisualBudget(25);
+  assert.ok(shortUnder30.target >= 1 && shortUnder30.target <= 2);
+
+  const mid45 = computeVisualBudget(45);
+  assert.equal(mid45.target, 2);
+
+  const long150 = computeVisualBudget(150);
+  assert.ok(long150.target >= 3 && long150.target <= 5);
+
+  const hybridHtml = buildStoryExplainerHtml({
+    brandName: 'Jawad Iqbal',
+    videoTitle: 'Hybrid Mix Test',
+    segments: [
+      { type: 'scene', storyMode: 'BANG_CARD', start: 0, end: 4, duration: 4, headline: 'Fast Bang Card', visualCodeOrStat: '202 OK' },
+      { type: 'scene', storyMode: 'CHARACTER_STAGE', start: 4, end: 8, duration: 4, headline: 'Cartoon Reaction', subtext: 'Why did it stall?' },
+    ],
+    totalDurationSec: 8,
+  });
+  assert.ok(hybridHtml.includes('BANG_CARD'));
+  assert.ok(hybridHtml.includes('CHARACTER_STAGE'));
 });
 
 test('Agentic TEXT & GRAPHIC formats populate agentTrace, enforce zero-URL rule on Facebook, and render themed custom SVG PNG', async () => {
@@ -424,6 +456,8 @@ test('Agentic TEXT & GRAPHIC formats populate agentTrace, enforce zero-URL rule 
           return {
             text: JSON.stringify({
               themeId: 'SWISS_EDITORIAL',
+              chosenEngine: 'STORY_EXPLAINER',
+              recommendedVisualCount: 1,
               visualRationale: 'Clean light editorial contrast',
               typographyVibe: 'Bold Swiss',
               sceneDirections: [
@@ -524,4 +558,14 @@ test('Agentic TEXT & GRAPHIC formats populate agentTrace, enforce zero-URL rule 
   assert.ok(savedAsset.sizeBytes > 15000);
   assert.equal(savedAsset.binaryData.subarray(1, 4).toString('ascii'), 'PNG');
   assert.equal(graphicRes.item.mediaAsset.slideData.theme.id, 'SWISS_EDITORIAL');
+
+  // Also test rerunContentAgentStep from custom_illustrator on GRAPHIC (verifies card hydration works cleanly)
+  const rerunGraphic = await rerunContentAgentStep(
+    'u-1',
+    'cnt-m-1',
+    { stepId: 'custom_illustrator', instruction: 'Keep sticky note sharp', async: false },
+    { prisma: mockPrisma, aiClient }
+  );
+  assert.equal(rerunGraphic.item.mediaAsset.assetType, 'GRAPHIC_CARD_PNG');
+  assert.equal(savedGraphic.title, 'The Sticky Note Cache Rule');
 });

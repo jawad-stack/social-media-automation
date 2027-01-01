@@ -55,11 +55,26 @@ function mapFormatToAssetType(format) {
   return null;
 }
 
+function resolveRenderEnginesForChoice(chosenEngine = 'HYBRID_STORY') {
+  const key = String(chosenEngine || 'HYBRID_STORY').trim().toUpperCase();
+  if (key === 'CARTOON_3D') {
+    return { preferredEngine: 'CARTOON_3D', callbackEngine: 'CARTOON_3D_GH_ACTIONS' };
+  }
+  if (key === 'BANG_MOTION') {
+    return { preferredEngine: 'BANG_MOTION', callbackEngine: 'BANG_MOTION_GH_ACTIONS' };
+  }
+  if (key === 'REMOTION') {
+    return { preferredEngine: 'REMOTION', callbackEngine: 'REMOTION_GH_ACTIONS' };
+  }
+  return { preferredEngine: 'STORY_EXPLAINER', callbackEngine: 'STORY_EXPLAINER_GH_ACTIONS' };
+}
+
 function buildFinalVideoSlideData({
   payload,
   artDirection,
   illustrations,
   theme,
+  language = 'EN',
   targetDurationSec,
   aspectRatio,
   sceneCount,
@@ -71,12 +86,19 @@ function buildFinalVideoSlideData({
     ? artDirection.sceneDirections
     : [];
 
-  // Map ArtDirector's layoutStyle onto storyMode cleanly so Story Explainer renders bespoke scenes + VS/Browser/CTA
+  const chosenEngine = artDirection?.chosenEngine || 'HYBRID_STORY';
+  const { preferredEngine } = resolveRenderEnginesForChoice(chosenEngine);
+
+  // Map ArtDirector's layoutStyle onto storyMode cleanly so Story/Hybrid Explainer renders bespoke SVGs + Bang cards + Cartoon reactions + VS/Browser/CTA
   const normalizedScenes = rawScenes.map((sc, idx) => {
     const dir = directions[idx + 1] || {};
     const layout = String(dir.layoutStyle || sc.storyMode || '').toUpperCase();
     const mappedMode =
-      layout === 'SPLIT_VS' || layout === 'PROOF_BROWSER' || layout === 'INTERACTIVE_CTA'
+      layout === 'SPLIT_VS' ||
+      layout === 'PROOF_BROWSER' ||
+      layout === 'INTERACTIVE_CTA' ||
+      layout === 'BANG_CARD' ||
+      layout === 'CHARACTER_STAGE'
         ? layout
         : sc.storyMode;
     return {
@@ -108,8 +130,11 @@ function buildFinalVideoSlideData({
     proofHighlight: payload.proofHighlight,
     themeTokens: theme || null,
     agentIllustrations: Array.isArray(illustrations) ? illustrations : [],
+    hybridMode: chosenEngine === 'HYBRID_STORY',
+    chosenDirectorEngine: chosenEngine,
+    language,
     enableTts,
-    preferredEngine: 'STORY_EXPLAINER',
+    preferredEngine,
     aspectRatio,
     targetDurationSec,
     estimatedDurationSec: targetDurationSec,
@@ -278,11 +303,15 @@ async function persistCompletedPipelineResult({
     artDirection,
     illustrations,
     theme,
+    language: result.language || 'EN',
     targetDurationSec,
     aspectRatio,
     sceneCount,
     enableTts,
   });
+  const { callbackEngine } = resolveRenderEnginesForChoice(
+    artDirection?.chosenEngine || 'HYBRID_STORY'
+  );
 
   const saved = await prisma.$transaction(async (tx) => {
     const content = await tx.content.update({
@@ -309,7 +338,7 @@ async function persistCompletedPipelineResult({
         slideData: {
           ...slideDataBase,
           renderStatus: 'RENDERING',
-          renderEngine: 'STORY_EXPLAINER_GH_ACTIONS',
+          renderEngine: callbackEngine,
         },
         binaryData: Buffer.alloc(0),
       },
@@ -332,7 +361,7 @@ async function persistCompletedPipelineResult({
     if (dispatchResult?.dispatched) {
       return {
         rendering: true,
-        renderEngine: 'STORY_EXPLAINER_GH_ACTIONS',
+        renderEngine: callbackEngine,
         item: {
           ...sanitizeContentForClient(saved.content),
           mediaAsset: sanitizeAssetMetadata(saved.asset),
@@ -539,7 +568,7 @@ export async function startAgenticGeneration(
         targetDurationSec,
         sceneCount,
         enableTts,
-        result,
+        result: { ...result, language },
         deps,
       });
     } catch (err) {
@@ -605,7 +634,7 @@ export async function startAgenticGeneration(
 export async function rerunContentAgentStep(
   userId,
   contentId,
-  { stepId, instruction = '', async: isAsync = true },
+  { stepId, instruction = '', language, async: isAsync = true },
   deps = {}
 ) {
   const prisma = deps.prisma || getPrisma();
@@ -630,6 +659,7 @@ export async function rerunContentAgentStep(
     );
   }
 
+  const effectiveLanguage = language || content.language || 'EN';
   const slideData =
     content.mediaAsset?.slideData && typeof content.mediaAsset.slideData === 'object'
       ? content.mediaAsset.slideData
@@ -637,6 +667,22 @@ export async function rerunContentAgentStep(
   const aspectRatio = slideData.aspectRatio === '16:9' ? '16:9' : '9:16';
   const targetDurationSec = Number(slideData.targetDurationSec) || 45;
   const enableTts = slideData.enableTts !== false;
+
+  // Build full complete payload so downstream reruns (ArtDirector / Illustrator / Critic) never lose body/scenes/card fields
+  const baseFields = {
+    title: content.title,
+    hook: content.hook || '',
+    body: content.body || '',
+    hashtags: Array.isArray(content.hashtags) ? content.hashtags : ['#SoftwareEngineering'],
+    contentPillar: content.contentPillar || content.brand?.contentPillars?.[0] || 'Engineering',
+    reasoning: content.aiReasoning || 'Agentic pipeline regeneration.',
+  };
+  const completeExistingPayload =
+    format === 'GRAPHIC'
+      ? { ...baseFields, card: slideData }
+      : format === 'CAROUSEL' || format === 'VIDEO'
+        ? { ...baseFields, ...slideData }
+        : baseFields;
 
   const runningTrace = buildInitialAgentTrace({
     format,
@@ -646,21 +692,39 @@ export async function rerunContentAgentStep(
 
   const updatedInitial = await prisma.content.update({
     where: { id: content.id },
-    data: { agentTrace: runningTrace },
+    data: {
+      language: effectiveLanguage,
+      agentTrace: runningTrace,
+    },
     include: { mediaAsset: true },
   });
 
   if (format === 'VIDEO' && content.mediaAsset?.id) {
-    await prisma.mediaAsset.update({
+    const updatedSlide = {
+      ...slideData,
+      language: effectiveLanguage,
+      renderStatus: 'RENDERING',
+      renderError: null,
+    };
+    const refreshedAsset = await prisma.mediaAsset.update({
+      where: { id: content.mediaAsset.id },
+      data: {
+        sizeBytes: 0,
+        slideData: updatedSlide,
+      },
+    });
+    updatedInitial.mediaAsset = refreshedAsset;
+  } else if (content.mediaAsset?.id) {
+    const refreshedAsset = await prisma.mediaAsset.update({
       where: { id: content.mediaAsset.id },
       data: {
         slideData: {
           ...slideData,
-          renderStatus: 'RENDERING',
-          renderEngine: 'STORY_EXPLAINER_GH_ACTIONS',
+          generating: true,
         },
       },
     });
+    updatedInitial.mediaAsset = refreshedAsset;
   }
 
   const executeRerun = async () => {
@@ -671,17 +735,14 @@ export async function rerunContentAgentStep(
           brand: content.brand,
           pillar: content.contentPillar || undefined,
           topic: content.title,
-          language: content.language || 'EN',
+          language: effectiveLanguage,
           slideCount: Array.isArray(slideData.slides) ? slideData.slides.length : 5,
           targetDurationSec,
           aspectRatio,
           targetPlatform: content.targetPlatform || 'LINKEDIN',
           enableTts,
           existingTrace: content.agentTrace,
-          existingPayload:
-            format === 'TEXT'
-              ? { title: content.title, hook: content.hook, body: content.body, hashtags: content.hashtags, contentPillar: content.contentPillar }
-              : slideData,
+          existingPayload: completeExistingPayload,
           startFromStep: stepId,
           stepInstruction: instruction,
           excludeContentId: content.id,
@@ -707,7 +768,7 @@ export async function rerunContentAgentStep(
         aspectRatio,
         targetDurationSec,
         enableTts,
-        result,
+        result: { ...result, language: effectiveLanguage },
         deps,
       });
     } catch (err) {

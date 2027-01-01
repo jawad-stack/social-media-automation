@@ -385,6 +385,7 @@ function StudioInner() {
       const res = await api.rerunAgentStep(activePost.id, {
         stepId,
         instruction,
+        language,
         async: true,
       });
       if (res?.item) {
@@ -392,7 +393,7 @@ function StudioInner() {
       }
       setBanner({
         type: 'success',
-        text: `Re-running pipeline cleanly from step "${stepId}"...`,
+        text: `Re-running pipeline cleanly from step "${stepId}" using language "${language}"...`,
       });
     } catch (err) {
       setBanner({ type: 'error', text: err.message });

@@ -40,7 +40,16 @@ export const ART_DIRECTOR_JSON_SCHEMA = {
       type: 'STRING',
       description: `Choose ONE visual universe strictly avoiding banned recent themes: ${VISUAL_THEME_IDS.join(', ')}`,
     },
-    visualRationale: { type: 'STRING', description: 'Why this visual world fits this topic mood' },
+    chosenEngine: {
+      type: 'STRING',
+      description:
+        'Pick ONE rendering engine best suited for this story & NOT in bannedEngines: HYBRID_STORY (combination of cartoon cutout characters + custom drawn SVGs + Bang Motion 3D glass cards + editorial VS/browser proof), STORY_EXPLAINER (editorial graph paper + blueprint diagrams), CARTOON_3D (3D courtyard diorama + paper cutout characters), BANG_MOTION (cinematic GSAP 3D kinetic typography), or REMOTION (UI dashboard + karaoke)',
+    },
+    recommendedVisualCount: {
+      type: 'INTEGER',
+      description: 'Number of bespoke custom SVGs to draw (strictly 1-2 for <=30s, 2 for 31-60s, or 3-5 for >60s long-form)',
+    },
+    visualRationale: { type: 'STRING', description: 'Why this visual world & engine combination fit this topic mood' },
     typographyVibe: { type: 'STRING', description: 'Headline energy (e.g. "Bold Ink Stamp", "Clean Geometric Technical", "Monospace Log Contrast")' },
     sceneDirections: {
       type: 'ARRAY',
@@ -51,7 +60,7 @@ export const ART_DIRECTOR_JSON_SCHEMA = {
           layoutStyle: {
             type: 'STRING',
             description:
-              'Visual composition: CUSTOM_SCENE (bespoke illustrated metaphor/system SVG), SPLIT_VS (top Old Way vs bottom New Way), PROOF_BROWSER (tilted article/doc quote with yellow marker), or INTERACTIVE_CTA (sunburst debate close)',
+              'Visual composition: CUSTOM_SCENE (bespoke illustrated metaphor SVG), BANG_CARD (Bang Motion 3D glowing kinetic card + particles), CHARACTER_STAGE (expressive cartoon character reaction + diagram), SPLIT_VS (top Old Way vs bottom New Way), PROOF_BROWSER (browser quote card with yellow marker), or INTERACTIVE_CTA (sunburst debate close)',
           },
           visualSubject: { type: 'STRING', description: 'Exact object/scene the Illustrator Agent must draw uniquely for this beat' },
           animationStyle: { type: 'STRING', description: 'Entrance & motion rhythm (e.g. "pop-in queue packets + pulse bottleneck", "slam stamp + shake")' },
@@ -60,7 +69,7 @@ export const ART_DIRECTOR_JSON_SCHEMA = {
       },
     },
   },
-  required: ['themeId', 'visualRationale', 'typographyVibe', 'sceneDirections'],
+  required: ['themeId', 'chosenEngine', 'recommendedVisualCount', 'visualRationale', 'typographyVibe', 'sceneDirections'],
 };
 
 export const CUSTOM_SVG_ILLUSTRATOR_JSON_SCHEMA = {

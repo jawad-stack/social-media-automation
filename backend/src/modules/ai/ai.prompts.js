@@ -34,7 +34,7 @@ export function buildBrandSystemInstruction(brand) {
   ].join('\n');
 }
 
-function resolveLanguageDirective(language = 'EN') {
+export function resolveLanguageDirective(language = 'EN') {
   switch (language) {
     case 'UR':
       return 'Write strictly in natural, conversational Roman Urdu using clean Latin/English script ONLY (NEVER Arabic/Urdu Unicode script — e.g., "Yaar jab production server overload hota hai toh background queues crash ho jati hain"). Mix standard English technical terms cleanly so it sounds authentic for Pakistani developers and speaks clearly via TTS.';

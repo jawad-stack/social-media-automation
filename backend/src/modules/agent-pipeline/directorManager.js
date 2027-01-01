@@ -95,18 +95,69 @@ export function buildFallbackMetaphorSvg({ visualSubject = 'System Architecture'
   </svg>`;
 }
 
+const VALID_DIRECTOR_ENGINES = [
+  'HYBRID_STORY',
+  'STORY_EXPLAINER',
+  'CARTOON_3D',
+  'BANG_MOTION',
+  'REMOTION',
+];
+
+/**
+ * Compute Manager's custom SVG visual budget from video duration:
+ * - <=30s: 1 or 2 visuals
+ * - 31..60s (above 40s shorts): strictly 2 visuals
+ * - >60s (above 1 min long-form): Manager decides (3-5 visuals)
+ */
+export function computeVisualBudget(targetDurationSec = 45) {
+  const sec = Math.max(15, Number(targetDurationSec) || 45);
+  if (sec <= 30) {
+    return { min: 1, max: 2, target: 2, rule: '<=30s short: 1-2 custom visuals' };
+  }
+  if (sec <= 60) {
+    return { min: 2, max: 2, target: 2, rule: '31-60s short: 2 custom visuals + editorial/kinetic mix' };
+  }
+  const autoTarget = Math.min(5, Math.max(3, Math.round(sec / 42)));
+  return { min: 2, max: 5, target: autoTarget, rule: '>60s long-form: Manager chooses 3-5 custom visuals' };
+}
+
 /**
  * Normalize existing pipeline outputs into initial Graph state when re-running from a middle step.
  */
-function hydratePriorStateFromTrace(existingTrace, existingPayload = null) {
+function hydratePriorStateFromTrace(existingTrace, existingPayload = null, targetDurationSec = 45) {
   const steps = Array.isArray(existingTrace?.steps) ? existingTrace.steps : [];
   const stepMap = Object.fromEntries(steps.map((s) => [s.id, s.output]));
 
+  const hasCompleteExistingPayload = Boolean(
+    existingPayload &&
+      (Array.isArray(existingPayload.scenes) ||
+        Array.isArray(existingPayload.slides) ||
+        existingPayload.card ||
+        existingPayload.body)
+  );
+
+  const priorArt = stepMap.art_director || null;
+  const restoredThemeId = priorArt?.themeId || existingPayload?.themeTokens?.id || existingPayload?.theme?.id;
+
   return {
+    antiRepeat: stepMap.manager_init?.output?.antiRepeat || {
+      recentTitles: [],
+      recentHooks: [],
+      bannedAnalogies: [],
+      bannedThemes: [],
+      bannedEngines: [],
+    },
+    brandIdentity: stepMap.manager_init?.output?.brandIdentity || null,
+    visualBudget: stepMap.manager_init?.output?.visualBudget || computeVisualBudget(targetDurationSec),
     noveltyBrief: stepMap.novelty_scout || null,
     storyConcept: stepMap.story_concept || null,
-    scriptPayload: stepMap.script_writer || existingPayload || null,
-    artDirection: stepMap.art_director || null,
+    scriptPayload: hasCompleteExistingPayload ? existingPayload : stepMap.script_writer || null,
+    artDirection: priorArt
+      ? {
+          ...priorArt,
+          theme: resolveVisualTheme(restoredThemeId),
+        }
+      : null,
     illustrations: stepMap.custom_illustrator?.illustrations || [],
     voicePlan: stepMap.voice_timing || null,
     qaReport: stepMap.qa_critic || null,
@@ -153,7 +204,7 @@ export async function runMultiFormatAgentPipeline(
   });
 
   const priorState = startFromStep
-    ? hydratePriorStateFromTrace(existingTrace, existingPayload)
+    ? hydratePriorStateFromTrace(existingTrace, existingPayload, targetDurationSec)
     : {};
 
   const initialState = {
@@ -178,7 +229,9 @@ export async function runMultiFormatAgentPipeline(
       recentHooks: [],
       bannedAnalogies: [],
       bannedThemes: [],
+      bannedEngines: [],
     },
+    visualBudget: computeVisualBudget(targetDurationSec),
     ...priorState,
   };
 
@@ -198,6 +251,9 @@ export async function runMultiFormatAgentPipeline(
             hook: true,
             contentType: true,
             agentTrace: true,
+            mediaAsset: {
+              select: { slideData: true },
+            },
           },
         });
       }
@@ -206,6 +262,7 @@ export async function runMultiFormatAgentPipeline(
       const recentHooks = [];
       const bannedAnalogies = [];
       const bannedThemes = [];
+      const bannedEngines = [];
 
       for (const row of recentRows) {
         if (row.title) recentTitles.push(row.title);
@@ -219,6 +276,11 @@ export async function runMultiFormatAgentPipeline(
         if (artStep?.output?.themeId) {
           bannedThemes.push(artStep.output.themeId);
         }
+        const eng =
+          artStep?.output?.chosenEngine || row.mediaAsset?.slideData?.preferredEngine || '';
+        if (eng && VALID_DIRECTOR_ENGINES.includes(eng)) {
+          bannedEngines.push(eng);
+        }
       }
 
       const antiRepeat = {
@@ -226,6 +288,7 @@ export async function runMultiFormatAgentPipeline(
         recentHooks: recentHooks.slice(0, 8),
         bannedAnalogies: bannedAnalogies.slice(0, 8),
         bannedThemes: bannedThemes.slice(0, 3),
+        bannedEngines: bannedEngines.slice(0, 2),
       };
 
       const brandIdentity = {
@@ -233,18 +296,20 @@ export async function runMultiFormatAgentPipeline(
         handle: '@jawadiqbal',
         brandType: brand.brandType,
       };
+      const visualBudget = computeVisualBudget(state.targetDurationSec);
 
       return {
-        statePatch: { antiRepeat, brandIdentity },
+        statePatch: { antiRepeat, brandIdentity, visualBudget },
         tracePatch: {
           antiRepeatSummary: {
             checkedPosts: recentRows.length,
             bannedThemes: antiRepeat.bannedThemes,
+            bannedEngines: antiRepeat.bannedEngines,
             bannedAnalogiesCount: antiRepeat.bannedAnalogies.length,
           },
         },
-        summary: `Audited ${recentRows.length} prior posts; banned ${antiRepeat.bannedAnalogies.length} analogies & ${antiRepeat.bannedThemes.length} themes. Brand locked to ${brandIdentity.displayName}.`,
-        output: { brandIdentity, antiRepeat },
+        summary: `Audited ${recentRows.length} prior posts; banned ${antiRepeat.bannedAnalogies.length} analogies, ${antiRepeat.bannedThemes.length} themes & [${antiRepeat.bannedEngines.join(', ')}]. ${visualBudget.rule}.`,
+        output: { brandIdentity, antiRepeat, visualBudget },
       };
     },
 
@@ -283,6 +348,7 @@ export async function runMultiFormatAgentPipeline(
       const prompt = buildStoryConceptPrompt({
         brand: state.brand,
         format: state.format,
+        language: state.language,
         noveltyBrief: state.noveltyBrief,
         antiRepeat: state.antiRepeat,
         instruction: state.stepInstructions?.story_concept || '',
@@ -468,6 +534,7 @@ export async function runMultiFormatAgentPipeline(
     art_director: async (state) => {
       const slotCount =
         state.format === 'VIDEO' ? (state.scriptPayload?.scenes?.length || 4) + 2 : 1;
+      const budget = state.visualBudget || computeVisualBudget(state.targetDurationSec);
       const scriptSummary =
         state.format === 'VIDEO'
           ? `${state.scriptPayload.videoTitle} — ${state.scriptPayload.scenes.map((s) => s.headline).join(' | ')}`
@@ -481,6 +548,8 @@ export async function runMultiFormatAgentPipeline(
         storyConcept: state.storyConcept,
         scriptSummary,
         slotCount,
+        targetDurationSec: state.targetDurationSec,
+        visualBudget: budget,
         antiRepeat: state.antiRepeat,
         instruction: [state.qaCritiqueForArt || '', state.stepInstructions?.art_director || '']
           .filter(Boolean)
@@ -508,6 +577,30 @@ export async function runMultiFormatAgentPipeline(
         if (freshChoice) chosenThemeId = freshChoice;
       }
 
+      // Dynamic engine choice controlled by Manager/Art Director (rotating across Hybrid/Cartoon/Bang/Remotion/Editorial)
+      let chosenEngine = String(data?.chosenEngine || 'HYBRID_STORY').trim().toUpperCase();
+      if (!VALID_DIRECTOR_ENGINES.includes(chosenEngine)) {
+        chosenEngine = 'HYBRID_STORY';
+      }
+      if (
+        state.format === 'VIDEO' &&
+        !state.stepInstructions?.art_director &&
+        state.antiRepeat?.bannedEngines?.[0] === chosenEngine
+      ) {
+        const altEngine = VALID_DIRECTOR_ENGINES.find(
+          (e) => !state.antiRepeat.bannedEngines.includes(e)
+        );
+        if (altEngine) chosenEngine = altEngine;
+      }
+
+      const rawRecommended = Number(data?.recommendedVisualCount);
+      const targetVisualCount =
+        state.format !== 'VIDEO'
+          ? 1
+          : state.targetDurationSec > 60 && Number.isFinite(rawRecommended)
+            ? Math.max(budget.min, Math.min(budget.max, Math.round(rawRecommended)))
+            : budget.target;
+
       const theme = resolveVisualTheme(chosenThemeId);
       const rawDirs = Array.isArray(data?.sceneDirections) ? data.sceneDirections : [];
       const directions = rawDirs.slice(0, Math.max(1, slotCount)).map((d, idx) => ({
@@ -528,6 +621,8 @@ export async function runMultiFormatAgentPipeline(
       const artDirection = {
         themeId: theme.id,
         themeName: theme.name,
+        chosenEngine: state.format === 'VIDEO' ? chosenEngine : 'STORY_EXPLAINER',
+        targetVisualCount,
         theme,
         visualRationale: String(data?.visualRationale || theme.mood).slice(0, 240),
         typographyVibe: String(data?.typographyVibe || 'Editorial Bold').slice(0, 80),
@@ -536,10 +631,12 @@ export async function runMultiFormatAgentPipeline(
 
       return {
         statePatch: { artDirection, qaCritiqueForArt: '' },
-        summary: `Theme: ${theme.name} (${theme.id}) across ${directions.length} bespoke scene directions.`,
+        summary: `Engine: ${artDirection.chosenEngine} | Theme: ${theme.name} | ${targetVisualCount} custom visual(s).`,
         output: {
           themeId: theme.id,
           themeName: theme.name,
+          chosenEngine: artDirection.chosenEngine,
+          targetVisualCount,
           visualRationale: artDirection.visualRationale,
           typographyVibe: artDirection.typographyVibe,
           sceneDirections: directions,
@@ -556,6 +653,9 @@ export async function runMultiFormatAgentPipeline(
     custom_illustrator: async (state) => {
       const theme = state.artDirection?.theme || resolveVisualTheme('DARK_BLUEPRINT');
       const directions = state.artDirection?.sceneDirections || [];
+      const budgetTarget =
+        Number(state.artDirection?.targetVisualCount) ||
+        computeVisualBudget(state.targetDurationSec).target;
       const slotRequests = [];
 
       if (state.format === 'VIDEO') {
@@ -570,11 +670,16 @@ export async function runMultiFormatAgentPipeline(
         });
 
         scenes.forEach((sc, idx) => {
+          if (slotRequests.length >= budgetTarget) return;
           const dir = directions[idx + 1] || {};
           const layout = String(dir.layoutStyle || sc.storyMode || 'CUSTOM_SCENE').toUpperCase();
-          // Skip generating heavy SVG for SPLIT_VS / PROOF_BROWSER / INTERACTIVE_CTA (those have dedicated editorial stages),
-          // generate unique custom SVGs for all diagram/story scenes!
-          if (layout !== 'SPLIT_VS' && layout !== 'PROOF_BROWSER' && layout !== 'INTERACTIVE_CTA') {
+          if (
+            layout !== 'SPLIT_VS' &&
+            layout !== 'PROOF_BROWSER' &&
+            layout !== 'INTERACTIVE_CTA' &&
+            layout !== 'BANG_CARD' &&
+            layout !== 'CHARACTER_STAGE'
+          ) {
             slotRequests.push({
               slotKey: `scene-${idx}`,
               headline: sc.headline,
@@ -585,6 +690,18 @@ export async function runMultiFormatAgentPipeline(
             });
           }
         });
+
+        // If duration budget calls for >= 2 visuals and middle scenes didn't yield one yet, add scene-0 cleanly
+        if (slotRequests.length < budgetTarget && scenes.length > 0 && !slotRequests.some((s) => s.slotKey === 'scene-0')) {
+          const sc0 = scenes[0];
+          slotRequests.push({
+            slotKey: 'scene-0',
+            headline: sc0.headline,
+            keyPoint: sc0.keyPoint,
+            visualSubject:
+              directions[1]?.visualSubject || `${sc0.headline}: ${sc0.keyPoint}`,
+          });
+        }
       } else if (state.format === 'CAROUSEL') {
         const slides = state.scriptPayload?.slides || [];
         const focusSlide = slides[Math.min(1, slides.length - 1)] || slides[0];
@@ -714,7 +831,21 @@ export async function runMultiFormatAgentPipeline(
         }
       }
 
-      // 2. Deterministic theme anti-repeat
+      // 2. Deterministic Roman Urdu Latin-only voice check (prohibit Arabic/Urdu script in narration)
+      if (state.language === 'UR' || state.language === 'BILINGUAL') {
+        const narrationDump = [
+          state.scriptPayload?.hookVoiceover || '',
+          ...(state.scriptPayload?.scenes || []).map((s) => s?.voiceover || ''),
+          state.scriptPayload?.outroVoiceover || '',
+          state.scriptPayload?.body || '',
+        ].join(' ');
+        if (/[\u0600-\u06FF]/.test(narrationDump)) {
+          detIssues.push('Roman Urdu / Bilingual script must use phonetic Latin script ONLY (never Arabic/Nastaliq script) so voiceover speaks cleanly.');
+          routeBackTo = 'script_writer';
+        }
+      }
+
+      // 3. Deterministic theme anti-repeat
       if (
         state.artDirection?.themeId &&
         state.antiRepeat?.bannedThemes?.[0] === state.artDirection.themeId
@@ -739,6 +870,7 @@ export async function runMultiFormatAgentPipeline(
         }));
         const prompt = buildQaCriticPrompt({
           format: state.format,
+          language: state.language,
           topic: state.topic,
           storyConcept: state.storyConcept,
           themeId: state.artDirection?.themeId || 'TEXT_ONLY',

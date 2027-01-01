@@ -46,6 +46,7 @@ const rerunStepSchema = z.object({
     'qa_critic',
   ]),
   instruction: z.string().max(500).optional().default(''),
+  language: z.enum(['EN', 'UR', 'BILINGUAL']).optional(),
   async: z.boolean().optional().default(true),
 });
 
