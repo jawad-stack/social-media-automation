@@ -1311,3 +1311,180 @@ test('generateBrandVideoScript sanitizes noisy Gemini outputs (overlong strings,
   assert.ok(video.engagementQuestion.length <= 120);
   assert.ok(video.body.length >= 60);
 });
+
+test('KAAGAZ_3D manual video flow restricts destinations to FB/IG/YT, populates kaagazStory + thumbnailSpec, and exposes payload cleanly', async () => {
+  const { generateShortVideoPost, getVideoJobPayload } = await import(
+    '../src/modules/media/media.service.js'
+  );
+  const { updateSocialAccountDetails, deleteSocialAccount } = await import(
+    '../src/modules/accounts/accounts.service.js'
+  );
+  const { createBrand } = await import('../src/modules/brands/brands.service.js');
+
+  const accounts = [
+    {
+      id: 'acc-li-1',
+      userId: 'u-1',
+      platform: 'LINKEDIN',
+      accountType: 'PERSONAL',
+      accountName: 'Jawad LinkedIn',
+      connectionStatus: 'CONNECTED',
+      autoScheduleEnabled: true,
+      scheduleConfig: {},
+    },
+    {
+      id: 'acc-yt-new',
+      userId: 'u-1',
+      platform: 'YOUTUBE',
+      accountType: 'PERSONAL',
+      accountName: 'New Kaagaz YT',
+      connectionStatus: 'CONNECTED',
+      autoScheduleEnabled: false,
+      scheduleConfig: { videoKitEnabled: true },
+    },
+  ];
+
+  let storedContent = null;
+  let storedAsset = null;
+  const mockPrisma = {
+    brand: {
+      findFirst: async () => ({
+        id: 'b-kaagaz',
+        userId: 'u-1',
+        name: 'Kya Karoge Stories',
+        brandType: 'COMPANY',
+        description: '3D story channel',
+        toneOfVoice: 'Dramatic relatable family story',
+        targetAudience: 'Reels & Shorts audience',
+        contentPillars: ['Everyday Safety'],
+        topics: ['Gas Leak'],
+        hashtags: ['#3DStory'],
+      }),
+      create: async ({ data }) => ({ id: 'b-new-1', ...data }),
+    },
+    socialAccount: {
+      findFirst: async ({ where }) => accounts.find((a) => a.id === where.id) || null,
+      findMany: async ({ where }) =>
+        accounts.filter((a) => (where?.id?.in ? where.id.in.includes(a.id) : true)),
+      update: async ({ where, data }) => {
+        const idx = accounts.findIndex((a) => a.id === where.id);
+        accounts[idx] = { ...accounts[idx], ...data };
+        return accounts[idx];
+      },
+      delete: async ({ where }) => ({ id: where.id }),
+    },
+    content: {
+      create: async ({ data }) => {
+        storedContent = { id: 'cnt-k3d-1', ...data };
+        return storedContent;
+      },
+      findFirst: async () =>
+        storedContent ? { ...storedContent, brand: { userId: 'u-1', name: 'Kya Karoge Stories', brandType: 'COMPANY', description: '3D Stories' }, mediaAsset: storedAsset } : null,
+    },
+    mediaAsset: {
+      create: async ({ data }) => {
+        storedAsset = { id: 'med-k3d-1', ...data };
+        return storedAsset;
+      },
+    },
+    activityLog: { create: async () => ({}) },
+    $transaction: async (fn) => fn(mockPrisma),
+  };
+
+  // Creating a manual-only channel brand works
+  const createdBrand = await createBrand('u-1', { name: 'Kya Karoge 3D', postsPerWeek: 0 }, mockPrisma);
+  assert.equal(createdBrand.postsPerWeek, 0);
+
+  // Updating LinkedIn label + trying to turn on videoKit on LinkedIn leaves LinkedIn excluded from videoKitEnabled
+  const updLi = await updateSocialAccountDetails(
+    'u-1',
+    'acc-li-1',
+    { accountName: 'Jawad Primary LI', videoKitEnabled: true },
+    mockPrisma
+  );
+  assert.equal(updLi.accountName, 'Jawad Primary LI');
+  assert.equal(updLi.effectiveScheduleConfig.videoKitEnabled, undefined);
+
+  const mockAi = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          title: 'Gas Ki Smell',
+          hook: 'Rasoi mein gas leak ho rahi thi!',
+          body: 'Light on karni chahiye ya khidki kholni chahiye? Comment A ya B!',
+          hashtags: ['#3DStory', '#SafetyFirst'],
+          contentPillar: 'Everyday Safety',
+          set: 'rasoi',
+          music: 'tension',
+          hookTop: 'RASOI MEIN GAS',
+          hookQuestion: 'LIGHT ON KAROGE?',
+          askText: 'SWITCH DABAO YA\nKHIDKI KHOLO?',
+          ruleText: 'GAS SMELL PAR SWITCH MAT DABAO',
+          meterLabel: 'GAS LEVEL',
+          shareText: 'DOSTON KO BHEJO!',
+          pauseAfterLine: 2,
+          characters: [
+            { name: 'Bilal', role: 'ladka', color: '#1f9e8a' },
+            { name: 'Ammi', role: 'mummy', color: '#e8661b' },
+          ],
+          lines: [
+            { speaker: 'Bilal', caption: 'Andhera hai main light jala raha hoon!', act: 'reach', mood: 'smirk' },
+            { speaker: 'Ammi', caption: 'NAHI! Spark se dhamaka ho sakta hai!', act: 'stop1', mood: 'angry' },
+            { speaker: 'Bilal', caption: 'Maafi Ammi, pehle khidki kholta hoon!', act: 'talk', mood: 'worry' },
+          ],
+          thumbnailSpec: {
+            stylePreset: 'SUNBURST_ALERT',
+            topLine: 'GAS LEAK!',
+            accentLine: 'LIGHT ON KAROGE?',
+            bottomBanner: 'KABHI YEH GHALTI MAT KARNA',
+            leftStamp: 'BOOM!',
+            rightStamp: 'SAFE!',
+          },
+          reasoning: 'Manual Kaagaz 3D crisis story.',
+        }),
+      }),
+    },
+  };
+
+  // Rejects targeting LinkedIn with KAAGAZ_3D
+  await assert.rejects(
+    () =>
+      generateShortVideoPost(
+        'u-1',
+        {
+          brandId: 'b-kaagaz',
+          renderEngine: 'KAAGAZ_3D',
+          socialAccountIds: ['acc-li-1'],
+          language: 'UR',
+          async: true,
+        },
+        { prisma: mockPrisma, aiClient: mockAi, githubToken: '' }
+      ),
+    /restricted to your Facebook Page, Instagram, and YouTube accounts/
+  );
+
+  // Succeeds when targeting YouTube / FB / IG
+  const gen = await generateShortVideoPost(
+    'u-1',
+    {
+      brandId: 'b-kaagaz',
+      renderEngine: 'KAAGAZ_3D',
+      socialAccountIds: ['acc-yt-new'],
+      language: 'UR',
+      kaagazConfig: { country: 'Pakistan', kaagazLang: 'Roman Urdu', voiceMode: 'MULTI' },
+      async: true,
+    },
+    { prisma: mockPrisma, aiClient: mockAi, githubToken: '' }
+  );
+
+  assert.equal(gen.renderEngine, 'KAAGAZ_3D_GH_ACTIONS');
+  assert.equal(gen.item.targetPlatform, 'YOUTUBE');
+
+  const payload = await getVideoJobPayload('cnt-k3d-1', mockPrisma);
+  assert.equal(payload.renderEngine, 'KAAGAZ_3D');
+  assert.equal(payload.videoScript.kaagazStory.set, 'rasoi');
+  assert.ok(payload.videoScript.thumbnailSvg.includes('GAS LEAK!'));
+
+  const deleted = await deleteSocialAccount('u-1', 'acc-li-1', mockPrisma);
+  assert.equal(deleted.removed, true);
+});

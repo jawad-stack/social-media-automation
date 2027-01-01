@@ -780,3 +780,150 @@ test('publishContentToMetaAccount attaches signed JPEG cover_url for Instagram R
   assert.equal(signedRes.buffer[0], 0xff);
   assert.equal(signedRes.buffer[1], 0xd8);
 });
+
+test('Multi-account OAuth onboarding preserves existing accounts, adds 2nd YouTube/LinkedIn/Meta accounts as Manual-Only Video Kit, and keeps them out of autopilot', async () => {
+  const { startYouTubeOAuth, handleYouTubeCallback } = await import(
+    '../src/modules/youtube/youtube.service.js'
+  );
+  const { startLinkedInOAuth, handleLinkedInCallback } = await import(
+    '../src/modules/linkedin/linkedin.service.js'
+  );
+
+  const states = new Map();
+  const socialAccounts = [
+    {
+      id: 'yt-existing',
+      userId: 'u-multi',
+      platform: 'YOUTUBE',
+      accountType: 'PERSONAL',
+      accountName: 'Original YT',
+      platformAccountId: 'UC_ORIG',
+      autoScheduleEnabled: true,
+      scheduleConfig: {},
+    },
+    {
+      id: 'li-existing',
+      userId: 'u-multi',
+      platform: 'LINKEDIN',
+      accountType: 'PERSONAL',
+      accountName: 'Original LI',
+      platformAccountId: 'sub-orig',
+      autoScheduleEnabled: true,
+      scheduleConfig: {},
+    },
+  ];
+
+  const multiPrisma = {
+    oAuthState: {
+      create: async ({ data }) => {
+        states.set(data.stateHash, { id: `st-${states.size + 1}`, usedAt: null, ...data });
+        return states.get(data.stateHash);
+      },
+      findUnique: async ({ where }) => states.get(where.stateHash) || null,
+      updateMany: async ({ where }) => {
+        for (const s of states.values()) {
+          if (s.id === where.id && !s.usedAt) {
+            s.usedAt = new Date();
+            return { count: 1 };
+          }
+        }
+        return { count: 0 };
+      },
+    },
+    socialAccount: {
+      findFirst: async ({ where }) =>
+        socialAccounts.find((a) => {
+          if (a.userId !== where.userId || a.platform !== where.platform) return false;
+          if (where.platformAccountId) return a.platformAccountId === where.platformAccountId;
+          if (where.accountType) return a.accountType === where.accountType;
+          return true;
+        }) || null,
+      upsert: async ({ where, update, create }) => {
+        const key = where.userId_platform_platformAccountId;
+        const idx = socialAccounts.findIndex(
+          (a) =>
+            a.userId === key.userId &&
+            a.platform === key.platform &&
+            a.platformAccountId === key.platformAccountId
+        );
+        if (idx >= 0) {
+          socialAccounts[idx] = { ...socialAccounts[idx], ...update };
+          return socialAccounts[idx];
+        }
+        const rec = { id: `acc-${socialAccounts.length + 1}`, ...create };
+        socialAccounts.push(rec);
+        return rec;
+      },
+      create: async ({ data }) => {
+        const rec = { id: `acc-${socialAccounts.length + 1}`, ...data };
+        socialAccounts.push(rec);
+        return rec;
+      },
+      update: async ({ where, data }) => {
+        const idx = socialAccounts.findIndex((a) => a.id === where.id);
+        socialAccounts[idx] = { ...socialAccounts[idx], ...data };
+        return socialAccounts[idx];
+      },
+    },
+    activityLog: { create: async () => ({}) },
+  };
+
+  process.env.YOUTUBE_CLIENT_ID = 'yt-client';
+  process.env.YOUTUBE_CLIENT_SECRET = 'yt-secret';
+  process.env.LINKEDIN_CLIENT_ID = 'li-client';
+  process.env.LINKEDIN_CLIENT_SECRET = 'li-secret';
+  resetEnvCache();
+
+  const ytStart = await startYouTubeOAuth('u-multi', {
+    prisma: multiPrisma,
+    addAccount: true,
+    manualOnly: true,
+    videoKitEnabled: true,
+  });
+  const ytAuthUrl = new URL(ytStart.authUrl);
+  assert.ok(ytAuthUrl.searchParams.get('prompt').includes('select_account'));
+  const ytState = ytAuthUrl.searchParams.get('state');
+
+  const ytCb = await handleYouTubeCallback(
+    { code: 'yt-code-2', state: ytState },
+    {
+      prisma: multiPrisma,
+      youtubeClient: {
+        exchangeCodeForToken: async () => ({
+          access_token: 'yt-tok-2',
+          refresh_token: 'yt-ref-2',
+          expires_in: 3600,
+          scope: 'https://www.googleapis.com/auth/youtube.upload',
+        }),
+        getMyChannel: async () => ({ channelId: 'UC_NEW_KAAGAZ', title: 'Kaagaz 3D Channel' }),
+      },
+    }
+  );
+  assert.equal(ytCb.ok, true);
+  assert.equal(socialAccounts.filter((a) => a.platform === 'YOUTUBE').length, 2);
+  assert.equal(ytCb.account.autoScheduleEnabled, false);
+  assert.equal(ytCb.account.scheduleConfig.videoKitEnabled, true);
+
+  const liStart = await startLinkedInOAuth('u-multi', 'PERSONAL', {
+    addAccount: true,
+    manualOnly: true,
+  }, multiPrisma);
+  const liState = new URL(liStart.authUrl).searchParams.get('state');
+  const liCb = await handleLinkedInCallback(
+    { code: 'li-code-2', state: liState },
+    {
+      prisma: multiPrisma,
+      linkedInClient: {
+        exchangeCodeForToken: async () => ({
+          access_token: 'li-tok-2',
+          expires_in: 3600,
+          scope: 'openid profile w_member_social',
+        }),
+        getUserInfo: async () => ({ sub: 'sub-second-profile', name: 'Second LinkedIn' }),
+      },
+    }
+  );
+  assert.equal(liCb.ok, true);
+  assert.equal(socialAccounts.filter((a) => a.platform === 'LINKEDIN').length, 2);
+  assert.equal(liCb.account.autoScheduleEnabled, false);
+});

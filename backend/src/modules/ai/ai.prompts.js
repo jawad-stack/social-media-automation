@@ -438,3 +438,65 @@ export function buildVideoScriptPrompt({
       : '- Write a relatable storytelling caption (`body`) mirroring the analogy + comparison and ending with your binary comment question for LinkedIn, Facebook Reels, Instagram Reels, and TikTok.',
   ].join('\n\n');
 }
+
+/**
+ * Build prompt for 10 Kaagaz Lab Style "Kya Karoge?" everyday crisis story ideas.
+ */
+export function buildKaagazIdeasPrompt({
+  country = 'Pakistan',
+  kaagazLang = 'Roman Urdu',
+  brand,
+}) {
+  return [
+    `Generate 10 high-tension everyday "KYA KAROGE?" / "WHAT WOULD YOU DO?" 3D story ideas in the Kaagaz Lab 3D Video Studio style.`,
+    `Country setting: ${country} (realistic local names, homes, streets, and emergency cues).`,
+    `Story caption & dialogue language: ${kaagazLang}.`,
+    brand ? `Channel focus: ${brand.name} — ${brand.description}` : '',
+    'Pick fresh everyday crises mapped cleanly to one of these 8 3D sets: lift, ghar, rasoi, gali, highway, atm, platform, chhat.',
+    'Each idea must include: crisp `title`, an on-screen `hookQuestion` (e.g., "GAS SMELL AA RAHI HAI — SWITCH ON KAROGE?"), 1-line `breakdown` (Wrong choice vs Right choice + final twist), exact `set`, and mark the #1 highest-retention idea with `recommended: true`.',
+    'Avoid cliché stopped-lift repeats unless specifically needed. Zero gore, zero real-person defamation.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * Build full Kaagaz Lab 3D Story script & choreography prompt cleanly mapped to engine/make.py.
+ */
+export function buildKaagazStoryPrompt({
+  brand,
+  topic,
+  country = 'Pakistan',
+  kaagazLang = 'Roman Urdu',
+  targetDurationSec = 45,
+  aspectRatio = '9:16',
+  language = 'UR',
+}) {
+  const effectiveDuration = Math.max(25, Math.min(240, Number(targetDurationSec) || 45));
+  const lineTarget = Math.max(10, Math.min(34, Math.round(effectiveDuration / 3.4)));
+  const isLong = aspectRatio === '16:9' || effectiveDuration >= 90;
+  const langRule =
+    language === 'EN' || /english/i.test(kaagazLang)
+      ? 'Write natural spoken lines (`caption` & `tts`) in vivid everyday English.'
+      : language === 'HI' || /hindi/i.test(kaagazLang)
+        ? 'Write Romanized Hinglish `caption` for clean on-screen reading and natural Devanagari Hindi (or clear Roman) in `tts`.'
+        : 'Write natural Pakistani/South-Asian Roman Urdu in `caption` and `tts` using crisp Latin spelling (e.g. "kya karoge", "switch mat dabao"). Never use Arabic/Nastaliq glyphs in captions.';
+
+  return [
+    `Write a gripping Kaagaz Lab-style ${isLong ? '16:9 3D Story Film' : '9:16 Vertical 3D Story Short'} script & visual beat plan for "${brand?.name || 'Story Channel'}".`,
+    `Setting/Country: ${country}. Story topic / crisis: ${topic || 'Late-night kitchen gas leak when someone reaches for the light switch'}.`,
+    langRule,
+    'Kaagaz Lab Retention Beat Sheet (strictly follow):',
+    '1. Instant Danger (Line 1): Crisis is ALREADY active on Frame 0! Someone is about to make the wrong intuitive move. ZERO intro, ZERO greeting.',
+    '2. Panic Stop (Line 2): Second family member yells stop with ONE sharp reason.',
+    '3. Overconfident Boast (Line 3): First character laughs it off with a memorable short boast.',
+    '4. Relatable Comic Beat (Line 4-5): Third character adds a funny relatable worry.',
+    '5. Verified Rule Card (Line 6-7): Smart safe choice + real-world safety fact (`ruleText`).',
+    '6. Escalation + 1.7s Silent Tension Pause (`pauseAfterLine`): Wrong move triggers rising live meter (`meterLabel`) & heartbeat/sting SFX.',
+    '7. Teamwork + Cold Quiet Line + Boast Callback + Final Twist: Nobody is seriously hurt, final line throws the boast back with a funny/ironic twist, then cut cleanly.',
+    `Requirements: 3 to 4 distinct characters (fresh names every video; valid roles: papa, mummy, didi, chhota, chhoti, dadi, dada, ladka, ladki, bahu, aunty, uncle, guard, police, delivery, dukaandar, doctor). Pick ONE primary 3D set from: lift, ghar, rasoi, gali, highway, atm, platform, chhat.`,
+    `Write ${lineTarget} short punchy spoken lines (3 to 12 words per line). Pair every line with valid act (stand, talk, explain, point, scold, fear, shock, headhold, cry, call, phonelook, stop1, press, pull, reach) and mood (normal, happy, fear, shock, angry, sad, worry, smirk, think).`,
+    'Also supply high-CTR `thumbnailSpec` (stylePreset, topLine, accentLine, bottomBanner, leftStamp, rightStamp) for the Facebook/Instagram/YouTube cover.',
+    'Write social caption (`body`) in matching language ending with a debate question & relevant hashtags.',
+  ].join('\n\n');
+}

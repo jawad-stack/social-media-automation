@@ -8,6 +8,8 @@ import {
   generateBrandGraphicCard,
   generateBrandStory,
   generateBrandVideoScript,
+  generateKaagazStorySpec,
+  generateKaagazTopicIdeas,
 } from '../ai/ai.service.js';
 import { getBrandById } from '../brands/brands.service.js';
 import { sanitizeContentForClient } from '../content/content.service.js';
@@ -490,6 +492,18 @@ export async function generateInstagramPromoStoryFromVideo(
  * When `async: true`, returns immediately (HTTP 202) after creating storyboard + placeholder asset
  * and finishes FFmpeg/TTS rendering in the background to prevent reverse-proxy timeouts.
  */
+export async function suggestKaagazTopicIdeas(
+  userId,
+  { brandId, country = 'Pakistan', kaagazLang = 'Roman Urdu' } = {},
+  deps = {}
+) {
+  const prisma = deps.prisma || getPrisma();
+  const brand = brandId ? await getBrandById(userId, brandId, prisma) : null;
+  return generateKaagazTopicIdeas({ country, kaagazLang, brand }, deps);
+}
+
+const KAAGAZ_ALLOWED_PLATFORMS = new Set(['FACEBOOK', 'INSTAGRAM', 'YOUTUBE']);
+
 export async function generateShortVideoPost(
   userId,
   {
@@ -501,8 +515,10 @@ export async function generateShortVideoPost(
     sceneCount,
     language = 'EN',
     socialAccountId,
+    socialAccountIds,
     enableTts = true,
     renderEngine = 'STORY_EXPLAINER',
+    kaagazConfig = null,
     async: isAsync = false,
   },
   deps = {}
@@ -531,15 +547,150 @@ export async function generateShortVideoPost(
   const brand = await getBrandById(userId, brandId, prisma);
   let targetAccountId = brand.defaultAccountId;
   let targetPlatform = 'LINKEDIN';
-  if (socialAccountId) {
-    const acc = await prisma.socialAccount.findFirst({ where: { id: socialAccountId, userId } });
-    if (acc) {
-      targetAccountId = acc.id;
-      targetPlatform = acc.platform;
+
+  const requestedIds = Array.isArray(socialAccountIds)
+    ? socialAccountIds.filter(Boolean)
+    : socialAccountId
+      ? [socialAccountId]
+      : [];
+
+  if (requestedIds.length > 0) {
+    const chosenAccounts = prisma.socialAccount?.findMany
+      ? await prisma.socialAccount.findMany({ where: { id: { in: requestedIds }, userId } })
+      : [await prisma.socialAccount.findFirst({ where: { id: requestedIds[0], userId } })].filter(Boolean);
+
+    if (renderEngine === 'KAAGAZ_3D') {
+      const invalid = chosenAccounts.find((a) => !KAAGAZ_ALLOWED_PLATFORMS.has(a.platform));
+      if (invalid) {
+        throw new BadRequestError(
+          `Kaagaz 3D Video Studio Kit is restricted to your Facebook Page, Instagram, and YouTube accounts (cannot target ${invalid.platform}).`,
+          'KAAGAZ_PLATFORM_RESTRICTED'
+        );
+      }
+    }
+    const primaryAcc = chosenAccounts[0];
+    if (primaryAcc) {
+      targetAccountId = primaryAcc.id;
+      targetPlatform = primaryAcc.platform;
+    }
+  } else if (renderEngine === 'KAAGAZ_3D' && prisma.socialAccount?.findMany) {
+    // Auto-select Video-Kit-tagged new FB/IG/YT account rather than defaulting to LinkedIn
+    const fbIgYt = await prisma.socialAccount.findMany({
+      where: {
+        userId,
+        platform: { in: ['FACEBOOK', 'INSTAGRAM', 'YOUTUBE'] },
+        connectionStatus: 'CONNECTED',
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const tagged = fbIgYt.find((a) => a.scheduleConfig?.videoKitEnabled === true) || fbIgYt[0];
+    if (tagged) {
+      targetAccountId = tagged.id;
+      targetPlatform = tagged.platform;
+    } else {
+      targetAccountId = null;
+      targetPlatform = 'YOUTUBE';
     }
   }
 
   const normalizedAspectRatio = aspectRatio === '16:9' ? '16:9' : '9:16';
+
+  if (renderEngine === 'KAAGAZ_3D') {
+    const kCfg = {
+      country: kaagazConfig?.country || 'Pakistan',
+      kaagazLang: kaagazConfig?.kaagazLang || (language === 'EN' ? 'English' : 'Roman Urdu'),
+      voiceMode: kaagazConfig?.voiceMode || 'MULTI',
+    };
+    const { video, model } = await generateKaagazStorySpec(
+      {
+        brand,
+        topic,
+        country: kCfg.country,
+        kaagazLang: kCfg.kaagazLang,
+        targetDurationSec,
+        aspectRatio: normalizedAspectRatio,
+        language,
+      },
+      deps
+    );
+
+    const kSlideData = {
+      eyebrow: video.eyebrow,
+      videoTitle: video.videoTitle,
+      highlightPhrase: '',
+      subtitle: video.subtitle,
+      kaagazStory: video.kaagazStory,
+      kaagazConfig: kCfg,
+      thumbnailSpec: video.thumbnailSpec,
+      enableTts,
+      preferredEngine: 'KAAGAZ_3D',
+      aspectRatio: normalizedAspectRatio,
+      targetDurationSec,
+      estimatedDurationSec: targetDurationSec,
+      sceneCount: video.kaagazStory?.lines?.length || 12,
+    };
+
+    const created = await prisma.$transaction(async (tx) => {
+      const content = await tx.content.create({
+        data: {
+          brandId: brand.id,
+          socialAccountId: targetAccountId,
+          targetPlatform,
+          title: video.title,
+          hook: video.hook,
+          body: video.body,
+          hashtags: video.hashtags,
+          contentPillar: video.contentPillar,
+          contentType: 'VIDEO',
+          language,
+          status: 'DRAFT',
+          aiGenerated: true,
+          aiModel: model,
+          aiReasoning: video.reasoning,
+          contentHash: computeContentHash(video.body),
+        },
+      });
+      const asset = await tx.mediaAsset.create({
+        data: {
+          contentId: content.id,
+          assetType: 'SHORT_VIDEO_MP4',
+          title: video.videoTitle,
+          fileName: slugifyFileName(video.videoTitle, 'mp4'),
+          mimeType: 'video/mp4',
+          sizeBytes: 0,
+          slideData: {
+            ...kSlideData,
+            renderStatus: 'RENDERING',
+            renderEngine: 'KAAGAZ_3D_GH_ACTIONS',
+          },
+          binaryData: Buffer.alloc(0),
+        },
+      });
+      return { content, asset };
+    });
+
+    const env = getEnv();
+    const githubToken =
+      deps.githubToken !== undefined
+        ? deps.githubToken
+        : env.GITHUB_ACTIONS_TOKEN || env.PORTFOLIO_GITHUB_TOKEN;
+
+    if (githubToken && !deps.execFileAsync) {
+      await dispatchRemotionGithubWorkflow(
+        { contentId: created.content.id },
+        { ...deps, githubToken, env }
+      );
+    }
+
+    return {
+      rendering: true,
+      renderEngine: 'KAAGAZ_3D_GH_ACTIONS',
+      item: {
+        ...sanitizeContentForClient(created.content),
+        mediaAsset: sanitizeAssetMetadata(created.asset),
+      },
+    };
+  }
 
   const { video, model } = await generateBrandVideoScript(
     {
@@ -1241,16 +1392,19 @@ export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
     language: content.language || 'EN',
     enableTts: slideData.enableTts !== false,
     renderEngine:
-      slideData.preferredEngine === 'STORY_EXPLAINER' ||
-      slideData.renderEngine === 'STORY_EXPLAINER_GH_ACTIONS'
-        ? 'STORY_EXPLAINER'
-        : slideData.preferredEngine === 'CARTOON_3D' ||
-            slideData.renderEngine === 'CARTOON_3D_GH_ACTIONS'
-          ? 'CARTOON_3D'
-          : slideData.preferredEngine === 'BANG_MOTION' ||
-              slideData.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-            ? 'BANG_MOTION'
-            : 'REMOTION',
+      slideData.preferredEngine === 'KAAGAZ_3D' ||
+      slideData.renderEngine === 'KAAGAZ_3D_GH_ACTIONS'
+        ? 'KAAGAZ_3D'
+        : slideData.preferredEngine === 'STORY_EXPLAINER' ||
+            slideData.renderEngine === 'STORY_EXPLAINER_GH_ACTIONS'
+          ? 'STORY_EXPLAINER'
+          : slideData.preferredEngine === 'CARTOON_3D' ||
+              slideData.renderEngine === 'CARTOON_3D_GH_ACTIONS'
+            ? 'CARTOON_3D'
+            : slideData.preferredEngine === 'BANG_MOTION' ||
+                slideData.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+              ? 'BANG_MOTION'
+              : 'REMOTION',
   };
 }
 

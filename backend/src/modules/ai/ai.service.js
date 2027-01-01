@@ -11,6 +11,8 @@ import {
   buildFacebookQuestionPostPrompt,
   buildGraphicCardPrompt,
   buildIdeaGenerationPrompt,
+  buildKaagazIdeasPrompt,
+  buildKaagazStoryPrompt,
   buildPostGenerationPrompt,
   buildRewritePrompt,
   buildStoryPrompt,
@@ -23,6 +25,8 @@ import {
   COMMENT_REPLY_RESPONSE_SCHEMA,
   GRAPHIC_CARD_RESPONSE_SCHEMA,
   IDEAS_RESPONSE_SCHEMA,
+  KAAGAZ_IDEAS_RESPONSE_SCHEMA,
+  KAAGAZ_STORY_RESPONSE_SCHEMA,
   POST_RESPONSE_SCHEMA,
   STORY_RESPONSE_SCHEMA,
   TOPIC_ANALYSIS_RESPONSE_SCHEMA,
@@ -560,6 +564,143 @@ export async function generateBrandVideoScript(
     video: {
       ...parsed,
       hashtags: normalizeHashtags(parsed.hashtags),
+    },
+    model,
+  };
+}
+
+/**
+ * Generate 10 viral Kaagaz Lab "Kya Karoge?" story crisis ideas.
+ */
+export async function generateKaagazTopicIdeas(
+  { country = 'Pakistan', kaagazLang = 'Roman Urdu', brand = null } = {},
+  deps = {}
+) {
+  const prompt = buildKaagazIdeasPrompt({ country, kaagazLang, brand });
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction:
+        'You are an award-winning South Asian / global 3D animated short-story showrunner. Generate realistic, tense, family-safe everyday crisis hooks.',
+      prompt,
+      responseJsonSchema: KAAGAZ_IDEAS_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  const ideas = Array.isArray(data?.ideas) ? data.ideas.slice(0, 10) : [];
+  return { ideas, model };
+}
+
+/**
+ * Generate a complete validated Kaagaz Lab 3D story spec + clickbait thumbnail + social caption.
+ */
+export async function generateKaagazStorySpec(
+  {
+    brand,
+    topic,
+    country = 'Pakistan',
+    kaagazLang = 'Roman Urdu',
+    targetDurationSec = 45,
+    aspectRatio = '9:16',
+    language = 'UR',
+  },
+  deps = {}
+) {
+  const prompt = buildKaagazStoryPrompt({
+    brand,
+    topic,
+    country,
+    kaagazLang,
+    targetDurationSec,
+    aspectRatio,
+    language,
+  });
+  const { data, model } = await generateStructuredJson(
+    {
+      systemInstruction: buildBrandSystemInstruction(brand),
+      prompt,
+      responseJsonSchema: KAAGAZ_STORY_RESPONSE_SCHEMA,
+    },
+    deps
+  );
+
+  const safeSet = ['lift', 'ghar', 'rasoi', 'gali', 'highway', 'atm', 'platform', 'chhat'].includes(
+    String(data?.set || '').toLowerCase()
+  )
+    ? String(data.set).toLowerCase()
+    : 'rasoi';
+  const characters = (Array.isArray(data?.characters) ? data.characters : [])
+    .slice(0, 4)
+    .map((c, idx) => ({
+      name: String(c?.name || `Hero${idx + 1}`).replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || `Hero${idx + 1}`,
+      role: String(c?.role || 'ladka').toLowerCase(),
+      wear: c?.wear || undefined,
+      color: c?.color || undefined,
+    }));
+  const lines = (Array.isArray(data?.lines) ? data.lines : [])
+    .slice(0, 34)
+    .map((l, idx) => ({
+      speaker: String(l?.speaker || characters[idx % Math.max(1, characters.length)]?.name || 'Zain'),
+      caption: clipStr(l?.caption, 140, 'Kya karein ab?'),
+      tts: clipStr(l?.tts || l?.caption, 180, 'Kya karein ab?'),
+      act: String(l?.act || 'talk').toLowerCase(),
+      mood: String(l?.mood || 'worry').toLowerCase(),
+      camSize: ['cu', 'mcu', 'ms'].includes(String(l?.camSize || '').toLowerCase())
+        ? String(l.camSize).toLowerCase()
+        : 'mcu',
+      sfx: String(l?.sfx || '').toLowerCase(),
+    }));
+
+  const title = clipStr(data?.title, 44, 'Gas Ki Smell');
+  const kaagazStory = {
+    title,
+    set: safeSet,
+    music: ['tension', 'chase', 'dread', 'mystery', 'sad', 'none'].includes(
+      String(data?.music || '').toLowerCase()
+    )
+      ? String(data.music).toLowerCase()
+      : 'tension',
+    hookTop: clipStr(data?.hookTop, 28, title.toUpperCase()),
+    hookQuestion: clipStr(data?.hookQuestion, 24, 'KYA KAROGE?'),
+    askText: clipStr(data?.askText, 64, 'RUKOGE YA\nRISK LOGE?'),
+    ruleText: clipStr(data?.ruleText, 72, 'SOCH SAMAJH KAR STEP LO'),
+    meterLabel: clipStr(data?.meterLabel, 20, 'RISK LEVEL'),
+    shareText: clipStr(data?.shareText, 64, 'ISKO APNE DOSTON KO BHEJO!'),
+    pauseAfterLine: Number(data?.pauseAfterLine) || Math.max(2, Math.floor(lines.length / 2)),
+    characters,
+    lines,
+  };
+
+  const thumb = data?.thumbnailSpec || {};
+  const thumbnailSpec = {
+    stylePreset: ['SUNBURST_ALERT', 'YELLOW_GRID_SHOCK', 'PLUM_DEBATE_HOOK', 'VS_STAMP_SPLIT'].includes(
+      String(thumb.stylePreset || '').toUpperCase()
+    )
+      ? String(thumb.stylePreset).toUpperCase()
+      : 'SUNBURST_ALERT',
+    topLine: clipStr(thumb.topLine, 22, kaagazStory.hookTop),
+    accentLine: clipStr(thumb.accentLine, 22, kaagazStory.hookQuestion),
+    bottomBanner: clipStr(thumb.bottomBanner, 38, kaagazStory.ruleText),
+    leftStamp: clipStr(thumb.leftStamp, 14, 'WRONG!'),
+    rightStamp: clipStr(thumb.rightStamp, 14, 'RIGHT!'),
+  };
+
+  return {
+    video: {
+      title,
+      hook: clipStr(data?.hook, 260, `${kaagazStory.hookTop} ${kaagazStory.hookQuestion}`),
+      body: clipStr(data?.body, 2200, `${kaagazStory.hookTop} ${kaagazStory.ruleText}`),
+      hashtags: normalizeHashtags(
+        Array.isArray(data?.hashtags) && data.hashtags.length ? data.hashtags : ['#3DStory', '#KyaKaroge']
+      ),
+      contentPillar: clipStr(data?.contentPillar, 100, '3D Story'),
+      eyebrow: '3D STORY STUDIO',
+      videoTitle: title,
+      highlightPhrase: '',
+      subtitle: kaagazStory.ruleText,
+      kaagazStory,
+      thumbnailSpec,
+      reasoning: clipStr(data?.reasoning, 600, 'Generated Kaagaz Lab 3D story script.'),
     },
     model,
   };

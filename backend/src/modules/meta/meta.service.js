@@ -160,7 +160,11 @@ export async function validateMetaAccountConnection(userId, accountId, deps = {}
 /**
  * Start Meta OAuth 2.0 flow to connect Facebook Pages and linked Instagram Business accounts.
  */
-export async function startMetaOAuth(userId, prisma = getPrisma()) {
+export async function startMetaOAuth(userId, optionsOrPrisma = {}, maybePrisma = null) {
+  const isPrismaLike = optionsOrPrisma && typeof optionsOrPrisma.oAuthState === 'object';
+  const options = isPrismaLike ? {} : optionsOrPrisma || {};
+  const prisma = isPrismaLike ? optionsOrPrisma : maybePrisma || getPrisma();
+  const { addAccount = false, reauth = false, manualOnly = false, videoKitEnabled = false } = options;
   const env = getEnv();
   if (!env.hasMetaConfig) {
     throw new BadRequestError(
@@ -172,6 +176,10 @@ export async function startMetaOAuth(userId, prisma = getPrisma()) {
   const rawState = crypto.randomBytes(32).toString('hex');
   const stateHash = sha256Hex(rawState);
   const expiresAt = new Date(Date.now() + STATE_TTL_MS);
+  const oauthMeta =
+    addAccount || manualOnly || videoKitEnabled
+      ? { addAccount: Boolean(addAccount), manualOnly: Boolean(manualOnly), videoKitEnabled: Boolean(videoKitEnabled) }
+      : undefined;
 
   await prisma.oAuthState.create({
     data: {
@@ -180,6 +188,7 @@ export async function startMetaOAuth(userId, prisma = getPrisma()) {
       stateHash,
       accountType: 'ORGANIZATION',
       redirectUri: env.META_REDIRECT_URI,
+      ...(oauthMeta ? { metadata: oauthMeta } : {}),
       expiresAt,
     },
   });
@@ -191,6 +200,7 @@ export async function startMetaOAuth(userId, prisma = getPrisma()) {
     scopes: env.metaScopes,
     graphVersion: env.META_GRAPH_VERSION,
     configId: env.META_LOGIN_CONFIG_ID,
+    reauth: Boolean(reauth),
   });
 
   await recordActivity(
@@ -206,10 +216,33 @@ export async function startMetaOAuth(userId, prisma = getPrisma()) {
   return { authUrl, expiresAt };
 }
 
-async function upsertMetaAccount(prisma, userId, { platform, platformAccountId, accountName, encryptedToken, permissions, capabilityReason }) {
+async function upsertMetaAccount(
+  prisma,
+  userId,
+  {
+    platform,
+    platformAccountId,
+    accountName,
+    encryptedToken,
+    permissions,
+    capabilityReason,
+    manualOnly = false,
+    videoKitEnabled = false,
+  }
+) {
   const existing = await prisma.socialAccount.findFirst({
     where: { userId, platform, platformAccountId },
   });
+
+  const nextScheduleConfig =
+    videoKitEnabled && (platform === 'FACEBOOK' || platform === 'INSTAGRAM')
+      ? {
+          ...(existing?.scheduleConfig && typeof existing.scheduleConfig === 'object'
+            ? existing.scheduleConfig
+            : {}),
+          videoKitEnabled: true,
+        }
+      : undefined;
 
   const payload = {
     accountName,
@@ -223,16 +256,24 @@ async function upsertMetaAccount(prisma, userId, { platform, platformAccountId, 
     publishingEnabled: true,
     capabilityReason,
     lastValidatedAt: new Date(),
+    ...(nextScheduleConfig ? { scheduleConfig: nextScheduleConfig } : {}),
   };
 
   if (existing) {
-    return prisma.socialAccount.update({ where: { id: existing.id }, data: payload });
+    return prisma.socialAccount.update({
+      where: { id: existing.id },
+      data: {
+        ...payload,
+        ...(videoKitEnabled ? { autoScheduleEnabled: false } : {}),
+      },
+    });
   }
   return prisma.socialAccount.create({
     data: {
       userId,
       platform,
       accountType: 'ORGANIZATION',
+      autoScheduleEnabled: manualOnly || videoKitEnabled ? false : true,
       ...payload,
     },
   });
@@ -336,6 +377,11 @@ export async function handleMetaCallback({ code, state, error, errorDescription 
     };
   }
 
+  const oauthMeta =
+    existingState.metadata && typeof existingState.metadata === 'object' ? existingState.metadata : {};
+  const manualOnly = Boolean(oauthMeta.manualOnly);
+  const videoKitEnabled = Boolean(oauthMeta.videoKitEnabled);
+
   const connectedAccounts = [];
   for (const page of pages) {
     if (!page.access_token) continue;
@@ -347,7 +393,11 @@ export async function handleMetaCallback({ code, state, error, errorDescription 
       accountName: page.name,
       encryptedToken: encryptedPageToken,
       permissions: ['pages_manage_posts', 'pages_read_engagement'],
-      capabilityReason: 'Facebook Page publishing authorized via Meta Graph API',
+      capabilityReason: videoKitEnabled
+        ? 'Facebook Page ready (Manual Video Studio Kit)'
+        : 'Facebook Page publishing authorized via Meta Graph API',
+      manualOnly,
+      videoKitEnabled,
     });
     connectedAccounts.push(sanitizeAccountForClient(fbAcc));
 
@@ -359,7 +409,11 @@ export async function handleMetaCallback({ code, state, error, errorDescription 
         accountName: ig.username ? `@${ig.username}` : ig.name || `${page.name} IG`,
         encryptedToken: encryptedPageToken,
         permissions: ['instagram_basic', 'instagram_content_publish'],
-        capabilityReason: `Instagram Business publishing linked to ${page.name}`,
+        capabilityReason: videoKitEnabled
+          ? `Instagram Business ready (Manual Video Studio Kit linked to ${page.name})`
+          : `Instagram Business publishing linked to ${page.name}`,
+        manualOnly,
+        videoKitEnabled,
       });
       connectedAccounts.push(sanitizeAccountForClient(igAcc));
     }

@@ -27,6 +27,7 @@ export function buildYouTubeAuthorizationUrl({
     'https://www.googleapis.com/auth/youtube.readonly',
   ],
   codeChallenge,
+  selectAccount = true,
 }) {
   const url = new URL(GOOGLE_AUTH_URL);
   url.searchParams.set('client_id', clientId);
@@ -35,7 +36,7 @@ export function buildYouTubeAuthorizationUrl({
   url.searchParams.set('scope', scopes.join(' '));
   url.searchParams.set('state', state);
   url.searchParams.set('access_type', 'offline');
-  url.searchParams.set('prompt', 'consent');
+  url.searchParams.set('prompt', selectAccount ? 'select_account consent' : 'consent');
   url.searchParams.set('include_granted_scopes', 'true');
   if (codeChallenge) {
     url.searchParams.set('code_challenge', codeChallenge);

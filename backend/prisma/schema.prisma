@@ -127,6 +127,7 @@ model OAuthState {
   accountType           AccountType
   redirectUri           String
   codeVerifierEncrypted String?
+  metadata              Json?
   expiresAt             DateTime
   usedAt                DateTime?
   createdAt             DateTime    @default(now())

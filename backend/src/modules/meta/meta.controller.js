@@ -7,7 +7,12 @@ export async function handleMetaStatus(_req, res) {
 
 export async function handleMetaConnect(req, res, next) {
   try {
-    const result = await startMetaOAuth(req.user.id);
+    const result = await startMetaOAuth(req.user.id, {
+      addAccount: req.query.addAccount === '1' || req.query.addAccount === 'true',
+      reauth: req.query.reauth === '1' || req.query.reauth === 'true',
+      manualOnly: req.query.manualOnly === '1' || req.query.manualOnly === 'true',
+      videoKitEnabled: req.query.videoKit === '1' || req.query.videoKit === 'true',
+    });
     res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);

@@ -70,6 +70,7 @@ export function normalizeAccountScheduleConfig(platform, rawConfig = {}, hostBra
       longFormRenderEngine,
       shareLongFormToIgStory: cfg.shareLongFormToIgStory !== false,
       shareLongFormToSocial: Boolean(cfg.shareLongFormToSocial),
+      ...(cfg.videoKitEnabled !== undefined ? { videoKitEnabled: Boolean(cfg.videoKitEnabled) } : {}),
     };
   }
 
@@ -97,6 +98,7 @@ export function normalizeAccountScheduleConfig(platform, rawConfig = {}, hostBra
       postingTime: normalizeTime(cfg.postingTime, '09:30'),
       storiesPerWeek: clampInt(cfg.storiesPerWeek, 5, 7, 7),
       storyPostingTime: normalizeTime(cfg.storyPostingTime, '14:00'),
+      ...(cfg.videoKitEnabled !== undefined ? { videoKitEnabled: Boolean(cfg.videoKitEnabled) } : {}),
     };
   }
 
@@ -106,6 +108,7 @@ export function normalizeAccountScheduleConfig(platform, rawConfig = {}, hostBra
       postsPerWeek: clampInt(cfg.postsPerWeek, 4, 7, 6),
       postingDays: normalizeDays(cfg.postingDays, [1, 2, 3, 4, 5, 6]),
       postingTime: normalizeTime(cfg.postingTime, '11:00'),
+      ...(cfg.videoKitEnabled !== undefined ? { videoKitEnabled: Boolean(cfg.videoKitEnabled) } : {}),
     };
   }
 

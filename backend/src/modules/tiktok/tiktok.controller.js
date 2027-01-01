@@ -7,7 +7,10 @@ export async function handleTikTokStatus(_req, res) {
 
 export async function handleTikTokConnect(req, res, next) {
   try {
-    const result = await startTikTokOAuth(req.user.id);
+    const result = await startTikTokOAuth(req.user.id, {
+      addAccount: req.query.addAccount === '1' || req.query.addAccount === 'true',
+      manualOnly: req.query.manualOnly === '1' || req.query.manualOnly === 'true',
+    });
     res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);

@@ -348,6 +348,10 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
     }
 
     const brandPlan = getLinkedInBrandPlan(brand);
+    if (brand.postsPerWeek === 0) {
+      summary.push({ brandSlug: brand.slug, needed: 0, created: 0, skipped: 'MANUAL_ONLY_BRAND' });
+      continue;
+    }
     const linkedInScope = brand.defaultAccountId
       ? { socialAccountId: brand.defaultAccountId }
       : { targetPlatform: 'LINKEDIN' };
@@ -606,7 +610,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
   let metaAccountsSummary = [];
   if (!anyQuotaExhausted && prisma.socialAccount?.findMany) {
     const defaultIds = new Set(brands.map((b) => b.defaultAccountId).filter(Boolean));
-    const connectedMetaAccounts = await prisma.socialAccount.findMany({
+    const connectedMetaAccountsAll = await prisma.socialAccount.findMany({
       where: {
         platform: { in: ['FACEBOOK', 'INSTAGRAM', 'TIKTOK', 'YOUTUBE'] },
         connectionStatus: 'CONNECTED',
@@ -615,6 +619,10 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       },
       orderBy: { createdAt: 'asc' },
     });
+    // Manual-only Video Studio Kit accounts (scheduleConfig.videoKitEnabled === true) never enter weekly autopilot
+    const connectedMetaAccounts = connectedMetaAccountsAll.filter(
+      (acc) => acc.scheduleConfig?.videoKitEnabled !== true
+    );
 
     // Pre-pass: generate YouTube Long-Form (2/wk on fixed configurable days/times) BEFORE Instagram Stories
     // so IG daily Stories automatically promote newly scheduled YouTube deep-dives and YouTube Shorts enforces >=6h gap!

@@ -123,6 +123,7 @@ export async function getUsableTikTokAccessToken(account, deps = {}) {
 export async function startTikTokOAuth(userId, deps = {}) {
   const prisma = deps.prisma || getPrisma();
   const env = getEnv();
+  const { manualOnly = false, addAccount = false } = deps;
 
   if (!env.hasTikTokConfig) {
     throw new BadRequestError(
@@ -135,6 +136,8 @@ export async function startTikTokOAuth(userId, deps = {}) {
   const { codeVerifier, codeChallenge } = generatePkcePair();
   const stateHash = sha256Hex(state);
   const expiresAt = new Date(Date.now() + STATE_TTL_MS);
+  const oauthMeta =
+    manualOnly || addAccount ? { manualOnly: Boolean(manualOnly), addAccount: Boolean(addAccount) } : undefined;
 
   await prisma.oAuthState.create({
     data: {
@@ -144,6 +147,7 @@ export async function startTikTokOAuth(userId, deps = {}) {
       accountType: 'PERSONAL',
       redirectUri: env.TIKTOK_REDIRECT_URI,
       codeVerifierEncrypted: encryptSecret(codeVerifier, env.TOKEN_ENCRYPTION_KEY),
+      ...(oauthMeta ? { metadata: oauthMeta } : {}),
       expiresAt,
     },
   });
@@ -260,6 +264,9 @@ export async function handleTikTokCallback(
   const refreshTokenExpiresAt = tokenRes.refresh_expires_in
     ? new Date(Date.now() + Number(tokenRes.refresh_expires_in) * 1000)
     : null;
+  const oauthMeta =
+    existingState.metadata && typeof existingState.metadata === 'object' ? existingState.metadata : {};
+  const manualOnly = Boolean(oauthMeta.manualOnly);
 
   const saved = await prisma.socialAccount.upsert({
     where: {
@@ -301,6 +308,7 @@ export async function handleTikTokCallback(
       permissions: scopes,
       connectionStatus: 'CONNECTED',
       publishingEnabled: cap.publishingEnabled,
+      autoScheduleEnabled: manualOnly ? false : true,
       capabilityReason: cap.capabilityReason,
       lastValidatedAt: now,
     },

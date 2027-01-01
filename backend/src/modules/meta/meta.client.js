@@ -53,6 +53,7 @@ export function buildMetaAuthorizationUrl({
   scopes = [],
   graphVersion = 'v22.0',
   configId = '',
+  reauth = false,
 }) {
   const params = new URLSearchParams({
     client_id: appId,
@@ -64,9 +65,10 @@ export function buildMetaAuthorizationUrl({
   if (configId && String(configId).trim()) {
     params.set('config_id', String(configId).trim());
     params.set('override_default_response_type', 'true');
+    if (reauth) params.set('auth_type', 'reauthenticate');
   } else {
     params.set('scope', scopes.join(','));
-    params.set('auth_type', 'rerequest');
+    params.set('auth_type', reauth ? 'reauthenticate' : 'rerequest');
   }
 
   return `${META_OAUTH_DIALOG}/${graphVersion}/dialog/oauth?${params.toString()}`;

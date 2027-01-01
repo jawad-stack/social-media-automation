@@ -325,3 +325,114 @@ export const VIDEO_RESPONSE_SCHEMA = {
     'reasoning',
   ],
 };
+
+export const KAAGAZ_IDEAS_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    ideas: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          title: { type: 'STRING' },
+          hookQuestion: { type: 'STRING', description: 'Short crisis hook ending in ...KAROGE? / WHAT WOULD YOU DO?' },
+          breakdown: { type: 'STRING', description: '1-line Wrong choice vs Right choice + Twist' },
+          set: { type: 'STRING', description: 'One of lift, ghar, rasoi, gali, highway, atm, platform, chhat' },
+          recommended: { type: 'BOOLEAN' },
+        },
+        required: ['title', 'hookQuestion', 'breakdown', 'set'],
+      },
+    },
+  },
+  required: ['ideas'],
+};
+
+export const KAAGAZ_STORY_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING', description: 'Concise 2-4 word internal & video title' },
+    hook: { type: 'STRING', description: 'Compelling social hook line' },
+    body: { type: 'STRING', description: 'Social caption with safety takeaway & ending question' },
+    hashtags: { type: 'ARRAY', items: { type: 'STRING' } },
+    contentPillar: { type: 'STRING' },
+    set: {
+      type: 'STRING',
+      description: '3D environment set: lift, ghar, rasoi, gali, highway, atm, platform, or chhat',
+    },
+    music: {
+      type: 'STRING',
+      description: 'tension, chase, dread, mystery, or sad',
+    },
+    hookTop: { type: 'STRING', description: 'Uppercase top hook text on Frame 0 (max 24 chars)' },
+    hookQuestion: { type: 'STRING', description: 'Uppercase yellow choice question (max 20 chars)' },
+    askText: { type: 'STRING', description: 'Binary dilemma card text (2 short lines separated by newline)' },
+    ruleText: { type: 'STRING', description: 'Real verified 1-line safety rule (max 56 chars)' },
+    meterLabel: { type: 'STRING', description: 'Short live HUD meter label (e.g., GAS LEVEL, BATTERY)' },
+    shareText: { type: 'STRING', description: 'Relatable share prompt card' },
+    pauseAfterLine: { type: 'INTEGER', description: '1-based line number for 1.7s silent dramatic tension pause' },
+    characters: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING', description: 'Short 1-word character name (e.g. Zain, Hina, Ammi)' },
+          role: {
+            type: 'STRING',
+            description: 'papa, mummy, didi, chhota, chhoti, dadi, dada, ladka, ladki, bahu, aunty, uncle, guard, police, delivery, dukaandar, or doctor',
+          },
+          wear: { type: 'STRING' },
+          color: { type: 'STRING', description: 'Hex outfit color e.g. #1f9e8a' },
+        },
+        required: ['name', 'role'],
+      },
+    },
+    lines: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          speaker: { type: 'STRING' },
+          caption: { type: 'STRING', description: 'Punchy 3-12 word line in Roman Urdu / English / Hindi' },
+          tts: { type: 'STRING', description: 'Optional native pronunciation text for TTS (or same as caption)' },
+          act: { type: 'STRING', description: 'stand, talk, explain, point, scold, fear, shock, headhold, cry, call, phonelook, stop1, press, pull, reach' },
+          mood: { type: 'STRING', description: 'normal, happy, fear, shock, angry, sad, worry, smirk, think' },
+          camSize: { type: 'STRING', description: 'cu, mcu, or ms' },
+          sfx: { type: 'STRING', description: 'Optional sound effect: sting, whoosh, boom, heartbeat, gasp, knock, alarm, buzz, ding, door_slam, phone_vibrate, or empty' },
+        },
+        required: ['speaker', 'caption', 'act', 'mood'],
+      },
+    },
+    thumbnailSpec: {
+      type: 'OBJECT',
+      properties: {
+        stylePreset: { type: 'STRING', description: 'SUNBURST_ALERT, YELLOW_GRID_SHOCK, PLUM_DEBATE_HOOK, or VS_STAMP_SPLIT' },
+        topLine: { type: 'STRING' },
+        accentLine: { type: 'STRING' },
+        bottomBanner: { type: 'STRING' },
+        leftStamp: { type: 'STRING' },
+        rightStamp: { type: 'STRING' },
+      },
+      required: ['stylePreset', 'topLine', 'accentLine', 'bottomBanner', 'leftStamp', 'rightStamp'],
+    },
+    reasoning: { type: 'STRING' },
+  },
+  required: [
+    'title',
+    'hook',
+    'body',
+    'hashtags',
+    'contentPillar',
+    'set',
+    'music',
+    'hookTop',
+    'hookQuestion',
+    'askText',
+    'ruleText',
+    'meterLabel',
+    'shareText',
+    'characters',
+    'lines',
+    'thumbnailSpec',
+    'reasoning',
+  ],
+};

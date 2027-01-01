@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { requireAuth } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import {
+  handleDeleteAccount,
   handleDisconnectAccount,
   handleGetAccount,
   handleListAccounts,
   handleUpdateAccountAutoSchedule,
+  handleUpdateAccountDetails,
   handleUpdateAccountScheduleConfig,
   handleValidateAccount,
 } from './accounts.controller.js';
@@ -14,6 +16,14 @@ import {
 const autoScheduleSchema = z.object({
   autoScheduleEnabled: z.boolean(),
 });
+
+const updateAccountSchema = z
+  .object({
+    accountName: z.string().min(1).max(120).optional(),
+    autoScheduleEnabled: z.boolean().optional(),
+    videoKitEnabled: z.boolean().optional(),
+  })
+  .strict();
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 const scheduleConfigSchema = z
@@ -37,6 +47,7 @@ const scheduleConfigSchema = z
     postingDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
     postingTime: z.string().regex(timePattern).optional(),
     storyPostingTime: z.string().regex(timePattern).optional(),
+    videoKitEnabled: z.boolean().optional(),
   })
   .strict();
 
@@ -46,6 +57,8 @@ export function createAccountsRouter() {
 
   router.get('/', handleListAccounts);
   router.get('/:id', handleGetAccount);
+  router.patch('/:id', validate({ body: updateAccountSchema }), handleUpdateAccountDetails);
+  router.delete('/:id', handleDeleteAccount);
   router.post('/:id/validate', handleValidateAccount);
   router.post('/:id/disconnect', handleDisconnectAccount);
   router.patch(

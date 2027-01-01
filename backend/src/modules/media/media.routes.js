@@ -11,6 +11,7 @@ import {
   handleGetMediaFile,
   handleGetThumbnail,
   handlePublicSignedMedia,
+  handleSuggestKaagazIdeas,
   handleUploadImage,
 } from './media.controller.js';
 
@@ -44,12 +45,33 @@ const videoSchema = z.object({
   sceneCount: z.coerce.number().int().min(2).max(22).optional(),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
+  socialAccountIds: z.array(z.string()).optional(),
   enableTts: z.boolean().optional().default(true),
   renderEngine: z
-    .enum(['AUTO_AGENTIC', 'STORY_EXPLAINER', 'REMOTION', 'BANG_MOTION', 'CARTOON_3D'])
+    .enum([
+      'AUTO_AGENTIC',
+      'KAAGAZ_3D',
+      'STORY_EXPLAINER',
+      'REMOTION',
+      'BANG_MOTION',
+      'CARTOON_3D',
+    ])
     .optional()
     .default('STORY_EXPLAINER'),
+  kaagazConfig: z
+    .object({
+      country: z.string().max(40).optional(),
+      kaagazLang: z.string().max(40).optional(),
+      voiceMode: z.enum(['MULTI', 'SINGLE']).optional(),
+    })
+    .optional(),
   async: z.boolean().optional().default(false),
+});
+
+const kaagazIdeasSchema = z.object({
+  brandId: z.string().optional(),
+  country: z.string().max(40).optional().default('Pakistan'),
+  kaagazLang: z.string().max(40).optional().default('Roman Urdu'),
 });
 
 const uploadSchema = z.object({
@@ -75,6 +97,7 @@ export function createMediaRouter() {
   router.post('/carousel/generate', validate({ body: carouselSchema }), handleGenerateCarousel);
   router.post('/graphic/generate', validate({ body: graphicSchema }), handleGenerateGraphicCard);
   router.post('/video/generate', validate({ body: videoSchema }), handleGenerateVideo);
+  router.post('/kaagaz/ideas', validate({ body: kaagazIdeasSchema }), handleSuggestKaagazIdeas);
   router.post(
     '/story/from-video',
     validate({ body: promoStoryFromVideoSchema }),

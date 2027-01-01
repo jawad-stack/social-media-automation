@@ -57,6 +57,8 @@ export const api = {
 
   // Brands
   listBrands: () => apiRequest('/brands'),
+  createBrand: (body) =>
+    apiRequest('/brands', { method: 'POST', body: JSON.stringify(body) }),
   updateBrand: (id, body) =>
     apiRequest(`/brands/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
@@ -91,6 +93,8 @@ export const api = {
     apiRequest('/media/graphic/generate', { method: 'POST', body: JSON.stringify(body) }),
   generateVideo: (body) =>
     apiRequest('/media/video/generate', { method: 'POST', body: JSON.stringify(body) }),
+  suggestKaagazIdeas: (body = {}) =>
+    apiRequest('/media/kaagaz/ideas', { method: 'POST', body: JSON.stringify(body) }),
   generatePromoStoryFromVideo: (body) =>
     apiRequest('/media/story/from-video', { method: 'POST', body: JSON.stringify(body) }),
   uploadImage: (body) =>
@@ -131,16 +135,46 @@ export const api = {
   generateWeekSchedule: (body = {}) =>
     apiRequest('/scheduler/generate-week', { method: 'POST', body: JSON.stringify(body) }),
 
-  // Social Accounts & OAuth (LinkedIn + Meta)
+  // Social Accounts & OAuth (LinkedIn, Meta, TikTok, YouTube - supports multiple accounts per platform)
   listAccounts: () => apiRequest('/accounts'),
-  connectLinkedIn: (accountType = 'PERSONAL') =>
-    apiRequest(`/linkedin/connect?accountType=${accountType}`),
+  connectLinkedIn: (accountType = 'PERSONAL', opts = {}) => {
+    const qs = new URLSearchParams({
+      accountType,
+      ...(opts.addAccount ? { addAccount: '1' } : {}),
+      ...(opts.manualOnly ? { manualOnly: '1' } : {}),
+    }).toString();
+    return apiRequest(`/linkedin/connect?${qs}`);
+  },
   getMetaStatus: () => apiRequest('/meta/status'),
-  connectMeta: () => apiRequest('/meta/connect'),
+  connectMeta: (opts = {}) => {
+    const qs = new URLSearchParams({
+      ...(opts.addAccount ? { addAccount: '1' } : {}),
+      ...(opts.reauth ? { reauth: '1' } : {}),
+      ...(opts.manualOnly ? { manualOnly: '1' } : {}),
+      ...(opts.videoKit ? { videoKit: '1' } : {}),
+    }).toString();
+    return apiRequest(`/meta/connect${qs ? `?${qs}` : ''}`);
+  },
   getTikTokStatus: () => apiRequest('/tiktok/status'),
-  connectTikTok: () => apiRequest('/tiktok/connect'),
+  connectTikTok: (opts = {}) => {
+    const qs = new URLSearchParams({
+      ...(opts.addAccount ? { addAccount: '1' } : {}),
+      ...(opts.manualOnly ? { manualOnly: '1' } : {}),
+    }).toString();
+    return apiRequest(`/tiktok/connect${qs ? `?${qs}` : ''}`);
+  },
   getYouTubeStatus: () => apiRequest('/youtube/status'),
-  connectYouTube: () => apiRequest('/youtube/connect'),
+  connectYouTube: (opts = {}) => {
+    const qs = new URLSearchParams({
+      ...(opts.addAccount ? { addAccount: '1' } : {}),
+      ...(opts.manualOnly ? { manualOnly: '1' } : {}),
+      ...(opts.videoKit ? { videoKit: '1' } : {}),
+    }).toString();
+    return apiRequest(`/youtube/connect${qs ? `?${qs}` : ''}`);
+  },
+  updateAccount: (id, body) =>
+    apiRequest(`/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteAccount: (id) => apiRequest(`/accounts/${id}`, { method: 'DELETE' }),
   validateAccount: (id) => apiRequest(`/accounts/${id}/validate`, { method: 'POST' }),
   disconnectAccount: (id) => apiRequest(`/accounts/${id}/disconnect`, { method: 'POST' }),
   setAccountAutoSchedule: (id, autoScheduleEnabled) =>

@@ -127,16 +127,21 @@ export async function updateAccountScheduleConfig(
     throw new NotFoundError('Social account not found', 'ACCOUNT_NOT_FOUND');
   }
 
-  const normalized = normalizeAccountScheduleConfig(existing.platform, {
-    ...(existing.scheduleConfig && typeof existing.scheduleConfig === 'object'
-      ? existing.scheduleConfig
-      : {}),
-    ...(scheduleConfig || {}),
-  });
+  const cfg = scheduleConfig || {};
+  const existingCfg =
+    existing.scheduleConfig && typeof existing.scheduleConfig === 'object' ? existing.scheduleConfig : {};
+  const mergedRaw = { ...existingCfg, ...cfg };
+  const normalized = normalizeAccountScheduleConfig(existing.platform, mergedRaw);
+  if (mergedRaw.videoKitEnabled !== undefined) {
+    normalized.videoKitEnabled = Boolean(mergedRaw.videoKitEnabled);
+  }
 
   const updated = await prisma.socialAccount.update({
     where: { id: accountId },
-    data: { scheduleConfig: normalized },
+    data: {
+      scheduleConfig: normalized,
+      ...(normalized.videoKitEnabled === true ? { autoScheduleEnabled: false } : {}),
+    },
   });
 
   await recordActivity(
@@ -151,4 +156,86 @@ export async function updateAccountScheduleConfig(
   );
 
   return sanitizeAccountForClient(updated);
+}
+
+export async function updateSocialAccountDetails(
+  userId,
+  accountId,
+  { accountName, autoScheduleEnabled, videoKitEnabled } = {},
+  prisma = getPrisma()
+) {
+  const existing = await prisma.socialAccount.findFirst({
+    where: { id: accountId, userId },
+  });
+  if (!existing) {
+    throw new NotFoundError('Social account not found', 'ACCOUNT_NOT_FOUND');
+  }
+
+  const existingCfg =
+    existing.scheduleConfig && typeof existing.scheduleConfig === 'object' ? existing.scheduleConfig : {};
+  const canUseVideoKit = ['FACEBOOK', 'INSTAGRAM', 'YOUTUBE'].includes(existing.platform);
+  const nextVideoKit =
+    videoKitEnabled !== undefined && canUseVideoKit ? Boolean(videoKitEnabled) : existingCfg.videoKitEnabled;
+
+  const nextScheduleConfig =
+    videoKitEnabled !== undefined && canUseVideoKit
+      ? {
+          ...normalizeAccountScheduleConfig(existing.platform, existingCfg),
+          videoKitEnabled: Boolean(videoKitEnabled),
+        }
+      : undefined;
+
+  const updated = await prisma.socialAccount.update({
+    where: { id: accountId },
+    data: {
+      ...(accountName ? { accountName: String(accountName).trim().slice(0, 120) } : {}),
+      ...(nextVideoKit === true
+        ? { autoScheduleEnabled: false }
+        : autoScheduleEnabled !== undefined
+          ? { autoScheduleEnabled: Boolean(autoScheduleEnabled) }
+          : {}),
+      ...(nextScheduleConfig ? { scheduleConfig: nextScheduleConfig } : {}),
+    },
+  });
+
+  await recordActivity(
+    {
+      userId,
+      action: 'SOCIAL_ACCOUNT_UPDATED',
+      entityType: 'SocialAccount',
+      entityId: accountId,
+      metadata: {
+        platform: existing.platform,
+        accountName: updated.accountName,
+        autoScheduleEnabled: updated.autoScheduleEnabled,
+        videoKitEnabled: nextVideoKit,
+      },
+    },
+    prisma
+  );
+
+  return sanitizeAccountForClient(updated);
+}
+
+export async function deleteSocialAccount(userId, accountId, prisma = getPrisma()) {
+  const existing = await prisma.socialAccount.findFirst({
+    where: { id: accountId, userId },
+  });
+  if (!existing) {
+    throw new NotFoundError('Social account not found', 'ACCOUNT_NOT_FOUND');
+  }
+
+  await prisma.socialAccount.delete({ where: { id: accountId } });
+  await recordActivity(
+    {
+      userId,
+      action: 'SOCIAL_ACCOUNT_REMOVED',
+      entityType: 'SocialAccount',
+      entityId: accountId,
+      metadata: { platform: existing.platform, accountName: existing.accountName },
+    },
+    prisma
+  );
+
+  return { removed: true, id: accountId };
 }

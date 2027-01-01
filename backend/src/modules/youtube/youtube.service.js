@@ -102,6 +102,7 @@ export async function getUsableYouTubeAccessToken(account, deps = {}) {
 export async function startYouTubeOAuth(userId, deps = {}) {
   const prisma = deps.prisma || getPrisma();
   const env = getEnv();
+  const { addAccount = false, manualOnly = false, videoKitEnabled = false } = deps;
 
   if (!env.hasYouTubeConfig) {
     throw new BadRequestError(
@@ -114,6 +115,10 @@ export async function startYouTubeOAuth(userId, deps = {}) {
   const { codeVerifier, codeChallenge } = generatePkcePair();
   const stateHash = sha256Hex(state);
   const expiresAt = new Date(Date.now() + STATE_TTL_MS);
+  const oauthMeta =
+    addAccount || manualOnly || videoKitEnabled
+      ? { addAccount: Boolean(addAccount), manualOnly: Boolean(manualOnly), videoKitEnabled: Boolean(videoKitEnabled) }
+      : undefined;
 
   await prisma.oAuthState.create({
     data: {
@@ -123,6 +128,7 @@ export async function startYouTubeOAuth(userId, deps = {}) {
       accountType: 'PERSONAL',
       redirectUri: env.YOUTUBE_REDIRECT_URI,
       codeVerifierEncrypted: encryptSecret(codeVerifier, env.TOKEN_ENCRYPTION_KEY),
+      ...(oauthMeta ? { metadata: oauthMeta } : {}),
       expiresAt,
     },
   });
@@ -133,6 +139,7 @@ export async function startYouTubeOAuth(userId, deps = {}) {
     state,
     scopes: env.youtubeScopes,
     codeChallenge,
+    selectAccount: true,
   });
 
   await recordActivity(
@@ -232,6 +239,29 @@ export async function handleYouTubeCallback(
   const encryptedRefresh = tokenRes.refresh_token
     ? encryptSecret(tokenRes.refresh_token, env.TOKEN_ENCRYPTION_KEY)
     : null;
+  const oauthMeta =
+    existingState.metadata && typeof existingState.metadata === 'object' ? existingState.metadata : {};
+  const manualOnly = Boolean(oauthMeta.manualOnly);
+  const videoKitEnabled = Boolean(oauthMeta.videoKitEnabled);
+
+  const existingChannel = prisma.socialAccount.findFirst
+    ? await prisma.socialAccount.findFirst({
+        where: {
+          userId: existingState.userId,
+          platform: 'YOUTUBE',
+          platformAccountId: channel.channelId,
+        },
+      })
+    : null;
+
+  const nextScheduleConfig = videoKitEnabled
+    ? {
+        ...(existingChannel?.scheduleConfig && typeof existingChannel.scheduleConfig === 'object'
+          ? existingChannel.scheduleConfig
+          : {}),
+        videoKitEnabled: true,
+      }
+    : undefined;
 
   const saved = await prisma.socialAccount.upsert({
     where: {
@@ -251,7 +281,11 @@ export async function handleYouTubeCallback(
       permissions: effectiveScopes,
       connectionStatus: 'CONNECTED',
       publishingEnabled: cap.publishingEnabled,
-      capabilityReason: cap.capabilityReason,
+      capabilityReason: videoKitEnabled
+        ? 'YouTube channel ready (Manual Video Studio Kit)'
+        : cap.capabilityReason,
+      ...(nextScheduleConfig ? { scheduleConfig: nextScheduleConfig } : {}),
+      ...(videoKitEnabled ? { autoScheduleEnabled: false } : {}),
       lastValidatedAt: now,
     },
     create: {
@@ -267,7 +301,11 @@ export async function handleYouTubeCallback(
       permissions: effectiveScopes,
       connectionStatus: 'CONNECTED',
       publishingEnabled: cap.publishingEnabled,
-      capabilityReason: cap.capabilityReason,
+      autoScheduleEnabled: manualOnly || videoKitEnabled ? false : true,
+      ...(nextScheduleConfig ? { scheduleConfig: nextScheduleConfig } : {}),
+      capabilityReason: videoKitEnabled
+        ? 'YouTube channel ready (Manual Video Studio Kit)'
+        : cap.capabilityReason,
       lastValidatedAt: now,
     },
   });

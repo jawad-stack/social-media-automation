@@ -8,6 +8,7 @@ import {
   getMediaAssetFile,
   getMediaThumbnailPng,
   getSignedPublicMediaFile,
+  suggestKaagazTopicIdeas,
 } from './media.service.js';
 
 function sendBinaryWithRange(req, res, { buffer, mimeType, fileName, disposition, cacheControl }) {
@@ -44,6 +45,15 @@ export async function handleGenerateVideo(req, res, next) {
   try {
     const result = await generateShortVideoPost(req.user.id, req.body);
     res.status(result?.rendering || result?.generating ? 202 : 201).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleSuggestKaagazIdeas(req, res, next) {
+  try {
+    const result = await suggestKaagazTopicIdeas(req.user.id, req.body);
+    res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);
   }

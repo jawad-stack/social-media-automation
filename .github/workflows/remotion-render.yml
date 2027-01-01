@@ -70,20 +70,36 @@ jobs:
             fs.writeFileSync('/tmp/reel-input.json', JSON.stringify(parsed.data));
           "
 
-      - name: Render Video (Editorial Storyteller, Remotion, Bang Motion, or Cartoon 3D)
-        id: render
-        working-directory: remotion
+      - name: Install Python 3D dependencies when running KAAGAZ_3D
         run: |
           ENGINE=$(node -e "
             const fs = require('node:fs');
             const parsed = JSON.parse(fs.readFileSync('/tmp/reel-input.json', 'utf8'));
-            if (parsed.renderEngine === 'STORY_EXPLAINER') console.log('STORY_EXPLAINER');
+            console.log(parsed.renderEngine || 'REMOTION');
+          ")
+          if [ "$ENGINE" = "KAAGAZ_3D" ]; then
+            python3 -m pip install --quiet numpy opencv-python-headless pillow
+          fi
+
+      - name: Render Video (Kaagaz 3D, Editorial Storyteller, Remotion, Bang Motion, or Cartoon 3D)
+        id: render
+        working-directory: remotion
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          ENGINE=$(node -e "
+            const fs = require('node:fs');
+            const parsed = JSON.parse(fs.readFileSync('/tmp/reel-input.json', 'utf8'));
+            if (parsed.renderEngine === 'KAAGAZ_3D') console.log('KAAGAZ_3D');
+            else if (parsed.renderEngine === 'STORY_EXPLAINER') console.log('STORY_EXPLAINER');
             else if (parsed.renderEngine === 'CARTOON_3D') console.log('CARTOON_3D');
             else if (parsed.renderEngine === 'BANG_MOTION') console.log('BANG_MOTION');
             else console.log('REMOTION');
           ")
           echo "Rendering video with engine: ${ENGINE}"
-          if [ "$ENGINE" = "STORY_EXPLAINER" ]; then
+          if [ "$ENGINE" = "KAAGAZ_3D" ]; then
+            node scripts/render-kaagaz-3d.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
+          elif [ "$ENGINE" = "STORY_EXPLAINER" ]; then
             node scripts/render-story-explainer.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
           elif [ "$ENGINE" = "CARTOON_3D" ]; then
             node scripts/render-cartoon-3d.mjs --input /tmp/reel-input.json --out /tmp/reel-out.mp4 | tee /tmp/render-meta.txt
@@ -121,7 +137,8 @@ jobs:
               } catch {}
             }
             const parsed = JSON.parse(fs.readFileSync('/tmp/reel-input.json', 'utf8'));
-            if (parsed.renderEngine === 'STORY_EXPLAINER') console.log('STORY_EXPLAINER_GH_ACTIONS');
+            if (parsed.renderEngine === 'KAAGAZ_3D') console.log('KAAGAZ_3D_GH_ACTIONS');
+            else if (parsed.renderEngine === 'STORY_EXPLAINER') console.log('STORY_EXPLAINER_GH_ACTIONS');
             else if (parsed.renderEngine === 'CARTOON_3D') console.log('CARTOON_3D_GH_ACTIONS');
             else if (parsed.renderEngine === 'BANG_MOTION') console.log('BANG_MOTION_GH_ACTIONS');
             else console.log('REMOTION_GH_ACTIONS');

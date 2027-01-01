@@ -5,10 +5,14 @@ import { useSearchParams } from 'next/navigation';
 import {
   Building2,
   CalendarPlus,
+  Film,
   Link2,
+  Pencil,
+  Plus,
   Save,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Unlink,
   User,
 } from 'lucide-react';
@@ -30,6 +34,9 @@ function AccountsInner() {
   const [scheduleForms, setScheduleForms] = useState({});
   const [savingScheduleId, setSavingScheduleId] = useState('');
   const [schedulingNow, setSchedulingNow] = useState('');
+  const [connectAsManualVideoKit, setConnectAsManualVideoKit] = useState(true);
+  const [editingNameId, setEditingNameId] = useState('');
+  const [editingNameValue, setEditingNameValue] = useState('');
   const [message, setMessage] = useState('');
 
   async function loadAccounts() {
@@ -143,41 +150,86 @@ function AccountsInner() {
     loadAccounts().catch((err) => setMessage(err.message));
   }, []);
 
-  async function handleConnect(accountType) {
+  async function handleConnect(accountType, opts = {}) {
     setMessage('');
     try {
-      const res = await api.connectLinkedIn(accountType);
+      const res = await api.connectLinkedIn(accountType, opts);
       window.location.href = res.authUrl;
     } catch (err) {
       setMessage(err.message);
     }
   }
 
-  async function handleConnectMeta() {
+  async function handleConnectMeta(opts = {}) {
     setMessage('');
     try {
-      const res = await api.connectMeta();
+      const res = await api.connectMeta(opts);
       window.location.href = res.authUrl;
     } catch (err) {
       setMessage(err.message);
     }
   }
 
-  async function handleConnectTikTok() {
+  async function handleConnectTikTok(opts = {}) {
     setMessage('');
     try {
-      const res = await api.connectTikTok();
+      const res = await api.connectTikTok(opts);
       window.location.href = res.authUrl;
     } catch (err) {
       setMessage(err.message);
     }
   }
 
-  async function handleConnectYouTube() {
+  async function handleConnectYouTube(opts = {}) {
     setMessage('');
     try {
-      const res = await api.connectYouTube();
+      const res = await api.connectYouTube(opts);
       window.location.href = res.authUrl;
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleRenameAccount(accountId) {
+    const trimmed = editingNameValue.trim();
+    if (!trimmed) return;
+    try {
+      await api.updateAccount(accountId, { accountName: trimmed });
+      setEditingNameId('');
+      setEditingNameValue('');
+      await loadAccounts();
+      setMessage(`Renamed account label to "${trimmed}".`);
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleToggleVideoKit(acc) {
+    const current = Boolean(acc.effectiveScheduleConfig?.videoKitEnabled ?? acc.scheduleConfig?.videoKitEnabled);
+    try {
+      await api.updateAccount(acc.id, {
+        videoKitEnabled: !current,
+        ...(current ? {} : { autoScheduleEnabled: false }),
+      });
+      await loadAccounts();
+      setMessage(
+        !current
+          ? `${acc.accountName} assigned to Kaagaz 3D Video Studio Kit (Manual Only — excluded from weekly autopilot).`
+          : `${acc.accountName} removed from Kaagaz 3D Video Studio Kit.`
+      );
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleDeleteAccount(acc) {
+    if (!window.confirm(`Remove "${acc.accountName}" (${acc.platform}) from connected accounts?`)) {
+      return;
+    }
+    try {
+      await api.deleteAccount(acc.id);
+      await loadAccounts();
+      setMessage(`Removed account "${acc.accountName}".`);
     } catch (err) {
       setMessage(err.message);
     }
@@ -263,6 +315,119 @@ function AccountsInner() {
             >
               <CalendarPlus className="h-3.5 w-3.5" />
               {schedulingNow === 'ALL' ? 'Filling All...' : 'Fill Full Week (All Platforms)'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Attach Multiple Accounts Per Platform */}
+      <div className="mb-6 rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/70 to-white p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Film className="h-4 w-4 text-indigo-700" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                Attach Multiple Accounts Per Platform (2+ Accounts Supported)
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Connect additional Facebook Pages, Instagram accounts, YouTube channels, TikTok accounts,
+              or LinkedIn profiles without overwriting existing ones. Use the toggle below when onboarding
+              new accounts solely for manual <strong>Kaagaz 3D Video Studio Kit</strong> creation.
+            </p>
+            <label className="mt-2.5 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-950">
+              <input
+                type="checkbox"
+                checked={connectAsManualVideoKit}
+                onChange={(e) => setConnectAsManualVideoKit(e.target.checked)}
+                className="h-3.5 w-3.5 accent-indigo-600"
+              />
+              Attach new FB Page / Instagram / YouTube as{' '}
+              <strong>Manual-Only Video Studio Kit</strong> (Weekly Autopilot OFF)
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                handleConnectMeta({
+                  addAccount: true,
+                  manualOnly: connectAsManualVideoKit,
+                  videoKit: connectAsManualVideoKit,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              + Add FB Page &amp; IG
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleConnectMeta({
+                  addAccount: true,
+                  reauth: true,
+                  manualOnly: connectAsManualVideoKit,
+                  videoKit: connectAsManualVideoKit,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              title="Prompt Facebook password / switch FB login session"
+            >
+              Switch FB Account
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleConnectYouTube({
+                  addAccount: true,
+                  manualOnly: connectAsManualVideoKit,
+                  videoKit: connectAsManualVideoKit,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-medium text-white hover:bg-red-700"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              + Add YouTube Channel
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleConnectTikTok({
+                  addAccount: true,
+                  manualOnly: connectAsManualVideoKit,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              + Add TikTok
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleConnect('PERSONAL', {
+                  addAccount: true,
+                  manualOnly: connectAsManualVideoKit,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-[#0a66c2] hover:bg-blue-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              + Add LinkedIn Personal
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleConnect('ORGANIZATION', {
+                  addAccount: true,
+                  manualOnly: connectAsManualVideoKit,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-[#0a66c2] hover:bg-blue-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              + Add LinkedIn Page
             </button>
           </div>
         </div>
@@ -533,8 +698,46 @@ function AccountsInner() {
                     )}
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-base font-semibold text-slate-900">{acc.accountName}</h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {editingNameId === acc.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            value={editingNameValue}
+                            onChange={(e) => setEditingNameValue(e.target.value)}
+                            className="rounded border border-slate-300 px-2 py-0.5 text-sm font-semibold text-slate-900"
+                            placeholder="Account label"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRenameAccount(acc.id)}
+                            className="rounded bg-[#0a66c2] px-2 py-0.5 text-[11px] font-medium text-white"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingNameId('')}
+                            className="text-[11px] text-slate-500"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <h2 className="text-base font-semibold text-slate-900">{acc.accountName}</h2>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingNameId(acc.id);
+                              setEditingNameValue(acc.accountName);
+                            }}
+                            title="Rename account label"
+                            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                        </>
+                      )}
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
                           isTikTok
@@ -598,6 +801,26 @@ function AccountsInner() {
                     </button>
                   </dd>
                 </div>
+                {(isMeta || isYouTube) && (
+                  <div className="flex justify-between">
+                    <dt className="font-medium text-slate-500">Kaagaz 3D Video Kit</dt>
+                    <dd>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleVideoKit(acc)}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          acc.effectiveScheduleConfig?.videoKitEnabled || acc.scheduleConfig?.videoKitEnabled
+                            ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {acc.effectiveScheduleConfig?.videoKitEnabled || acc.scheduleConfig?.videoKitEnabled
+                          ? 'Assigned (Manual Only)'
+                          : 'Not Assigned (Click to Assign)'}
+                      </button>
+                    </dd>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <dt className="font-medium text-slate-500">Token Expiry</dt>
                   <dd>
@@ -875,6 +1098,14 @@ function AccountsInner() {
                     </button>
                   </>
                 )}
+                <button
+                  onClick={() => handleDeleteAccount(acc)}
+                  className="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-medium text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                  title="Remove account card permanently"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove
+                </button>
               </div>
             </div>
           );

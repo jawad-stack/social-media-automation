@@ -8,7 +8,10 @@ import {
 export async function handleConnect(req, res, next) {
   try {
     const { accountType } = req.query;
-    const result = await startLinkedInOAuth(req.user.id, accountType);
+    const result = await startLinkedInOAuth(req.user.id, accountType, {
+      addAccount: req.query.addAccount === '1' || req.query.addAccount === 'true',
+      manualOnly: req.query.manualOnly === '1' || req.query.manualOnly === 'true',
+    });
     res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);

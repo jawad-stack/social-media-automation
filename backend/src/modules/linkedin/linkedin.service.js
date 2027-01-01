@@ -61,7 +61,16 @@ export function sanitizeAccountForClient(account) {
 /**
  * Initiate official LinkedIn OAuth 2.0 authorization code flow with DB-backed CSRF state.
  */
-export async function startLinkedInOAuth(userId, accountType = 'PERSONAL', prisma = getPrisma()) {
+export async function startLinkedInOAuth(
+  userId,
+  accountType = 'PERSONAL',
+  optionsOrPrisma = {},
+  maybePrisma = null
+) {
+  const isPrismaLike = optionsOrPrisma && typeof optionsOrPrisma.oAuthState === 'object';
+  const options = isPrismaLike ? {} : optionsOrPrisma || {};
+  const prisma = isPrismaLike ? optionsOrPrisma : maybePrisma || getPrisma();
+  const { addAccount = false, manualOnly = false } = options;
   const env = getEnv();
   if (!env.hasLinkedInConfig) {
     throw new BadRequestError(
@@ -81,6 +90,8 @@ export async function startLinkedInOAuth(userId, accountType = 'PERSONAL', prism
   const rawState = crypto.randomBytes(32).toString('hex');
   const stateHash = sha256Hex(rawState);
   const expiresAt = new Date(Date.now() + STATE_TTL_MS);
+  const oauthMeta =
+    addAccount || manualOnly ? { addAccount: Boolean(addAccount), manualOnly: Boolean(manualOnly) } : undefined;
 
   await prisma.oAuthState.create({
     data: {
@@ -88,6 +99,7 @@ export async function startLinkedInOAuth(userId, accountType = 'PERSONAL', prism
       stateHash,
       accountType,
       redirectUri: env.LINKEDIN_REDIRECT_URI,
+      ...(oauthMeta ? { metadata: oauthMeta } : {}),
       expiresAt,
     },
   });
@@ -220,13 +232,25 @@ export async function handleLinkedInCallback(
     };
   }
 
-  const existingAccount = await prisma.socialAccount.findFirst({
-    where: {
-      userId: existingState.userId,
-      platform: 'LINKEDIN',
-      accountType: existingState.accountType,
-    },
-  });
+  const oauthMeta =
+    existingState.metadata && typeof existingState.metadata === 'object' ? existingState.metadata : {};
+  const manualOnly = Boolean(oauthMeta.manualOnly);
+
+  const existingAccount = accountData.platformAccountId
+    ? await prisma.socialAccount.findFirst({
+        where: {
+          userId: existingState.userId,
+          platform: 'LINKEDIN',
+          platformAccountId: accountData.platformAccountId,
+        },
+      })
+    : await prisma.socialAccount.findFirst({
+        where: {
+          userId: existingState.userId,
+          platform: 'LINKEDIN',
+          accountType: existingState.accountType,
+        },
+      });
 
   const savedAccount = existingAccount
     ? await prisma.socialAccount.update({
@@ -245,6 +269,7 @@ export async function handleLinkedInCallback(
           userId: existingState.userId,
           platform: 'LINKEDIN',
           accountType: existingState.accountType,
+          autoScheduleEnabled: manualOnly ? false : true,
           ...accountData,
           accessTokenEncrypted,
           refreshTokenEncrypted,
