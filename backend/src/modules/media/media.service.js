@@ -1094,8 +1094,11 @@ export async function getMediaAssetFile(userId, contentId, prisma = getPrisma())
   if (asset.slideData?.generating || (asset.sizeBytes === 0 && asset.assetType !== 'SHORT_VIDEO_MP4')) {
     throw new AppError('Asset is still generating via Agent Pipeline. Please wait a few seconds.', 409, 'ASSET_STILL_GENERATING');
   }
-  if (asset.slideData?.renderStatus === 'RENDERING' || (asset.sizeBytes === 0 && asset.assetType === 'SHORT_VIDEO_MP4')) {
-    throw new AppError('Video is still rendering. Please wait a few seconds.', 409, 'VIDEO_STILL_RENDERING');
+  if (asset.slideData?.renderStatus === 'CLEANED') {
+    throw new NotFoundError(
+      'Video MP4 binary was automatically cleaned after 7 days to free cloud storage.',
+      'VIDEO_BINARY_CLEANED'
+    );
   }
   if (asset.slideData?.renderStatus === 'FAILED') {
     throw new AppError(
@@ -1103,6 +1106,9 @@ export async function getMediaAssetFile(userId, contentId, prisma = getPrisma())
       422,
       'VIDEO_RENDER_FAILED'
     );
+  }
+  if (asset.slideData?.renderStatus === 'RENDERING' || (asset.sizeBytes === 0 && asset.assetType === 'SHORT_VIDEO_MP4')) {
+    throw new AppError('Video is still rendering. Please wait a few seconds.', 409, 'VIDEO_STILL_RENDERING');
   }
 
   return asset;
@@ -1270,6 +1276,13 @@ export async function getSignedPublicMediaFile(
       buffer: jpegBuffer,
       fileName: slugifyFileName(`${asset.title || 'reel'}-cover`, isJpeg ? 'jpg' : 'png'),
     };
+  }
+
+  if (asset.assetType === 'SHORT_VIDEO_MP4' && asset.slideData?.renderStatus === 'CLEANED') {
+    throw new NotFoundError(
+      'Video MP4 binary was cleaned after 7 days to free cloud storage.',
+      'VIDEO_BINARY_CLEANED'
+    );
   }
 
   if (
@@ -1556,4 +1569,76 @@ export async function failVideoRenderCallback(contentId, errorMessage, prisma = 
   }
 
   return sanitizeAssetMetadata(updated);
+}
+
+/**
+ * Free Neon Postgres storage by clearing SHORT_VIDEO_MP4 binaryData for posts published > maxAgeDays ago
+ * (default 7 days), while preserving captions, thumbnails, post URLs, and analytics.
+ */
+export async function pruneExpiredPublishedMedia(
+  prisma = getPrisma(),
+  { maxAgeDays = 7, userId = null, now = new Date() } = {}
+) {
+  if (!prisma?.mediaAsset?.findMany) {
+    return { cleanedCount: 0, freedBytes: 0, cleanedContentIds: [], maxAgeDays };
+  }
+
+  const safeDays = Math.max(1, Number(maxAgeDays) || 7);
+  const cutoffDate = new Date(now.getTime() - safeDays * 24 * 60 * 60 * 1000);
+
+  const candidates = await prisma.mediaAsset.findMany({
+    where: {
+      assetType: 'SHORT_VIDEO_MP4',
+      sizeBytes: { gt: 0 },
+      content: {
+        status: 'PUBLISHED',
+        ...(userId ? { brand: { userId } } : {}),
+        OR: [
+          { publishedAt: { not: null, lte: cutoffDate } },
+          { publishedAt: null, updatedAt: { lte: cutoffDate } },
+        ],
+      },
+    },
+    select: {
+      id: true,
+      contentId: true,
+      sizeBytes: true,
+      slideData: true,
+    },
+  });
+
+  let cleanedCount = 0;
+  let freedBytes = 0;
+  const cleanedContentIds = [];
+  const emptyBuf = Buffer.alloc(0);
+
+  for (const asset of candidates) {
+    const originalSizeBytes = Number(asset.sizeBytes || 0);
+    const prevSlideData = asset.slideData && typeof asset.slideData === 'object' ? asset.slideData : {};
+    await prisma.mediaAsset.update({
+      where: { id: asset.id },
+      data: {
+        binaryData: emptyBuf,
+        sizeBytes: 0,
+        slideData: {
+          ...prevSlideData,
+          renderStatus: 'CLEANED',
+          binaryCleanedAt: now.toISOString(),
+          cleanedBytes: originalSizeBytes,
+        },
+      },
+      select: { id: true },
+    });
+    cleanedCount += 1;
+    freedBytes += originalSizeBytes;
+    cleanedContentIds.push(asset.contentId);
+  }
+
+  return {
+    cleanedCount,
+    freedBytes,
+    cleanedContentIds,
+    maxAgeDays: safeDays,
+    cutoffDate: cutoffDate.toISOString(),
+  };
 }

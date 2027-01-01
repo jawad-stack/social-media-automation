@@ -9,6 +9,7 @@ import {
   completeVideoRenderCallback,
   failVideoRenderCallback,
   getVideoJobPayload,
+  pruneExpiredPublishedMedia,
 } from '../media/media.service.js';
 import { checkExpiringTokensJob, runWeeklyContentGenerationJob } from './jobs.service.js';
 
@@ -18,11 +19,22 @@ export function createJobsRouter() {
 
   router.post('/run-publishing', async (_req, res, next) => {
     try {
-      const [socialSummary, blogSummary] = await Promise.all([
+      const [socialSummary, blogSummary, mediaCleanup] = await Promise.all([
         runPublishingQueueWorker(),
         runDuePortfolioBlogPublishingJob(),
+        pruneExpiredPublishedMedia(),
       ]);
-      res.status(200).json({ success: true, data: { ...socialSummary, blogSummary } });
+      res.status(200).json({ success: true, data: { ...socialSummary, blogSummary, mediaCleanup } });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/prune-media', async (req, res, next) => {
+    try {
+      const maxAgeDays = req.body?.maxAgeDays ? Number(req.body.maxAgeDays) : 7;
+      const summary = await pruneExpiredPublishedMedia(undefined, { maxAgeDays });
+      res.status(200).json({ success: true, data: summary });
     } catch (error) {
       next(error);
     }

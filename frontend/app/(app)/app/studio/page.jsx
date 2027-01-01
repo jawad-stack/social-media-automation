@@ -1222,7 +1222,27 @@ function StudioInner() {
 
               {asset.assetType === 'SHORT_VIDEO_MP4' ? (
                 <div className="space-y-4">
-                  {asset.slideData?.renderStatus === 'RENDERING' || !asset.sizeBytes ? (
+                  {asset.slideData?.renderStatus === 'CLEANED' ? (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+                      <p className="font-semibold text-slate-900">
+                        Video MP4 Cleaned After 7 Days (Cloud Storage Saved)
+                      </p>
+                      <p className="mt-1 text-slate-600">
+                        This video was already published and automatically cleared from database storage
+                        {asset.slideData?.cleanedBytes
+                          ? ` (${(asset.slideData.cleanedBytes / (1024 * 1024)).toFixed(2)} MB freed)`
+                          : ''}
+                        . Your post caption, thumbnail, link, and analytics remain preserved.
+                      </p>
+                    </div>
+                  ) : asset.slideData?.renderStatus === 'FAILED' ? (
+                    <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-700">
+                      <p className="font-semibold">Video Rendering Failed</p>
+                      <p className="mt-1">
+                        {asset.slideData.renderError || 'Unable to render MP4 video. Please regenerate.'}
+                      </p>
+                    </div>
+                  ) : asset.slideData?.renderStatus === 'RENDERING' || !asset.sizeBytes ? (
                     <div className="flex flex-col items-center justify-center rounded-lg border border-blue-200 bg-slate-950 px-6 py-12 text-center text-white">
                       <div className="mb-3 h-7 w-7 animate-spin rounded-full border-2 border-sky-400 border-t-transparent" />
                       <p className="text-sm font-semibold text-sky-300">
@@ -1264,13 +1284,6 @@ function StudioInner() {
                           Refresh Status
                         </button>
                       </div>
-                    </div>
-                  ) : asset.slideData?.renderStatus === 'FAILED' ? (
-                    <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-700">
-                      <p className="font-semibold">Video Rendering Failed</p>
-                      <p className="mt-1">
-                        {asset.slideData.renderError || 'Unable to render MP4 video. Please regenerate.'}
-                      </p>
                     </div>
                   ) : (
                     <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-950 p-2">

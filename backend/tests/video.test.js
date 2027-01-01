@@ -1488,3 +1488,84 @@ test('KAAGAZ_3D manual video flow restricts destinations to FB/IG/YT, populates 
   const deleted = await deleteSocialAccount('u-1', 'acc-li-1', mockPrisma);
   assert.equal(deleted.removed, true);
 });
+
+test('pruneExpiredPublishedMedia clears SHORT_VIDEO_MP4 binaryData only when published > 7 days ago', async () => {
+  const { pruneExpiredPublishedMedia } = await import('../src/modules/media/media.service.js');
+
+  const now = new Date('2027-01-15T12:00:00Z');
+  const nineDaysAgo = new Date('2027-01-06T11:00:00Z');
+  const threeDaysAgo = new Date('2027-01-12T11:00:00Z');
+
+  const records = [
+    {
+      id: 'med-old-pub',
+      contentId: 'cnt-old-pub',
+      assetType: 'SHORT_VIDEO_MP4',
+      sizeBytes: 9912384,
+      binaryData: Buffer.alloc(128, 7),
+      slideData: { renderStatus: 'READY', renderEngine: 'KAAGAZ_3D_GH_ACTIONS' },
+      content: { status: 'PUBLISHED', publishedAt: nineDaysAgo, updatedAt: nineDaysAgo },
+    },
+    {
+      id: 'med-recent-pub',
+      contentId: 'cnt-recent-pub',
+      assetType: 'SHORT_VIDEO_MP4',
+      sizeBytes: 5000000,
+      binaryData: Buffer.alloc(64, 5),
+      slideData: { renderStatus: 'READY' },
+      content: { status: 'PUBLISHED', publishedAt: threeDaysAgo, updatedAt: threeDaysAgo },
+    },
+    {
+      id: 'med-old-draft',
+      contentId: 'cnt-old-draft',
+      assetType: 'SHORT_VIDEO_MP4',
+      sizeBytes: 8000000,
+      binaryData: Buffer.alloc(64, 3),
+      slideData: { renderStatus: 'READY' },
+      content: { status: 'DRAFT', publishedAt: null, updatedAt: nineDaysAgo },
+    },
+    {
+      id: 'med-old-pdf',
+      contentId: 'cnt-old-pdf',
+      assetType: 'CAROUSEL_PDF',
+      sizeBytes: 400000,
+      binaryData: Buffer.alloc(32, 1),
+      slideData: {},
+      content: { status: 'PUBLISHED', publishedAt: nineDaysAgo, updatedAt: nineDaysAgo },
+    },
+  ];
+
+  const mockPrisma = {
+    mediaAsset: {
+      findMany: async () =>
+        records.filter(
+          (r) =>
+            r.assetType === 'SHORT_VIDEO_MP4' &&
+            r.sizeBytes > 0 &&
+            r.content.status === 'PUBLISHED' &&
+            r.content.publishedAt &&
+            r.content.publishedAt <= new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+        ),
+      update: async ({ where, data }) => {
+        const target = records.find((r) => r.id === where.id);
+        Object.assign(target, data);
+        return { id: target.id };
+      },
+    },
+  };
+
+  const summary = await pruneExpiredPublishedMedia(mockPrisma, { maxAgeDays: 7, now });
+  assert.equal(summary.cleanedCount, 1);
+  assert.equal(summary.freedBytes, 9912384);
+  assert.deepEqual(summary.cleanedContentIds, ['cnt-old-pub']);
+
+  assert.equal(records[0].sizeBytes, 0);
+  assert.equal(records[0].binaryData.length, 0);
+  assert.equal(records[0].slideData.renderStatus, 'CLEANED');
+  assert.equal(records[0].slideData.cleanedBytes, 9912384);
+
+  // Recent published, old unpublished draft, and non-MP4 asset remain untouched
+  assert.equal(records[1].sizeBytes, 5000000);
+  assert.equal(records[2].sizeBytes, 8000000);
+  assert.equal(records[3].sizeBytes, 400000);
+});
