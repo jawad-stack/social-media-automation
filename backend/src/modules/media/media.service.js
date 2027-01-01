@@ -481,7 +481,7 @@ export async function generateShortVideoPost(
     language = 'EN',
     socialAccountId,
     enableTts = true,
-    renderEngine = 'REMOTION',
+    renderEngine = 'STORY_EXPLAINER',
     async: isAsync = false,
   },
   deps = {}
@@ -509,6 +509,7 @@ export async function generateShortVideoPost(
       targetDurationSec,
       aspectRatio: normalizedAspectRatio,
       language,
+      renderEngine,
     },
     deps
   );
@@ -526,11 +527,13 @@ export async function generateShortVideoPost(
     aspectRatio: normalizedAspectRatio,
   };
   const normalizedPreferredEngine =
-    renderEngine === 'CARTOON_3D'
-      ? 'CARTOON_3D'
-      : renderEngine === 'BANG_MOTION'
-        ? 'BANG_MOTION'
-        : 'REMOTION';
+    renderEngine === 'STORY_EXPLAINER'
+      ? 'STORY_EXPLAINER'
+      : renderEngine === 'CARTOON_3D'
+        ? 'CARTOON_3D'
+        : renderEngine === 'BANG_MOTION'
+          ? 'BANG_MOTION'
+          : 'REMOTION';
 
   const slideDataBase = {
     eyebrow: video.eyebrow,
@@ -541,6 +544,15 @@ export async function generateShortVideoPost(
     scenes: normalizedScenes,
     outroCta: video.outroCta,
     outroVoiceover: video.outroVoiceover,
+    engagementQuestion: video.engagementQuestion,
+    vsTopLabel: video.vsTopLabel,
+    vsTopPros: video.vsTopPros,
+    vsTopFailStamp: video.vsTopFailStamp,
+    vsBottomLabel: video.vsBottomLabel,
+    vsBottomConStamp: video.vsBottomConStamp,
+    proofUrl: video.proofUrl,
+    proofExcerpt: video.proofExcerpt,
+    proofHighlight: video.proofHighlight,
     enableTts,
     preferredEngine: normalizedPreferredEngine,
     aspectRatio: normalizedAspectRatio,
@@ -604,11 +616,13 @@ export async function generateShortVideoPost(
       );
       if (dispatchResult.dispatched) {
         const callbackEngine =
-          slideDataBase.preferredEngine === 'CARTOON_3D'
-            ? 'CARTOON_3D_GH_ACTIONS'
-            : slideDataBase.preferredEngine === 'BANG_MOTION'
-              ? 'BANG_MOTION_GH_ACTIONS'
-              : 'REMOTION_GH_ACTIONS';
+          slideDataBase.preferredEngine === 'STORY_EXPLAINER'
+            ? 'STORY_EXPLAINER_GH_ACTIONS'
+            : slideDataBase.preferredEngine === 'CARTOON_3D'
+              ? 'CARTOON_3D_GH_ACTIONS'
+              : slideDataBase.preferredEngine === 'BANG_MOTION'
+                ? 'BANG_MOTION_GH_ACTIONS'
+                : 'REMOTION_GH_ACTIONS';
         const updatedAsset = await prisma.mediaAsset.update({
           where: { id: created.asset.id },
           data: {
@@ -1079,13 +1093,16 @@ export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
     language: content.language || 'EN',
     enableTts: slideData.enableTts !== false,
     renderEngine:
-      slideData.preferredEngine === 'CARTOON_3D' ||
-      slideData.renderEngine === 'CARTOON_3D_GH_ACTIONS'
-        ? 'CARTOON_3D'
-        : slideData.preferredEngine === 'BANG_MOTION' ||
-            slideData.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-          ? 'BANG_MOTION'
-          : 'REMOTION',
+      slideData.preferredEngine === 'STORY_EXPLAINER' ||
+      slideData.renderEngine === 'STORY_EXPLAINER_GH_ACTIONS'
+        ? 'STORY_EXPLAINER'
+        : slideData.preferredEngine === 'CARTOON_3D' ||
+            slideData.renderEngine === 'CARTOON_3D_GH_ACTIONS'
+          ? 'CARTOON_3D'
+          : slideData.preferredEngine === 'BANG_MOTION' ||
+              slideData.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+            ? 'BANG_MOTION'
+            : 'REMOTION',
   };
 }
 

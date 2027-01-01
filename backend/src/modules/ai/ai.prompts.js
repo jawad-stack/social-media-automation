@@ -375,55 +375,66 @@ export function buildVideoScriptPrompt({
   targetDurationSec = 45,
   aspectRatio = '9:16',
   language = 'EN',
+  renderEngine = 'STORY_EXPLAINER',
 }) {
   const effectiveDuration = Math.max(15, Math.min(300, Number(targetDurationSec) || 45));
   const isLongForm = aspectRatio === '16:9' || effectiveDuration >= 90;
+  const isStoryExplainer = renderEngine === 'STORY_EXPLAINER';
   const insightSteps = sceneCount
     ? Math.max(1, Number(sceneCount) - 2)
     : isLongForm
       ? Math.max(7, Math.min(18, Math.round(effectiveDuration / 14)))
-      : Math.max(3, Math.min(9, Math.round(effectiveDuration / 5.6) - 1));
+      : Math.max(4, Math.min(8, Math.round(effectiveDuration / 5.8) - 1));
   const targetMin = isLongForm ? Math.max(90, effectiveDuration - 20) : Math.max(15, effectiveDuration - 10);
   const targetMax = isLongForm ? Math.min(300, effectiveDuration + 25) : Math.min(70, effectiveDuration + 10);
 
   return [
     `Create an engaging ${targetMin}-${targetMax} second ${
       isLongForm
-        ? '16:9 widescreen YouTube deep-dive explainer Video (NOT a slide deck — structured visual chapters, code/architecture walkthroughs, and natural human voiceover)'
-        : 'animated storytelling Short Video / Reel (NOT a slide deck — dynamic fast-cut visual animations + relatable human voiceover)'
+        ? '16:9 widescreen YouTube deep-dive explainer Video (NOT a slide deck — real-world analogy, interactive architecture diagrams, honest trade-offs, and natural human voiceover)'
+        : isStoryExplainer
+          ? 'editorial creator storytelling Short Video / Reel (real-world analogy hook -> architecture diagram -> distributed solution -> split VS comparison -> proof highlight -> interactive debate ending)'
+          : 'animated storytelling Short Video / Reel (NOT a slide deck — dynamic fast-cut visual animations + relatable human voiceover)'
     } and accompanying social caption for "${brand.name}".`,
     pillar ? `Content pillar: ${pillar}.` : `Choose from pillars: ${(brand.contentPillars || []).join(', ')}.`,
     topic ? `Focus topic: ${topic}.` : `Choose a relatable real-world problem/lesson from: ${(brand.topics || []).join(', ')}.`,
     resolveLanguageDirective(language),
     'Animated Storytelling Rules (critical for retention):',
     isLongForm
-      ? '- Structure like a high-retention YouTube engineering explainer: clear hook, deep architectural chapters, concrete before/after trade-offs, and actionable summary.'
-      : '- Think like a top tech/creator Short: DO NOT write presentation slide paragraphs. Let the spoken narration + visual animation tell a relatable story.',
-    '- eyebrow: short 2-word uppercase hook kicker (e.g., "REAL TALK" or "DEV WORKFLOW").',
-    '- videoTitle: curiosity-triggering 3-6 word visual hook (<= 48 chars).',
-    '- highlightPhrase: 1-2 exact words in videoTitle to glow neon.',
-    '- subtitle: punchy micro-subhead (<= 65 chars).',
+      ? '- Structure like a high-retention YouTube engineering explainer: relatable opening analogy, clear architectural diagrams, concrete before/after trade-offs, and interactive closing question.'
+      : '- Open with a CONCRETE real-life story or everyday metaphor (NEVER open with "In modern software..." or "Today we learn..."). Example: locked shop, single kitchen key, overloaded toll booth — so viewers instantly feel the problem in 2 seconds!',
+    '- eyebrow: short 2-word uppercase hook kicker (e.g., "REAL TALK" or "TECH STORY").',
+    '- videoTitle: bold condensed punchy story hook (3-6 uppercase-ready words, <= 46 chars, e.g., "ONE LOCK STOPPED EVERYONE!").',
+    '- highlightPhrase: 1-2 exact impact words at the end of videoTitle to flash crimson/yellow.',
+    '- subtitle: punchy micro-subhead explaining the story setup (<= 65 chars).',
     isLongForm
-      ? '- hookVoiceover: engaging YouTube intro hook framing what viewers will learn (18-28 words).'
-      : '- hookVoiceover: conversational, relatable opening hook that makes viewers nod immediately (10-15 words).',
+      ? '- hookVoiceover: gripping 1-sentence story + problem hook framing what viewers will uncover (18-28 words).'
+      : '- hookVoiceover: vivid storytelling opener introducing the everyday analogy + sudden break/lock (12-18 words).',
     `- scenes: provide exactly ${insightSteps} ${
       isLongForm
         ? `structured chapter beats (~12-16s per beat so the total video lasts ~${effectiveDuration}s):`
-        : `fast visual animation beats (~4-5s per beat so the total video lasts ~${effectiveDuration}s):`
+        : `rapid story & diagram beats (~5-6s per beat so the total video lasts ~${effectiveDuration}s):`
     }`,
-    '  * Start the first beat showing the relatable pain/problem with visualTheme="PROBLEM_CHAOS" if fitting, then flow through varied animations (CODE_TERMINAL, AUTOMATION_PIPELINE, GROWTH_METRICS, NEURAL_NETWORK, ARCHITECTURE_FLOW). Never repeat the same visualTheme back-to-back.',
-    '  * badge: short 1-2 word beat tag (no "STEP 01" slide clichés — use story cues like "THE PAIN", "WHAT BREAKS", "THE FIX", "LIVE FLOW", "PAYOFF").',
-    '  * headline: ultra-short 2-4 word visual label (<= 38 chars).',
-    '  * keyPoint: concise 4-8 word anchor phrase (<= 58 chars) supporting the animation.',
-    '  * visualCodeOrStat: concrete snippet inside the animation (error log, code line, workflow chain, or real "Before vs After" label — NEVER fabricate client metrics or revenue numbers).',
+    isStoryExplainer
+      ? '- Sequence scene `storyMode` cleanly across the story arc so visuals shift dynamically between worlds: start Scene 1 with `SYSTEM_SINGLE` (1 client -> server request/response), Scene 2 `SYSTEM_FANOUT` (10 users -> 1 hub bottleneck -> crash X), Scene 3 `ANALOGY_DISTRIBUTE` or `PEER_MESH` (copies shared across nodes; 1 locks while others stay live), Scene 4 `SPLIT_VS` (honest pros vs failure trade-off), and Scene 5+ `PROOF_BROWSER` (real takeaway highlighted in yellow marker).'
+      : '- Start the first beat showing the relatable pain/problem with visualTheme="PROBLEM_CHAOS" if fitting, then flow through varied animations (CODE_TERMINAL, AUTOMATION_PIPELINE, GROWTH_METRICS, NEURAL_NETWORK, ARCHITECTURE_FLOW). Never repeat the same visualTheme back-to-back.',
+    '  * badge: short 1-2 word beat tag (use story/section cues like "TODAY", "THE BOTTLENECK", "THE FIX", "COMPARISON", "THE PROOF").',
+    '  * headline: ultra-short 2-5 word visual label (<= 40 chars).',
+    '  * keyPoint: concise 4-8 word anchor phrase (<= 58 chars) supporting the diagram.',
+    '  * visualCodeOrStat: concrete label inside the animation (e.g., "Control: 1 Server" or "Manual: 2h vs Auto: 30s").',
+    '  * requestLabel / responseLabel: crisp 1-2 word labels for system arrows (e.g., "request" / "response" or "request" / "jawab").',
     isLongForm
-      ? '  * voiceover: detailed, natural spoken explanation (28-40 words) diving deep into the how and why.'
-      : '  * voiceover: conversational spoken sentence (12-18 words) continuing the story smoothly.',
-    '- outroCta: warm natural close (<= 45 chars) + outroVoiceover (10-18 words).',
+      ? '  * voiceover: detailed, natural spoken explanation (28-40 words) connecting the analogy directly to the engineering flow.'
+      : '  * voiceover: conversational spoken sentence (12-18 words) that flows seamlessly from one beat to the next.',
+    '- Also fill editorial visual fields:',
+    '  * vsTopLabel ("OLD WAY" / concept name), vsTopPros (2 short ✓ pills like ["FAST", "SIMPLE"]), vsTopFailStamp (e.g. "ALL DOWN"), vsBottomLabel ("NEW WAY" / solution), vsBottomConStamp (e.g. "HARD TO BUILD").',
+    '  * proofUrl (e.g. "engineering-notes.dev • 2026"), proofExcerpt (2 short factual sentences), proofHighlight (1 sharp sentence inside proofExcerpt to highlight with yellow marker).',
+    '  * engagementQuestion: a crisp binary A/B question for the ending & caption (e.g., "1 central hub or distributed copies? Comment A or B!") that genuinely sparks debate.',
+    '- outroCta: curiosity-sparking cliffhanger or binary question headline (<= 48 chars) + outroVoiceover (10-16 words inviting viewers to comment & follow for part 2).',
     '- CRITICAL: Never use Arabic/Nastaliq Urdu Unicode script inside video titles, badges, captions, or voiceovers; when writing Roman Urdu or Bilingual, write phonetically in crisp Latin characters (e.g., "kaise", "kyunke", "samjho") so voiceover TTS speaks every word smoothly.',
     '- No emojis inside screen labels or narration. No generic hustle clichés.',
     isLongForm
-      ? '- Write a clear, structured YouTube video description (`body`) summarizing the key chapters cleanly.'
-      : '- Write a natural accompanying caption (`body`) ready for LinkedIn, Facebook Reels, and Instagram Reels.',
+      ? '- Write a clear, structured YouTube video description (`body`) summarizing the story, key chapters, and ending with your binary comment question.'
+      : '- Write a relatable storytelling caption (`body`) mirroring the analogy + comparison and ending with your binary comment question for LinkedIn, Facebook Reels, Instagram Reels, and TikTok.',
   ].join('\n\n');
 }

@@ -231,7 +231,7 @@ function getMetaAccountWeeklyPlan(metaAccount, hostBrand) {
         days: cfg.longFormDays || [3, 0],
         time: cfg.longFormTime || '19:00',
         durationSec: cfg.longFormDurationSec || 150,
-        renderEngine: cfg.longFormRenderEngine || 'BANG_MOTION',
+        renderEngine: cfg.longFormRenderEngine || 'STORY_EXPLAINER',
         shareLongFormToIgStory: cfg.shareLongFormToIgStory !== false,
       },
     };
@@ -434,7 +434,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
 
       try {
         const useAsyncRemotion = shouldUseAsyncRemotionVideo(deps);
-        const preferredPersonalEngine = brand.brandType === 'PERSONAL' ? 'BANG_MOTION' : 'REMOTION';
+        const preferredPersonalEngine = brand.brandType === 'PERSONAL' ? 'STORY_EXPLAINER' : 'REMOTION';
         if (targetFormat === 'VIDEO') {
           try {
             const res = await generateShortVideoPost(
@@ -898,7 +898,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
         feedResult.formats = metaFormats;
 
         const useAsyncRemotion = shouldUseAsyncRemotionVideo(deps);
-        const preferredPersonalEngine = hostBrand.brandType === 'PERSONAL' ? 'BANG_MOTION' : 'REMOTION';
+        const preferredPersonalEngine = hostBrand.brandType === 'PERSONAL' ? 'STORY_EXPLAINER' : 'REMOTION';
         let carouselCursor = 0;
 
         for (let i = 0; i < metaSlots.length; i += 1) {

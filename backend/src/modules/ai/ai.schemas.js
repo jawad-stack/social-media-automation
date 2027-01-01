@@ -250,6 +250,19 @@ export const VIDEO_RESPONSE_SCHEMA = {
             description:
               'Relatable animated motion preset: PROBLEM_CHAOS (errors/chaos/frustration), CODE_TERMINAL (live typing before/after diff), NEURAL_NETWORK (glowing data nodes), ARCHITECTURE_FLOW (connected stack pipeline), GROWTH_METRICS (live comparison bars & racing curve), AUTOMATION_PIPELINE (animated workflow belt), or SPOTLIGHT_CARD (orbiting visual pills)',
           },
+          storyMode: {
+            type: 'STRING',
+            description:
+              'Editorial story beat layout: SYSTEM_SINGLE (1 client -> server request/response flow), SYSTEM_FANOUT (10 clients bottlenecking into 1 server -> crash X), ANALOGY_DISTRIBUTE (flying copies into every neighbor node, 1 locks while others stay lit), PEER_MESH (9 colored nodes connected in mesh), SPLIT_VS (top Old Way vs bottom New Way with badges/stamps), PROOF_BROWSER (browser card with yellow highlighter sweep), or INTERACTIVE_CTA (sunburst ending hook)',
+          },
+          requestLabel: {
+            type: 'STRING',
+            description: 'Short arrow label on system flow (e.g. "request", "prompt")',
+          },
+          responseLabel: {
+            type: 'STRING',
+            description: 'Short return arrow label on system flow (e.g. "response", "jawab")',
+          },
           visualAccent: {
             type: 'STRING',
             description: 'Accent color token: CYAN, EMERALD, VIOLET, or AMBER',
@@ -281,6 +294,18 @@ export const VIDEO_RESPONSE_SCHEMA = {
       type: 'STRING',
       description: 'Natural closing 1-sentence signoff (8 to 15 words)',
     },
+    engagementQuestion: {
+      type: 'STRING',
+      description: 'Short binary debate question to spark comments (e.g., "1 server or peer copies? Comment A or B!")',
+    },
+    vsTopLabel: { type: 'STRING', description: 'Short uppercase label for Old Way top half (e.g., "CENTRALISED")' },
+    vsTopPros: { type: 'ARRAY', items: { type: 'STRING' }, description: '2 ultra-short ✓ pros (e.g., ["FAST", "EASY"])' },
+    vsTopFailStamp: { type: 'STRING', description: 'Short red failure stamp (e.g., "ALL DOWN")' },
+    vsBottomLabel: { type: 'STRING', description: 'Short uppercase label for New Way bottom half (e.g., "DECENTRALISED")' },
+    vsBottomConStamp: { type: 'STRING', description: 'Short dark trade-off stamp (e.g., "HARD TO BUILD")' },
+    proofUrl: { type: 'STRING', description: 'Realistic reference domain/date header for browser proof card (e.g., "architecture.dev • 2026")' },
+    proofExcerpt: { type: 'STRING', description: 'Concise 2-3 sentence technical insight shown inside browser proof card' },
+    proofHighlight: { type: 'STRING', description: 'Exact 4-8 word takeaway sentence inside proofExcerpt highlighted in bright yellow' },
     reasoning: { type: 'STRING' },
   },
   required: [

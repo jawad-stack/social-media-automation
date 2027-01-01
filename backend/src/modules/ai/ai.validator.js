@@ -141,6 +141,20 @@ export const generatedVideoSchema = z.object({
           ])
           .optional()
           .default('ARCHITECTURE_FLOW'),
+        storyMode: z
+          .enum([
+            'ANALOGY_LOCK',
+            'SYSTEM_SINGLE',
+            'SYSTEM_FANOUT',
+            'ANALOGY_DISTRIBUTE',
+            'PEER_MESH',
+            'SPLIT_VS',
+            'PROOF_BROWSER',
+            'INTERACTIVE_CTA',
+          ])
+          .optional(),
+        requestLabel: z.string().trim().max(32).optional().default(''),
+        responseLabel: z.string().trim().max(32).optional().default(''),
         visualAccent: z
           .enum(['CYAN', 'EMERALD', 'VIOLET', 'AMBER'])
           .optional()
@@ -153,6 +167,15 @@ export const generatedVideoSchema = z.object({
     .max(20),
   outroCta: z.string().trim().min(5).max(90),
   outroVoiceover: z.string().trim().min(6).max(350),
+  engagementQuestion: z.string().trim().max(120).optional().default(''),
+  vsTopLabel: z.string().trim().max(40).optional().default(''),
+  vsTopPros: z.array(z.string().trim().max(30)).max(3).optional().default([]),
+  vsTopFailStamp: z.string().trim().max(32).optional().default(''),
+  vsBottomLabel: z.string().trim().max(40).optional().default(''),
+  vsBottomConStamp: z.string().trim().max(32).optional().default(''),
+  proofUrl: z.string().trim().max(80).optional().default(''),
+  proofExcerpt: z.string().trim().max(420).optional().default(''),
+  proofHighlight: z.string().trim().max(160).optional().default(''),
   reasoning: z.string().trim().min(5).max(800),
 });
 

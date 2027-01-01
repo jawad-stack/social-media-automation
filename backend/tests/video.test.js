@@ -508,15 +508,16 @@ test('Remotion GitHub Actions dispatch, payload retrieval, callback completion, 
   assert.equal(unauthCb.statusCode, 401);
 });
 
-test('buildVideoScriptPrompt defaults to 35-55s animated storytelling beats when sceneCount is omitted', async () => {
+test('buildVideoScriptPrompt defaults to 35-55s animated storytelling beats for REMOTION when sceneCount is omitted', async () => {
   const { buildVideoScriptPrompt } = await import('../src/modules/ai/ai.prompts.js');
   const prompt = buildVideoScriptPrompt({
     brand: { name: 'Personal LinkedIn', contentPillars: ['AI'], topics: ['Node.js'] },
     targetDurationSec: 45,
+    renderEngine: 'REMOTION',
   });
   assert.ok(prompt.includes('35-55 second animated storytelling'));
   assert.ok(prompt.includes('PROBLEM_CHAOS'));
-  assert.ok(prompt.includes('exactly 7 fast visual animation beats'));
+  assert.ok(prompt.includes('exactly 7 rapid story & diagram beats'));
 });
 
 test('BANG_MOTION renderEngine propagates through generateShortVideoPost, job payload, and callback', async () => {
@@ -1012,4 +1013,197 @@ test('Roman Urdu directive prohibits Arabic/Urdu script and TTS routes UR/BILING
   );
   assert.equal(timings.length, 11);
   assert.equal(timings[0].word, 'Yaar');
+});
+
+test('STORY_EXPLAINER renderEngine propagates editorial storytelling fields end-to-end and generates GSAP HTML', async () => {
+  const { buildVideoScriptPrompt } = await import('../src/modules/ai/ai.prompts.js');
+  const { buildStoryExplainerHtml } = await import(
+    '../../remotion/src/story-explainer/buildStoryHtml.mjs'
+  );
+
+  const storyPrompt = buildVideoScriptPrompt({
+    brand: { name: 'Jawad Iqbal', contentPillars: ['Distributed Systems'], topics: ['Redis Locks'] },
+    topic: 'Why Single Locks Fail at Scale',
+    targetDurationSec: 50,
+    renderEngine: 'STORY_EXPLAINER',
+  });
+  assert.match(storyPrompt, /SYSTEM_SINGLE/);
+  assert.match(storyPrompt, /SYSTEM_FANOUT/);
+  assert.match(storyPrompt, /SPLIT_VS/);
+  assert.match(storyPrompt, /PROOF_BROWSER/);
+  assert.match(storyPrompt, /engagementQuestion/i);
+
+  let updatedSlideData = null;
+  const mockContent = {
+    id: 'cnt-se-1',
+    brandId: 'b-se-1',
+    brand: {
+      id: 'b-se-1',
+      userId: 'u-1',
+      name: 'Personal Brand',
+      description: 'Systems Architect',
+      brandType: 'PERSONAL',
+    },
+  };
+  let mockAsset = {
+    id: 'med-se-1',
+    contentId: 'cnt-se-1',
+    assetType: 'SHORT_VIDEO_MP4',
+    title: 'Story Explainer Test',
+    mimeType: 'video/mp4',
+    sizeBytes: 0,
+    slideData: {},
+  };
+
+  const mockPrisma = {
+    brand: { findFirst: async () => mockContent.brand },
+    socialAccount: { findFirst: async () => null },
+    content: {
+      create: async ({ data }) => ({ ...mockContent, ...data }),
+      findFirst: async () => ({ ...mockContent, mediaAsset: mockAsset }),
+      findMany: async () => [],
+    },
+    mediaAsset: {
+      create: async ({ data }) => {
+        mockAsset = { ...mockAsset, ...data };
+        return mockAsset;
+      },
+      update: async ({ data }) => {
+        if (data.slideData) updatedSlideData = data.slideData;
+        mockAsset = { ...mockAsset, ...data };
+        return mockAsset;
+      },
+      findFirst: async () => ({ ...mockAsset, content: mockContent }),
+      findUnique: async () => mockAsset,
+    },
+    activityLog: { create: async () => ({}) },
+    $transaction: async (fn) => fn(mockPrisma),
+  };
+
+  const fakeAiClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          title: 'Why Single Locks Crash',
+          hook: 'One key locks ten engineers out of deploy in production.',
+          body: 'Imagine ten people sharing one physical office key. Central locks crash under load while quorum leases stay resilient under split-brain.',
+          hashtags: ['#SystemDesign', '#Backend'],
+          contentPillar: 'Distributed Systems',
+          eyebrow: 'SYSTEM STORY',
+          videoTitle: 'The Single Lock Bottleneck',
+          highlightPhrase: 'Single Lock',
+          subtitle: 'Central coordinator vs quorum leases',
+          hookVoiceover: 'Imagine ten people sharing one physical office key.',
+          engagementQuestion: 'Redis Redlock OR Postgres Advisory Lock — which survives split-brain?',
+          vsTopLabel: 'CENTRAL LOCK',
+          vsTopPros: ['Simple API', 'Instant setup'],
+          vsTopFailStamp: 'ALL STOPPED',
+          vsBottomLabel: 'QUORUM LEASE',
+          vsBottomConStamp: 'HARD TO BUILD',
+          proofUrl: 'martin.kleppmann.com/redlock',
+          proofExcerpt: 'A single master failure stalls every waiting worker until TTL expires.',
+          proofHighlight: 'single master failure stalls every waiting worker',
+          scenes: [
+            {
+              badge: 'THE BOTTLENECK',
+              headline: 'Single Lock Crash',
+              visualTheme: 'ARCHITECTURE_FLOW',
+              storyMode: 'SYSTEM_FANOUT',
+              requestLabel: 'ACQUIRE_LOCK()',
+              responseLabel: '503 TIMEOUT',
+              keyPoint: 'One broker holds every worker hostage',
+              visualCodeOrStat: 'SET lock:job nx px 5000',
+              voiceover: 'Under traffic spikes, ten workers queue behind one single point of failure.',
+            },
+            {
+              badge: 'COMPARISON',
+              headline: 'Lock Trade-Off Check',
+              visualTheme: 'GROWTH_METRICS',
+              storyMode: 'SPLIT_VS',
+              keyPoint: 'Central Lock vs Quorum',
+              visualCodeOrStat: 'quorum >= N/2 + 1',
+              voiceover: 'Central locks are easy to ship, but one crash halts everything.',
+            },
+          ],
+          outroCta: 'Comment your pick below!',
+          outroVoiceover: 'Redis Redlock or Postgres advisory lock? Tell me in the comments.',
+          reasoning: 'Story explainer dispatch verification.',
+        }),
+      }),
+    },
+  };
+
+  const res = await generateShortVideoPost(
+    'u-1',
+    {
+      brandId: 'b-se-1',
+      topic: 'Why Single Locks Fail at Scale',
+      targetDurationSec: 50,
+      renderEngine: 'STORY_EXPLAINER',
+      async: true,
+    },
+    {
+      prisma: mockPrisma,
+      aiClient: fakeAiClient,
+      githubToken: 'ghp_test_token',
+      env: { GITHUB_REPO: 'test/repo' },
+      fetchImpl: async () => new Response(null, { status: 204 }),
+    }
+  );
+
+  assert.equal(res.rendering, true);
+  assert.equal(res.renderEngine, 'STORY_EXPLAINER_GH_ACTIONS');
+  assert.equal(updatedSlideData.preferredEngine, 'STORY_EXPLAINER');
+  assert.equal(
+    updatedSlideData.engagementQuestion,
+    'Redis Redlock OR Postgres Advisory Lock — which survives split-brain?'
+  );
+  assert.equal(updatedSlideData.vsTopFailStamp, 'ALL STOPPED');
+  assert.equal(updatedSlideData.proofUrl, 'martin.kleppmann.com/redlock');
+  assert.equal(updatedSlideData.scenes[0].storyMode, 'SYSTEM_FANOUT');
+  assert.equal(updatedSlideData.scenes[0].requestLabel, 'ACQUIRE_LOCK()');
+
+  const payload = await getVideoJobPayload('cnt-se-1', mockPrisma);
+  assert.equal(payload.renderEngine, 'STORY_EXPLAINER');
+  assert.equal(payload.videoScript.vsBottomConStamp, 'HARD TO BUILD');
+
+  const mp4Buf = Buffer.concat([Buffer.from('00000018ftypmp42'), Buffer.alloc(4096, 5)]);
+  const done = await completeVideoRenderCallback(
+    'cnt-se-1',
+    mp4Buf,
+    { durationSec: 48, renderEngine: 'STORY_EXPLAINER_GH_ACTIONS' },
+    mockPrisma
+  );
+  assert.equal(done.slideData.renderStatus, 'READY');
+  assert.equal(done.slideData.renderEngine, 'STORY_EXPLAINER_GH_ACTIONS');
+
+  const html = buildStoryExplainerHtml({
+    brandName: 'Jawad Iqbal',
+    videoTitle: 'The Single Lock Bottleneck',
+    highlightPhrase: 'Single Lock',
+    engagementQuestion: updatedSlideData.engagementQuestion,
+    vsTopLabel: 'CENTRAL LOCK',
+    vsTopPros: ['Simple API', 'Instant setup'],
+    vsTopFailStamp: 'ALL STOPPED',
+    vsBottomLabel: 'QUORUM LEASE',
+    vsBottomConStamp: 'HARD TO BUILD',
+    proofUrl: 'martin.kleppmann.com/redlock',
+    proofExcerpt: 'A single master failure stalls every waiting worker until TTL expires.',
+    proofHighlight: 'single master failure stalls every waiting worker',
+    segments: [
+      { type: 'hook', storyMode: 'ANALOGY_LOCK', start: 0, end: 5, headline: 'One key locks everyone out' },
+      { type: 'scene', storyMode: 'SYSTEM_FANOUT', requestLabel: 'ACQUIRE()', responseLabel: 'TIMEOUT', start: 5, end: 11, headline: 'Single Bottleneck' },
+      { type: 'scene', storyMode: 'SPLIT_VS', start: 11, end: 17, headline: 'Trade-off' },
+      { type: 'scene', storyMode: 'PROOF_BROWSER', start: 17, end: 22, headline: 'Real Proof' },
+      { type: 'outro', storyMode: 'INTERACTIVE_CTA', start: 22, end: 27, headline: 'Pick your stack' },
+    ],
+    totalDurationSec: 27,
+    aspectRatio: '9:16',
+  });
+  assert.ok(html.includes('window.STORY_EXPLAINER'));
+  assert.ok(html.includes('ANALOGY_LOCK') || html.includes('data-story-mode="ANALOGY_LOCK"'));
+  assert.ok(html.includes('ALL STOPPED'));
+  assert.ok(html.includes('HARD TO BUILD'));
+  assert.ok(html.includes('martin.kleppmann.com/redlock'));
+  assert.ok(html.includes('jawadiqbal'));
 });

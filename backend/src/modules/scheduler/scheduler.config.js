@@ -43,11 +43,12 @@ export function normalizeAccountScheduleConfig(platform, rawConfig = {}, hostBra
     const defaultShortDays = shortsPostsPerWeek >= 7 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6];
     const longFormDays = normalizeDays(cfg.longFormDays, [3, 0]);
     const longFormRenderEngine =
+      cfg.longFormRenderEngine === 'STORY_EXPLAINER' ||
       cfg.longFormRenderEngine === 'CARTOON_3D' ||
       cfg.longFormRenderEngine === 'REMOTION' ||
       cfg.longFormRenderEngine === 'BANG_MOTION'
         ? cfg.longFormRenderEngine
-        : 'BANG_MOTION';
+        : 'STORY_EXPLAINER';
 
     return {
       minGapHours,

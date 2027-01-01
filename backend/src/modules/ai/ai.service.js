@@ -419,7 +419,16 @@ export async function generateBrandStory(
  * Generate structured storyboard + voiceover narration + social caption for a vertical Short Video / Reel.
  */
 export async function generateBrandVideoScript(
-  { brand, pillar, topic, sceneCount, targetDurationSec = 45, aspectRatio = '9:16', language = 'EN' },
+  {
+    brand,
+    pillar,
+    topic,
+    sceneCount,
+    targetDurationSec = 45,
+    aspectRatio = '9:16',
+    language = 'EN',
+    renderEngine = 'STORY_EXPLAINER',
+  },
   deps = {}
 ) {
   const systemInstruction = buildBrandSystemInstruction(brand);
@@ -431,6 +440,7 @@ export async function generateBrandVideoScript(
     targetDurationSec,
     aspectRatio,
     language,
+    renderEngine,
   });
 
   const { data, model } = await generateStructuredJson(

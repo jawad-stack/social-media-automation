@@ -33,7 +33,8 @@ test('crypto utilities encrypt and decrypt OAuth tokens with AES-256-GCM', () =>
   assert.equal(decryptSecret(encrypted, key), rawToken);
 
   // Tampering with ciphertext must fail GCM authentication
-  const tampered = `${encrypted.slice(0, -2)}ff`;
+  const lastHex = encrypted.slice(-2) === 'ff' ? 'aa' : 'ff';
+  const tampered = `${encrypted.slice(0, -2)}${lastHex}`;
   assert.throws(() => decryptSecret(tampered, key));
 });
 

@@ -712,11 +712,11 @@ test('stripExternalUrls removes URLs cleanly and PERSONAL weekly job schedules 4
     assert.ok(!/https?:\/\/|www\./i.test(post.body), `Expected zero URLs in FB body: ${post.body}`);
   }
 
-  // Verify Bang Motion default & callback MP4 sync across cloned siblings
+  // Verify Editorial Storyteller (STORY_EXPLAINER) default & callback MP4 sync across cloned siblings
   const liVideo = createdContents.find(
     (c) => c.socialAccountId === 'acc-li' && c.contentType === 'VIDEO'
   );
-  assert.equal(liVideo.mediaAsset.slideData.preferredEngine, 'BANG_MOTION');
+  assert.equal(liVideo.mediaAsset.slideData.preferredEngine, 'STORY_EXPLAINER');
   const clonedVideoAsset = createdAssets.find(
     (a) => a.slideData?.sharedFromContentId === liVideo.id
   );
@@ -726,13 +726,13 @@ test('stripExternalUrls removes URLs cleanly and PERSONAL weekly job schedules 4
   await completeVideoRenderCallback(
     liVideo.id,
     fakeMp4,
-    { durationSec: 42, renderEngine: 'BANG_MOTION_GH_ACTIONS' },
+    { durationSec: 42, renderEngine: 'STORY_EXPLAINER_GH_ACTIONS' },
     mockPrisma
   );
   const refreshedClone = createdAssets.find((a) => a.id === clonedVideoAsset.id);
   assert.equal(refreshedClone.sizeBytes, 6000);
   assert.equal(refreshedClone.slideData.renderStatus, 'READY');
-  assert.equal(refreshedClone.slideData.renderEngine, 'BANG_MOTION_GH_ACTIONS');
+  assert.equal(refreshedClone.slideData.renderEngine, 'STORY_EXPLAINER_GH_ACTIONS');
 });
 
 test('processSinglePublishingJob defers VIDEO still in RENDERING state with retry backoff', async () => {

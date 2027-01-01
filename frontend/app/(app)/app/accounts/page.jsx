@@ -87,7 +87,7 @@ function AccountsInner() {
               longFormDays: cfg.longFormDays || [3, 0],
               longFormTime: cfg.longFormTime || '19:00',
               longFormDurationSec: Number(cfg.longFormDurationSec) || 150,
-              longFormRenderEngine: cfg.longFormRenderEngine || 'BANG_MOTION',
+              longFormRenderEngine: cfg.longFormRenderEngine || 'STORY_EXPLAINER',
               shareLongFormToIgStory: cfg.shareLongFormToIgStory !== false,
             }
           : {
@@ -768,7 +768,7 @@ function AccountsInner() {
                                 Style &amp; Length
                               </label>
                               <select
-                                value={scheduleForms[acc.id].longFormRenderEngine || 'BANG_MOTION'}
+                                value={scheduleForms[acc.id].longFormRenderEngine || 'STORY_EXPLAINER'}
                                 onChange={(e) =>
                                   updateScheduleField(
                                     acc.id,
@@ -778,6 +778,7 @@ function AccountsInner() {
                                 }
                                 className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
                               >
+                                <option value="STORY_EXPLAINER">Editorial Storyteller (150s)</option>
                                 <option value="BANG_MOTION">Bang Motion (150s)</option>
                                 <option value="CARTOON_3D">Cartoon 3D Diorama</option>
                                 <option value="REMOTION">Remotion Explainer</option>
