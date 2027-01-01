@@ -140,7 +140,6 @@ export async function updateAccountScheduleConfig(
     where: { id: accountId },
     data: {
       scheduleConfig: normalized,
-      ...(normalized.videoKitEnabled === true ? { autoScheduleEnabled: false } : {}),
     },
   });
 
@@ -189,11 +188,9 @@ export async function updateSocialAccountDetails(
     where: { id: accountId },
     data: {
       ...(accountName ? { accountName: String(accountName).trim().slice(0, 120) } : {}),
-      ...(nextVideoKit === true
-        ? { autoScheduleEnabled: false }
-        : autoScheduleEnabled !== undefined
-          ? { autoScheduleEnabled: Boolean(autoScheduleEnabled) }
-          : {}),
+      ...(autoScheduleEnabled !== undefined
+        ? { autoScheduleEnabled: Boolean(autoScheduleEnabled) }
+        : {}),
       ...(nextScheduleConfig ? { scheduleConfig: nextScheduleConfig } : {}),
     },
   });

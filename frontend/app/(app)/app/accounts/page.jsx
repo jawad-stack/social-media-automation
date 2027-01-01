@@ -209,13 +209,12 @@ function AccountsInner() {
     try {
       await api.updateAccount(acc.id, {
         videoKitEnabled: !current,
-        ...(current ? {} : { autoScheduleEnabled: false }),
       });
       await loadAccounts();
       setMessage(
         !current
-          ? `${acc.accountName} assigned to Kaagaz 3D Video Studio Kit (Manual Only — excluded from weekly autopilot).`
-          : `${acc.accountName} removed from Kaagaz 3D Video Studio Kit.`
+          ? `${acc.accountName} assigned to Kaagaz 3D Video Kit (toggle Weekly Auto-Schedule to auto-create & auto-publish Kaagaz 3D videos).`
+          : `${acc.accountName} switched back to standard video engine.`
       );
     } catch (err) {
       setMessage(err.message);
@@ -815,7 +814,9 @@ function AccountsInner() {
                         }`}
                       >
                         {acc.effectiveScheduleConfig?.videoKitEnabled || acc.scheduleConfig?.videoKitEnabled
-                          ? 'Assigned (Manual Only)'
+                          ? acc.autoScheduleEnabled !== false
+                            ? 'Kaagaz 3D (Auto-Publish)'
+                            : 'Kaagaz 3D (Manual Only)'
                           : 'Not Assigned (Click to Assign)'}
                       </button>
                     </dd>

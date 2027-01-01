@@ -1020,9 +1020,9 @@ test('Roman Urdu directive prohibits Arabic/Urdu script and TTS routes UR/BILING
   assert.match(prompt, /NEVER Arabic\/Urdu Unicode script/i);
 
   const urVoices = resolveVoicesForLanguage('UR');
-  assert.equal(urVoices[0], 'en-IN-PrabhatNeural');
+  assert.equal(urVoices[0], 'en-IN-NeerjaExpressiveNeural');
   const bilingualVoices = resolveVoicesForLanguage('BILINGUAL');
-  assert.equal(bilingualVoices[0], 'en-IN-PrabhatNeural');
+  assert.equal(bilingualVoices[0], 'en-IN-NeerjaExpressiveNeural');
   const enVoices = resolveVoicesForLanguage('EN');
   assert.equal(enVoices[0], 'en-US-BrianNeural');
 
@@ -1568,4 +1568,181 @@ test('pruneExpiredPublishedMedia clears SHORT_VIDEO_MP4 binaryData only when pub
   assert.equal(records[1].sizeBytes, 5000000);
   assert.equal(records[2].sizeBytes, 8000000);
   assert.equal(records[3].sizeBytes, 400000);
+});
+
+test('runWeeklyContentGenerationJob schedules KAAGAZ_3D videos for Jurro FB page when autoScheduleEnabled is true', async () => {
+  const { runWeeklyContentGenerationJob } = await import('../src/modules/jobs/jobs.service.js');
+
+  const now = new Date('2027-01-10T03:00:00Z');
+  const contents = [];
+  let seq = 0;
+
+  const mockAi = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          title: 'Rasoi Ka Switch Khatra',
+          set: 'rasoi',
+          music: 'tension',
+          hookTop: 'GAS LEAK ALERT',
+          hookQuestion: 'SWITCH ON KAROGE?',
+          askText: 'LIGHT JALAO YA\nKHIDKI KHOLO?',
+          ruleText: 'GAS LEAK PAR BIJLI KA SWITCH MAT CHHEDO',
+          meterLabel: 'GAS LEVEL',
+          shareText: 'SAB KO BHEJO!',
+          pauseAfterLine: 2,
+          characters: [
+            { name: 'Bilal', role: 'ladka', color: '#1f9e8a' },
+            { name: 'Ammi', role: 'mummy', color: '#e8661b' },
+          ],
+          lines: [
+            { speaker: 'Bilal', caption: 'Andhera hai main switch daba raha hoon!', act: 'reach', mood: 'smirk' },
+            { speaker: 'Ammi', caption: 'NAHI! Spark se dhamaka ho sakta hai!', act: 'stop1', mood: 'angry' },
+          ],
+          thumbnailSpec: {
+            stylePreset: 'SUNBURST_ALERT',
+            topLine: 'GAS LEAK!',
+            accentLine: 'SWITCH ON KAROGE?',
+            bottomBanner: 'KABHI YEH GHALTI MAT KARNA',
+            leftStamp: 'BOOM!',
+            rightStamp: 'SAFE!',
+          },
+          reasoning: 'Weekly Jurro Kaagaz 3D story.',
+        }),
+      }),
+    },
+  };
+
+  const mockPrisma = {
+    brand: {
+      findMany: async () => [
+        {
+          id: 'b-kaagaz',
+          userId: 'u-1',
+          name: 'Kaagaz 3D Video Studio',
+          slug: 'kaagaz-3d',
+          brandType: 'COMPANY',
+          description: 'Kaagaz 3D stories',
+          targetAudience: 'Families',
+          tone: 'Dramatic',
+          topics: ['Safety'],
+          contentPillars: ['3D Story'],
+          postsPerWeek: 0,
+          postingDays: [1, 3, 5],
+          postingTime: '11:00',
+          timezone: 'Asia/Karachi',
+          isActive: true,
+        },
+      ],
+      findFirst: async ({ where }) =>
+        where?.id === 'b-kaagaz'
+          ? {
+              id: 'b-kaagaz',
+              userId: 'u-1',
+              name: 'Kaagaz 3D Video Studio',
+              slug: 'kaagaz-3d',
+              brandType: 'COMPANY',
+              description: 'Kaagaz 3D stories',
+              targetAudience: 'Families',
+              tone: 'Dramatic',
+              topics: ['Safety'],
+              contentPillars: ['3D Story'],
+              postsPerWeek: 0,
+              postingDays: [1, 3, 5],
+              postingTime: '11:00',
+              timezone: 'Asia/Karachi',
+              isActive: true,
+            }
+          : null,
+    },
+    socialAccount: {
+      findMany: async () => [
+        {
+          id: 'acc-jurro-fb',
+          userId: 'u-1',
+          platform: 'FACEBOOK',
+          accountType: 'ORGANIZATION',
+          accountName: 'Jurro',
+          platformAccountId: 'pg-jurro',
+          connectionStatus: 'CONNECTED',
+          publishingEnabled: true,
+          autoScheduleEnabled: true,
+          scheduleConfig: { videoKitEnabled: true, postsPerWeek: 2, postingDays: [1, 4], postingTime: '11:00' },
+        },
+      ],
+      findFirst: async ({ where }) =>
+        where?.id === 'acc-jurro-fb'
+          ? {
+              id: 'acc-jurro-fb',
+              userId: 'u-1',
+              platform: 'FACEBOOK',
+              accountType: 'ORGANIZATION',
+              accountName: 'Jurro',
+              platformAccountId: 'pg-jurro',
+              connectionStatus: 'CONNECTED',
+              publishingEnabled: true,
+              autoScheduleEnabled: true,
+            }
+          : null,
+    },
+    content: {
+      findMany: async () => contents.filter((c) => c.status === 'SCHEDULED'),
+      findFirst: async ({ where }) => contents.find((c) => c.id === where.id) || null,
+      create: async ({ data }) => {
+        seq += 1;
+        const row = {
+          id: `cnt-jurro-${seq}`,
+          ...data,
+          brand: { id: 'b-kaagaz', userId: 'u-1', name: 'Kaagaz 3D Video Studio', timezone: 'Asia/Karachi' },
+          socialAccount: { id: 'acc-jurro-fb', platform: 'FACEBOOK', accountName: 'Jurro' },
+          mediaAsset: null,
+        };
+        contents.push(row);
+        return row;
+      },
+      update: async ({ where, data }) => {
+        const row = contents.find((c) => c.id === where.id);
+        Object.assign(row, data);
+        return row;
+      },
+    },
+    mediaAsset: {
+      create: async ({ data }) => {
+        const row = contents.find((c) => c.id === data.contentId);
+        const asset = { id: `med-${data.contentId}`, ...data };
+        row.mediaAsset = asset;
+        return asset;
+      },
+      update: async ({ where, data }) => {
+        const row = contents.find((c) => c.mediaAsset?.id === where.id);
+        if (row) Object.assign(row.mediaAsset, data);
+        return row?.mediaAsset;
+      },
+    },
+    publishingJob: {
+      create: async ({ data }) => ({ id: `job-${contents.length}`, ...data }),
+      updateMany: async () => ({ count: 0 }),
+    },
+    activityLog: { create: async () => ({}) },
+    notification: { create: async () => ({}) },
+    $transaction: async (fn) => fn(mockPrisma),
+  };
+
+  const res = await runWeeklyContentGenerationJob({
+    prisma: mockPrisma,
+    aiClient: mockAi,
+    githubToken: 'ghp-test-token',
+    fetchImpl: async () => ({ ok: true, status: 204, text: async () => '' }),
+    now,
+  });
+
+  const jurroSummary = res.metaAccounts.find((m) => m.accountName === 'Jurro');
+  assert.ok(jurroSummary);
+  assert.equal(jurroSummary.created, 2);
+  assert.equal(jurroSummary.scheduled, 2);
+  assert.deepEqual(jurroSummary.formats, ['VIDEO', 'VIDEO']);
+  assert.equal(contents.length, 2);
+  assert.equal(contents[0].mediaAsset.slideData.preferredEngine, 'KAAGAZ_3D');
+  assert.equal(contents[0].language, 'UR');
+  assert.equal(contents[0].status, 'SCHEDULED');
 });

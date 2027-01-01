@@ -17,17 +17,18 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 const KAAGAZ_ENGINE = path.join(REPO_ROOT, 'kaagaz-lab/engine');
 
 const EDGE_MALE_POOL = [
-  'en-IN-PrabhatNeural',
-  'ur-PK-SalmanNeural',
+  'en-US-BrianMultilingualNeural',
   'en-US-AndrewNeural',
   'en-GB-RyanNeural',
-  'hi-IN-MadhurNeural',
+  'en-US-SteffanNeural',
+  'en-AU-WilliamNeural',
 ];
 const EDGE_FEMALE_POOL = [
-  'ur-PK-UzmaNeural',
+  'en-IN-NeerjaExpressiveNeural',
   'en-IN-NeerjaNeural',
-  'en-US-AvaNeural',
-  'hi-IN-SwaraNeural',
+  'en-US-AvaMultilingualNeural',
+  'en-US-EmmaMultilingualNeural',
+  'en-GB-SoniaNeural',
 ];
 const GOOGLE_FEMALE_SET = new Set([
   'Kore',
@@ -51,27 +52,45 @@ async function runPy(scriptName, args = [], envExtra = {}) {
   return { stdout: stdout || '', stderr: stderr || '' };
 }
 
-async function synthesizeEdgeClip({ text, outWav, voiceName }) {
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'k-edge-'));
-  try {
-    const cleanText = sanitizeSpeechText(text) || 'Dekho aage kya hota hai.';
+async function synthesizeEdgeClip({ text, outWav, voiceName, isFemale = false }) {
+  const cleanText = sanitizeSpeechText(text) || 'Dekho aage kya hota hai.';
+  const pool = isFemale ? EDGE_FEMALE_POOL : EDGE_MALE_POOL;
+  const candidates = [voiceName, ...pool.filter((v) => v !== voiceName)];
+  const ffBin = ffmpegPath || 'ffmpeg';
+  let lastError = null;
+
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const activeVoice = candidates[attempt % candidates.length];
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'k-edge-'));
     const tts = new MsEdgeTTS({ connectionTimeoutMs: 12000, synthesisTimeoutMs: 25000 });
-    await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
-      wordBoundaryEnabled: false,
-    });
-    const { audioFilePath } = await tts.toFile(tmpDir, cleanText);
-    const ffBin = ffmpegPath || 'ffmpeg';
-    await execFileAsync(ffBin, ['-y', '-i', audioFilePath, '-ac', '1', '-ar', '48000', outWav], {
-      maxBuffer: 10 * 1024 * 1024,
-    });
     try {
-      tts.close();
-    } catch {
-      // ignore
+      await tts.setMetadata(activeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
+        wordBoundaryEnabled: false,
+      });
+      const { audioFilePath } = await tts.toFile(tmpDir, cleanText);
+      const mp3Buf = await fs.readFile(audioFilePath);
+      if (mp3Buf.length < 400) {
+        throw new Error(`Truncated MP3 (${mp3Buf.length} bytes)`);
+      }
+      await execFileAsync(ffBin, ['-y', '-i', audioFilePath, '-ac', '1', '-ar', '48000', outWav], {
+        maxBuffer: 10 * 1024 * 1024,
+      });
+      return activeVoice;
+    } catch (err) {
+      lastError = err;
+      if (attempt < 3) {
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+      }
+    } finally {
+      try {
+        tts.close();
+      } catch {
+        // ignore
+      }
+      await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
     }
-  } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
+  throw lastError || new Error('EdgeTTS failed after retries');
 }
 
 async function main() {
@@ -99,12 +118,14 @@ async function main() {
     await fs.mkdir(clipsDir, { recursive: true });
 
     let voiced = false;
+    let voiceProvider = 'KOKORO_FALLBACK';
     if (process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.startsWith('replace-')) {
       try {
         await runPy('studio_voice.py', ['gemini', workDir, ...singleFlag]);
         voiced = true;
+        voiceProvider = 'GEMINI_STUDIO_TTS';
       } catch (err) {
-        console.warn('Gemini TTS fallback to free EdgeTTS:', err.message);
+        console.warn('Gemini TTS fallback to Edge Neural TTS:', err.message);
       }
     }
 
@@ -115,31 +136,34 @@ async function main() {
       let fIdx = 0;
       for (const item of plan.lines || []) {
         const who = item.who || 'Narrator';
+        const isFemale = GOOGLE_FEMALE_SET.has(item.voice);
         if (!speakerVoiceMap.has(who)) {
-          const isFemale = GOOGLE_FEMALE_SET.has(item.voice);
           const v =
             voiceMode === 'SINGLE'
-              ? 'en-IN-PrabhatNeural'
+              ? 'en-US-BrianMultilingualNeural'
               : isFemale
                 ? EDGE_FEMALE_POOL[fIdx++ % EDGE_FEMALE_POOL.length]
                 : EDGE_MALE_POOL[mIdx++ % EDGE_MALE_POOL.length];
           speakerVoiceMap.set(who, v);
         }
         try {
-          await synthesizeEdgeClip({
+          const usedVoice = await synthesizeEdgeClip({
             text: item.say || item.caption,
             outWav: path.join(clipsDir, item.clip),
             voiceName: speakerVoiceMap.get(who),
+            isFemale,
           });
+          speakerVoiceMap.set(who, usedVoice);
         } catch (err) {
-          console.warn('EdgeTTS clip failed, falling back to offline Kokoro:', err.message);
+          console.warn('EdgeTTS clip exhausted retries, falling back to offline Kokoro:', err.message);
           edgeOk = false;
           break;
         }
       }
       if (edgeOk) {
-        await runPy('studio_voice.py', ['stitch', workDir, '--clips-dir', clipsDir]);
+        await runPy('studio_voice.py', ['stitch', workDir, ...singleFlag, '--clips-dir', clipsDir]);
         voiced = true;
+        voiceProvider = 'EDGE_NEURAL_MULTI';
       }
     }
 
@@ -220,6 +244,7 @@ async function main() {
         outputPath: outPath,
         sizeBytes: stat.size,
         fps: 30,
+        voiceProvider,
         estimatedDurationSec: Math.round(
           Number(payload.targetDurationSec || script.estimatedDurationSec || 45)
         ),

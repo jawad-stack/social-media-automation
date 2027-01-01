@@ -44,8 +44,15 @@ const FACEBOOK_PERSONAL_ROTATION = [
   'VIDEO',
   'IMAGE_QUESTION',
 ];
-const TIKTOK_PERSONAL_ROTATION = ['VIDEO', 'VIDEO', 'VIDEO'];
-const YOUTUBE_PERSONAL_ROTATION = ['VIDEO', 'VIDEO', 'VIDEO'];
+const FACEBOOK_KAAGAZ_ROTATION = ['VIDEO', 'VIDEO', 'VIDEO'];
+const KAAGAZ_DEFAULT_TOPICS = [
+  'Rasoi mein Gas Ki Smell aur Electric Switch ka Khatra',
+  'ATM Par Anjaan Madadgar aur Card Swap Scam',
+  'Fake Bank OTP Call aur 10 Second ka Freeze Trap',
+  'Barish mein Doobi Underpass par Gadi Chalana',
+  'Raat ko Galat COD Parcel aur OTP Mangne ka Scam',
+  'Lift Rukne Par Darwaza Zabardasti Kholne ka Khatra',
+];
 
 function shouldUseAsyncRemotionVideo(deps = {}) {
   const env = deps.env || getEnv();
@@ -103,9 +110,10 @@ function isLongFormVideoContent(item) {
   );
 }
 
-function takeNextReusableVideo(sharedPool, accountId) {
-  if (!sharedPool?.videos?.length) return null;
-  const candidate = sharedPool.videos.find(
+function takeNextReusableVideo(sharedPool, accountId, poolKey = 'videos') {
+  const list = sharedPool?.[poolKey];
+  if (!list?.length) return null;
+  const candidate = list.find(
     (entry) => entry?.contentId && !entry.usedByAccountIds?.has(accountId)
   );
   if (!candidate) return null;
@@ -152,8 +160,12 @@ async function seedSharedPoolFromExistingContent(prisma, brand, sharedPool, now,
       continue;
     }
 
+    const isKaagazAsset =
+      asset.slideData?.preferredEngine === 'KAAGAZ_3D' ||
+      asset.slideData?.renderEngine === 'KAAGAZ_3D_GH_ACTIONS';
+    const targetList = isKaagazAsset ? sharedPool.kaagazVideos : sharedPool.videos;
     const rootId = asset.slideData?.sharedFromContentId || item.id;
-    let entry = sharedPool.videos.find((v) => v.contentId === rootId);
+    let entry = targetList.find((v) => v.contentId === rootId);
     if (!entry) {
       entry = {
         contentId: rootId,
@@ -161,7 +173,7 @@ async function seedSharedPoolFromExistingContent(prisma, brand, sharedPool, now,
         pillar: item.contentPillar,
         usedByAccountIds: new Set(),
       };
-      sharedPool.videos.push(entry);
+      targetList.push(entry);
     }
     if (item.socialAccountId) {
       entry.usedByAccountIds.add(item.socialAccountId);
@@ -169,11 +181,47 @@ async function seedSharedPoolFromExistingContent(prisma, brand, sharedPool, now,
   }
 }
 
+function isKaagazAutopilotAccount(metaAccount) {
+  return (
+    metaAccount?.scheduleConfig?.videoKitEnabled === true ||
+    /jurro/i.test(metaAccount?.accountName || '')
+  );
+}
+
 function getMetaAccountWeeklyPlan(metaAccount, hostBrand) {
   const isPersonal = hostBrand.brandType === 'PERSONAL';
   const isInstagram = metaAccount.platform === 'INSTAGRAM';
   const isFacebook = metaAccount.platform === 'FACEBOOK';
-  const cfg = normalizeAccountScheduleConfig(metaAccount.platform, metaAccount.scheduleConfig, hostBrand);
+  const rawCfg =
+    metaAccount.scheduleConfig && typeof metaAccount.scheduleConfig === 'object'
+      ? metaAccount.scheduleConfig
+      : {};
+  const cfg = normalizeAccountScheduleConfig(metaAccount.platform, rawCfg, hostBrand);
+
+  if (isKaagazAutopilotAccount(metaAccount) && ['FACEBOOK', 'INSTAGRAM', 'YOUTUBE'].includes(metaAccount.platform)) {
+    const kaagazTarget =
+      metaAccount.platform === 'YOUTUBE'
+        ? cfg.shortsEnabled === false
+          ? 0
+          : rawCfg.shortsPostsPerWeek
+            ? cfg.shortsPostsPerWeek
+            : 3
+        : rawCfg.postsPerWeek || rawCfg.feedPostsPerWeek || 3;
+    const kaagazDays =
+      rawCfg.postingDays ||
+      rawCfg.shortsPostingDays ||
+      (kaagazTarget >= 6 ? [1, 2, 3, 4, 5, 6] : [1, 3, 5]);
+    return {
+      isKaagaz3d: true,
+      targetPerWeek: kaagazTarget,
+      postingDays: kaagazDays,
+      postingTime: rawCfg.postingTime || rawCfg.shortsPostingTime || '11:00',
+      rotation: FACEBOOK_KAAGAZ_ROTATION,
+      carouselSlideCount: 5,
+      includeDailyStories: false,
+      minGapHours: cfg.minGapHours || MIN_PLATFORM_GAP_HOURS,
+    };
+  }
 
   if (isPersonal && isInstagram) {
     return {
@@ -308,6 +356,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       sharedByUser.set(userId, {
         topics: [],
         videos: [],
+        kaagazVideos: [],
         carousels: [],
         longFormVideos: [],
         seededFromDb: false,
@@ -610,7 +659,7 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
   let metaAccountsSummary = [];
   if (!anyQuotaExhausted && prisma.socialAccount?.findMany) {
     const defaultIds = new Set(brands.map((b) => b.defaultAccountId).filter(Boolean));
-    const connectedMetaAccountsAll = await prisma.socialAccount.findMany({
+    const connectedMetaAccounts = await prisma.socialAccount.findMany({
       where: {
         platform: { in: ['FACEBOOK', 'INSTAGRAM', 'TIKTOK', 'YOUTUBE'] },
         connectionStatus: 'CONNECTED',
@@ -619,20 +668,22 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
       },
       orderBy: { createdAt: 'asc' },
     });
-    // Manual-only Video Studio Kit accounts (scheduleConfig.videoKitEnabled === true) never enter weekly autopilot
-    const connectedMetaAccounts = connectedMetaAccountsAll.filter(
-      (acc) => acc.scheduleConfig?.videoKitEnabled !== true
-    );
 
     // Pre-pass: generate YouTube Long-Form (2/wk on fixed configurable days/times) BEFORE Instagram Stories
     // so IG daily Stories automatically promote newly scheduled YouTube deep-dives and YouTube Shorts enforces >=6h gap!
     const longFormSummaryByAccountId = new Map();
     const resolveHostBrand = (metaAccount) => {
+      if (isKaagazAutopilotAccount(metaAccount)) {
+        const kaagazBrand = brands.find(
+          (b) => b.userId === metaAccount.userId && /kaagaz|jurro/i.test(b.name || '')
+        );
+        if (kaagazBrand) return kaagazBrand;
+      }
       const isPersonalNamed =
         metaAccount.platform === 'TIKTOK' ||
         metaAccount.platform === 'YOUTUBE' ||
         metaAccount.accountType === 'PERSONAL' ||
-        /jawad/i.test(metaAccount.accountName || '');
+        /jawad|jurro/i.test(metaAccount.accountName || '');
       return isPersonalNamed
         ? brands.find((b) => b.userId === metaAccount.userId && b.brandType === 'PERSONAL') ||
             brands.find((b) => b.userId === metaAccount.userId)
@@ -922,7 +973,8 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
 
           try {
             if (fmt === 'VIDEO') {
-              const reusable = takeNextReusableVideo(sharedPool, metaAccount.id);
+              const videoPoolKey = metaPlan.isKaagaz3d ? 'kaagazVideos' : 'videos';
+              const reusable = takeNextReusableVideo(sharedPool, metaAccount.id, videoPoolKey);
               if (reusable?.contentId) {
                 const sourceFull = await prisma.content.findFirst({
                   where: { id: reusable.contentId },
@@ -954,26 +1006,45 @@ export async function runWeeklyContentGenerationJob(deps = {}) {
               }
 
               if (!contentId) {
+                const kaagazTopic = KAAGAZ_DEFAULT_TOPICS[i % KAAGAZ_DEFAULT_TOPICS.length];
+                const videoPayload = metaPlan.isKaagaz3d
+                  ? {
+                      brandId: hostBrand.id,
+                      socialAccountId: metaAccount.id,
+                      pillar: '3D Story',
+                      topic: kaagazTopic,
+                      targetDurationSec: 45,
+                      aspectRatio: '9:16',
+                      language: 'UR',
+                      renderEngine: 'KAAGAZ_3D',
+                      kaagazConfig: {
+                        country: 'Pakistan',
+                        kaagazLang: 'Roman Urdu',
+                        voiceMode: 'MULTI',
+                      },
+                      async: useAsyncRemotion,
+                    }
+                  : {
+                      brandId: hostBrand.id,
+                      socialAccountId: metaAccount.id,
+                      pillar,
+                      topic: focusTopic,
+                      targetDurationSec: 45,
+                      language: 'EN',
+                      renderEngine: useAsyncRemotion ? preferredPersonalEngine : 'FFMPEG_LOCAL',
+                      async: useAsyncRemotion,
+                    };
                 const res = await generateShortVideoPost(
                   hostBrand.userId,
-                  {
-                    brandId: hostBrand.id,
-                    socialAccountId: metaAccount.id,
-                    pillar,
-                    topic: focusTopic,
-                    targetDurationSec: 45,
-                    language: 'EN',
-                    renderEngine: useAsyncRemotion ? preferredPersonalEngine : 'FFMPEG_LOCAL',
-                    async: useAsyncRemotion,
-                  },
+                  videoPayload,
                   { ...deps, prisma }
                 );
                 contentId = res.item.id;
                 if (sharedPool) {
-                  sharedPool.videos.push({
+                  sharedPool[videoPoolKey].push({
                     contentId: res.item.id,
-                    topic: focusTopic,
-                    pillar,
+                    topic: videoPayload.topic,
+                    pillar: videoPayload.pillar,
                     usedByAccountIds: new Set([metaAccount.id]),
                   });
                 }

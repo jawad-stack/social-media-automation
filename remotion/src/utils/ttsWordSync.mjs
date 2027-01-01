@@ -9,8 +9,9 @@ const ENGLISH_VOICE_CANDIDATES = [
   'en-US-GuyNeural',
 ];
 const ROMAN_URDU_VOICE_CANDIDATES = [
-  'en-IN-PrabhatNeural',
-  'en-IN-NeerjaNeural',
+  'en-IN-NeerjaExpressiveNeural',
+  'en-US-BrianMultilingualNeural',
+  'en-US-AvaMultilingualNeural',
   'en-GB-RyanNeural',
   'en-US-AndrewNeural',
 ];
