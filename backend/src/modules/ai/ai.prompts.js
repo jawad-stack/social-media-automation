@@ -480,7 +480,7 @@ export function buildKaagazStoryPrompt({
       ? 'Write natural spoken lines (`caption` & `tts`) in vivid everyday English.'
       : language === 'HI' || /hindi/i.test(kaagazLang)
         ? 'Write Romanized Hinglish `caption` for clean on-screen reading and natural Devanagari Hindi (or clear Roman) in `tts`.'
-        : 'Write natural Pakistani/South-Asian Roman Urdu in `caption` and `tts` using crisp Latin spelling (e.g. "kya karoge", "switch mat dabao"). Never use Arabic/Nastaliq glyphs in captions.';
+        : 'Write natural Pakistani/South-Asian Roman Urdu in `caption` (using crisp Latin spelling like "kya karoge", "switch mat dabao" — NEVER Arabic/Nastaliq in `caption`), AND write the exact matching line in `tts` using pure Pakistani Urdu script (e.g. "کیا کرو گے، سوئچ مت دباؤ" — phonetically write loanwords like سوئچ، ماچس، گیس، والو، میٹر in Urdu script with ZERO English A-Z letters so native Pakistani ur-PK voices pronounce it authentically).';
 
   return [
     `Write a gripping Kaagaz Lab-style ${isLong ? '16:9 3D Story Film' : '9:16 Vertical 3D Story Short'} script & visual beat plan for "${brand?.name || 'Story Channel'}".`,

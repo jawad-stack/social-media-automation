@@ -300,12 +300,22 @@ def _call_gemini_tts(api_key, text, voice_name, style_hint='', model='gemini-2.5
         except urllib.error.HTTPError as e:
             body = e.read().decode('utf-8', errors='ignore')
             last_err = RuntimeError(f'Gemini TTS HTTP {e.code}: {body[:400]}')
-            if e.code in (429, 500, 502, 503, 504) and attempt < 3:
-                wait_s = [18, 35, 62][attempt]
+            is_hard_quota = (
+                'limit: 0' in body
+                or 'PerDay' in body
+                or 'quota' in body.lower() and e.code == 429 and 'retry in' not in body.lower()
+            )
+            if e.code in (400, 401, 403) or is_hard_quota:
+                raise last_err
+            if e.code in (429, 500, 502, 503, 504) and attempt < 2:
+                wait_s = [15, 32][attempt]
                 if e.code == 429:
                     m_sec = re.search(r'retry in\s+(\d+(?:\.\d+)?)s', body, re.I)
                     if m_sec:
-                        wait_s = max(wait_s, min(70, int(float(m_sec.group(1)) + 2)))
+                        parsed_s = int(float(m_sec.group(1)) + 2)
+                        if parsed_s > 75:
+                            raise last_err
+                        wait_s = max(wait_s, parsed_s)
                 print(f'  [retry]  Gemini TTS HTTP {e.code}, waiting {wait_s}s ...', flush=True)
                 time.sleep(wait_s)
                 continue

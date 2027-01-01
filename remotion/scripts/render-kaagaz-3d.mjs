@@ -26,6 +26,15 @@ const EDGE_FEMALE_POOL = [
   'hi-IN-SwaraNeural',
   'en-US-AvaNeural',
 ];
+const URDU_MALE_POOL = [
+  'ur-PK-AsadNeural',
+  'ur-IN-SalmanNeural',
+];
+const URDU_FEMALE_POOL = [
+  'ur-PK-UzmaNeural',
+  'ur-IN-GulNeural',
+  'hi-IN-SwaraNeural',
+];
 const GOOGLE_FEMALE_SET = new Set([
   'Kore',
   'Zephyr',
@@ -48,25 +57,120 @@ async function runPy(scriptName, args = [], envExtra = {}) {
   return { stdout: stdout || '', stderr: stderr || '' };
 }
 
-async function synthesizeEdgeClip({ text, outWav, voiceName, isFemale = false }) {
-  const cleanText = sanitizeSpeechText(text) || 'Dekho aage kya hota hai.';
-  const pool = isFemale ? EDGE_FEMALE_POOL : EDGE_MALE_POOL;
+function cleanUnicodeSpeechText(text = '') {
+  return String(text)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/[^\x20-\x7E\xA0-\xFF\u0600-\u06FF\u0900-\u097F\n]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function convertRomanLinesToPakistaniUrdu(lines = []) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey.startsWith('replace-') || !lines.length) return lines;
+  const needsConversion = lines.some((l) => !/[\u0600-\u06FF]/.test(String(l.say || l.caption || '')));
+  if (!needsConversion) return lines;
+
+  try {
+    const sourceList = lines.map((l, idx) => `${idx + 1}. ${l.say || l.caption}`).join('\n');
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text:
+                  'Convert each numbered Roman Urdu line below into natural Pakistani Urdu script (اردو) for text-to-speech. ' +
+                  'CRITICAL: Write every single word—including English loanwords like switch->سوئچ, gas->گیس, matchstick->ماچس, valve->والو, meter->میٹر, pipe->پائپ, kitchen->کچن, expert->ایکسپرٹ—in Urdu Arabic script with ZERO A-Z English letters. ' +
+                  'Return strictly a JSON array of strings matching the input line count.\n\n' +
+                  sourceList,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
+    if (!res.ok) return lines;
+    const json = await res.json();
+    const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const parsed = JSON.parse(rawText || '[]');
+    if (Array.isArray(parsed) && parsed.length === lines.length) {
+      return lines.map((l, idx) => {
+        const converted = String(parsed[idx] || '').replace(/[A-Za-z]/g, '').trim();
+        return /[\u0600-\u06FF]/.test(converted) ? { ...l, say: converted } : l;
+      });
+    }
+  } catch (err) {
+    console.warn('Urdu script transliteration skipped:', err.message);
+  }
+  return lines;
+}
+
+async function synthesizeViaPythonEdgeTts({ text, voiceName, outMp3 }) {
+  await execFileAsync(
+    'python3',
+    ['-m', 'edge_tts', '--voice', voiceName, '--text', text, '--write-media', outMp3],
+    { maxBuffer: 10 * 1024 * 1024, timeout: 30000 }
+  );
+  const stat = await fs.stat(outMp3);
+  if (stat.size < 400) {
+    throw new Error(`Python edge-tts truncated MP3 (${stat.size} bytes)`);
+  }
+}
+
+async function synthesizeEdgeClip({ text, outWav, voiceName, isFemale = false, preferUrdu = false }) {
+  const cleanText = cleanUnicodeSpeechText(text) || sanitizeSpeechText(text) || 'Dekho aage kya hota hai.';
+  const pool = preferUrdu
+    ? isFemale
+      ? URDU_FEMALE_POOL
+      : URDU_MALE_POOL
+    : isFemale
+      ? EDGE_FEMALE_POOL
+      : EDGE_MALE_POOL;
   const candidates = [voiceName, ...pool.filter((v) => v !== voiceName)];
   const ffBin = ffmpegPath || 'ffmpeg';
   let lastError = null;
 
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; attempt < candidates.length * 2; attempt += 1) {
     const activeVoice = candidates[attempt % candidates.length];
+    const hasUrduScript = /[\u0600-\u06FF]/.test(cleanText);
+    const ttsInput =
+      activeVoice.startsWith('ur-PK-') && hasUrduScript
+        ? cleanText.replace(/[A-Za-z]+/g, ' ').replace(/\s+/g, ' ').trim()
+        : cleanText;
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'k-edge-'));
+    const pyMp3 = path.join(tmpDir, 'edge_py.mp3');
+    let audioFilePath = null;
     const tts = new MsEdgeTTS({ connectionTimeoutMs: 12000, synthesisTimeoutMs: 25000 });
     try {
-      await tts.setMetadata(activeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3, {
-        wordBoundaryEnabled: false,
-      });
-      const { audioFilePath } = await tts.toFile(tmpDir, cleanText);
-      const mp3Buf = await fs.readFile(audioFilePath);
-      if (mp3Buf.length < 400) {
-        throw new Error(`Truncated MP3 (${mp3Buf.length} bytes)`);
+      // First try Python edge-tts CLI on first pass per voice (supports ur-PK-UzmaNeural & ur-PK-AsadNeural cleanly)
+      if (preferUrdu && attempt < candidates.length) {
+        try {
+          await synthesizeViaPythonEdgeTts({ text: ttsInput, voiceName: activeVoice, outMp3: pyMp3 });
+          audioFilePath = pyMp3;
+        } catch {
+          audioFilePath = null;
+        }
+      }
+      if (!audioFilePath) {
+        await tts.setMetadata(activeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3, {
+          wordBoundaryEnabled: false,
+        });
+        const res = await tts.toFile(tmpDir, ttsInput);
+        audioFilePath = res.audioFilePath;
+        const mp3Buf = await fs.readFile(audioFilePath);
+        if (mp3Buf.length < 400) {
+          throw new Error(`Truncated MP3 (${mp3Buf.length} bytes)`);
+        }
       }
       await execFileAsync(
         ffBin,
@@ -76,8 +180,8 @@ async function synthesizeEdgeClip({ text, outWav, voiceName, isFemale = false })
       return activeVoice;
     } catch (err) {
       lastError = err;
-      if (attempt < 3) {
-        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+      if (attempt < candidates.length * 2 - 1) {
+        await new Promise((r) => setTimeout(r, 250 * Math.min(4, attempt + 1)));
       }
     } finally {
       try {
@@ -117,6 +221,9 @@ async function main() {
 
     let voiced = false;
     let voiceProvider = 'KOKORO_FALLBACK';
+    const kaagazLang = String(kCfg.kaagazLang || payload.language || 'UR');
+    const isUrduTarget = /urdu|\bur\b|hindi|bilingual|pk/i.test(kaagazLang);
+
     if (process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.startsWith('replace-')) {
       try {
         const geminiRes = await runPy('studio_voice.py', ['gemini', workDir, ...singleFlag]);
@@ -124,25 +231,33 @@ async function main() {
         voiced = true;
         voiceProvider = 'GEMINI_STUDIO_TTS';
       } catch (err) {
-        console.warn('Gemini TTS fallback to Edge Neural TTS:', err.message);
+        console.warn(
+          'Gemini TTS fallback:',
+          (err.stderr || err.stdout || err.message || '').trim().slice(0, 400)
+        );
       }
     }
 
     if (!voiced) {
+      const preparedLines = isUrduTarget
+        ? await convertRomanLinesToPakistaniUrdu(plan.lines || [])
+        : plan.lines || [];
       let edgeOk = true;
       const speakerVoiceMap = new Map();
       let mIdx = 0;
       let fIdx = 0;
-      for (const item of plan.lines || []) {
+      for (const item of preparedLines) {
         const who = item.who || 'Narrator';
         const isFemale = GOOGLE_FEMALE_SET.has(item.voice);
         if (!speakerVoiceMap.has(who)) {
+          const mPool = isUrduTarget ? URDU_MALE_POOL : EDGE_MALE_POOL;
+          const fPool = isUrduTarget ? URDU_FEMALE_POOL : EDGE_FEMALE_POOL;
           const v =
             voiceMode === 'SINGLE'
-              ? 'en-US-AndrewNeural'
+              ? mPool[0]
               : isFemale
-                ? EDGE_FEMALE_POOL[fIdx++ % EDGE_FEMALE_POOL.length]
-                : EDGE_MALE_POOL[mIdx++ % EDGE_MALE_POOL.length];
+                ? fPool[fIdx++ % fPool.length]
+                : mPool[mIdx++ % mPool.length];
           speakerVoiceMap.set(who, v);
         }
         try {
@@ -151,6 +266,7 @@ async function main() {
             outWav: path.join(clipsDir, item.clip),
             voiceName: speakerVoiceMap.get(who),
             isFemale,
+            preferUrdu: isUrduTarget,
           });
           speakerVoiceMap.set(who, usedVoice);
         } catch (err) {
@@ -162,7 +278,8 @@ async function main() {
       if (edgeOk) {
         await runPy('studio_voice.py', ['stitch', workDir, ...singleFlag, '--clips-dir', clipsDir]);
         voiced = true;
-        voiceProvider = 'EDGE_NEURAL_MULTI';
+        voiceProvider = isUrduTarget ? 'URDU_PK_NEURAL_MULTI' : 'EDGE_NEURAL_MULTI';
+        console.log('VOICES_USED:', JSON.stringify(Object.fromEntries(speakerVoiceMap)));
       }
     }
 
