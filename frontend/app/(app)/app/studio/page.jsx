@@ -21,6 +21,7 @@ import {
   Upload,
   Video,
 } from 'lucide-react';
+import AgentPipelinePanel from '@/components/AgentPipelinePanel';
 import DashboardShell from '@/components/DashboardShell';
 import PostPreviewModal from '@/components/PostPreviewModal';
 import StatusBadge from '@/components/StatusBadge';
@@ -43,7 +44,8 @@ function StudioInner() {
   const [targetDurationSec, setTargetDurationSec] = useState(45);
   const [aspectRatio, setAspectRatio] = useState('9:16');
   const [enableTts, setEnableTts] = useState(true);
-  const [videoEngine, setVideoEngine] = useState('STORY_EXPLAINER');
+  const [videoEngine, setVideoEngine] = useState('AUTO_AGENTIC');
+  const [useAgenticFunnel, setUseAgenticFunnel] = useState(true);
   const [pillar, setPillar] = useState('');
   const [topic, setTopic] = useState('');
   const [language, setLanguage] = useState('EN');
@@ -93,28 +95,45 @@ function StudioInner() {
   const isVideoRendering =
     activePost?.mediaAsset?.assetType === 'SHORT_VIDEO_MP4' &&
     activePost?.mediaAsset?.slideData?.renderStatus === 'RENDERING';
+  const isAgentPipelineRunning = activePost?.agentTrace?.status === 'RUNNING';
+  const isGeneratingOrRendering =
+    isVideoRendering ||
+    isAgentPipelineRunning ||
+    Boolean(activePost?.mediaAsset?.slideData?.generating);
 
   async function checkActiveVideoStatus() {
     if (!activePost?.id) return;
     try {
       const res = await api.getContent(activePost.id);
       if (!res?.item) return;
-      const status = res.item.mediaAsset?.slideData?.renderStatus;
-      if (status === 'READY') {
-        loadPostIntoEditor(res.item);
+      const item = res.item;
+      const traceStatus = item.agentTrace?.status;
+      const status = item.mediaAsset?.slideData?.renderStatus;
+      loadPostIntoEditor(item);
+      if (traceStatus === 'FAILED') {
+        setBanner({
+          type: 'error',
+          text: item.agentTrace?.error || 'Agentic generation failed. Try re-running the failed step.',
+        });
+      } else if (item.contentType === 'VIDEO' && status === 'READY') {
         setBanner({
           type: 'success',
-          text: 'Your free AI Motion Video (MP4 + voiceover) is ready!',
+          text: 'Your unique Agentic HD Video (MP4 + voiceover) is ready!',
         });
         loadStudio().catch(() => {});
-      } else if (status === 'FAILED') {
-        loadPostIntoEditor(res.item);
+      } else if (item.contentType === 'VIDEO' && status === 'FAILED') {
         setBanner({
           type: 'error',
           text:
-            res.item.mediaAsset?.slideData?.renderError ||
+            item.mediaAsset?.slideData?.renderError ||
             'Video rendering failed. Please try generating again.',
         });
+      } else if (item.contentType !== 'VIDEO' && traceStatus === 'DONE') {
+        setBanner({
+          type: 'success',
+          text: 'Agentic pipeline completed with custom assets & QA verification!',
+        });
+        loadStudio().catch(() => {});
       }
     } catch {
       // ignore transient poll hiccup
@@ -122,7 +141,7 @@ function StudioInner() {
   }
 
   useEffect(() => {
-    if (!isVideoRendering || !activePost?.id) {
+    if (!isGeneratingOrRendering || !activePost?.id) {
       setRenderElapsedSec(0);
       return undefined;
     }
@@ -139,39 +158,58 @@ function StudioInner() {
       try {
         const res = await api.getContent(activePost.id);
         if (cancelled || !res?.item) return;
-        const status = res.item.mediaAsset?.slideData?.renderStatus;
-        if (status === 'READY') {
+        const item = res.item;
+        const traceStatus = item.agentTrace?.status;
+        const status = item.mediaAsset?.slideData?.renderStatus;
+        loadPostIntoEditor(item);
+
+        if (traceStatus === 'FAILED') {
           clearInterval(timer);
-          loadPostIntoEditor(res.item);
+          setBanner({
+            type: 'error',
+            text: item.agentTrace?.error || 'Agentic generation failed.',
+          });
+        } else if (item.contentType === 'VIDEO') {
+          if (status === 'READY') {
+            clearInterval(timer);
+            setBanner({
+              type: 'success',
+              text: 'Your free AI Motion Video (MP4 + voiceover) is ready!',
+            });
+            loadStudio().catch(() => {});
+          } else if (status === 'FAILED') {
+            clearInterval(timer);
+            setBanner({
+              type: 'error',
+              text:
+                item.mediaAsset?.slideData?.renderError ||
+                'Video rendering failed. Please try generating again.',
+            });
+          }
+        } else if (traceStatus === 'DONE' && !item.mediaAsset?.slideData?.generating) {
+          clearInterval(timer);
           setBanner({
             type: 'success',
-            text: 'Your free AI Motion Video (MP4 + voiceover) is ready!',
+            text: 'Agentic pipeline completed across all specialists & QA critic!',
           });
           loadStudio().catch(() => {});
-        } else if (status === 'FAILED') {
-          clearInterval(timer);
-          loadPostIntoEditor(res.item);
-          setBanner({
-            type: 'error',
-            text: res.item.mediaAsset?.slideData?.renderError || 'Video rendering failed. Please try generating again.',
-          });
-        } else if (attempts >= 240) {
+        } else if (attempts >= 260) {
           clearInterval(timer);
           setBanner({
             type: 'error',
-            text: 'Video rendering took longer than expected. Click "Refresh Status" or refresh Saved & Recent Posts in a few seconds.',
+            text: 'Generation took longer than expected. Click "Refresh Status" in a few seconds.',
           });
         }
       } catch {
         // Keep polling briefly on transient network hiccups
       }
-    }, 4000);
+    }, 2500);
 
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [isVideoRendering, activePost?.id]);
+  }, [isGeneratingOrRendering, activePost?.id]);
 
   const selectedBrand = brands.find((b) => b.id === selectedBrandId);
   const primaryAccountId = selectedAccountIds[0] || '';
@@ -253,9 +291,16 @@ function StudioInner() {
           slideCount: Number(slideCount) || 5,
           language,
           socialAccountId: primaryAccountId || undefined,
+          agentic: useAgenticFunnel,
+          async: useAgenticFunnel,
         });
         loadPostIntoEditor(res.item);
-        setBanner({ type: 'success', text: 'Generated AI PDF Carousel & accompanying post caption.' });
+        setBanner({
+          type: 'success',
+          text: res.generating
+            ? 'Manager launched multi-agent Carousel pipeline (Scout -> Concept -> Art Director -> Custom SVG)...'
+            : 'Generated AI PDF Carousel & accompanying post caption.',
+        });
       } else if (formatMode === 'GRAPHIC') {
         const res = await api.generateGraphicCard({
           brandId: selectedBrandId,
@@ -263,10 +308,18 @@ function StudioInner() {
           topic: topic || undefined,
           language,
           socialAccountId: primaryAccountId || undefined,
+          agentic: useAgenticFunnel,
+          async: useAgenticFunnel,
         });
         loadPostIntoEditor(res.item);
-        setBanner({ type: 'success', text: 'Generated Branded Graphic Card PNG & accompanying caption.' });
+        setBanner({
+          type: 'success',
+          text: res.generating
+            ? 'Manager launched multi-agent Graphic Card pipeline (Scout -> Concept -> Art Director -> Custom SVG)...'
+            : 'Generated Branded Graphic Card PNG & accompanying caption.',
+        });
       } else if (formatMode === 'VIDEO') {
+        const selectedEngine = useAgenticFunnel && videoEngine === 'STORY_EXPLAINER' ? 'AUTO_AGENTIC' : videoEngine;
         const res = await api.generateVideo({
           brandId: selectedBrandId,
           pillar: pillar || undefined,
@@ -276,23 +329,25 @@ function StudioInner() {
           language,
           socialAccountId: primaryAccountId || undefined,
           enableTts,
-          renderEngine: videoEngine,
+          renderEngine: selectedEngine,
           async: true,
         });
         loadPostIntoEditor(res.item);
         setBanner({
           type: 'success',
-          text: res.rendering
-            ? res.renderEngine === 'STORY_EXPLAINER_GH_ACTIONS'
-              ? 'Storyboard ready! Rendering Editorial Storyteller Video (Analogy Hook + Diagrams + VS Split + Highlighter Proof) via GitHub Actions (~1–3 min)...'
-              : res.renderEngine === 'CARTOON_3D_GH_ACTIONS'
-                ? 'Storyboard ready! Rendering Cartoon 3D Diorama (Three.js 3D world + paper-cutout characters) via GitHub Actions (~1–3 min)...'
-                : res.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-                  ? 'Storyboard ready! Rendering Bang Motion GSAP Video via GitHub Actions (~1–3 min depending on length)...'
-                  : res.renderEngine === 'REMOTION_GH_ACTIONS'
-                    ? 'Storyboard ready! Rendering studio-grade Remotion Video via GitHub Actions (~1–3 min depending on length)...'
-                    : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
-            : 'Generated 100% Free AI Video (MP4 + voiceover) and accompanying caption.',
+          text: res.generating
+            ? 'Manager launched multi-agent Video pipeline (Scout -> Analogy -> Script -> Art Director -> Custom SVG -> HD Render)...'
+            : res.rendering
+              ? res.renderEngine === 'STORY_EXPLAINER_GH_ACTIONS'
+                ? 'Storyboard ready! Rendering Editorial Storyteller Video (Analogy Hook + Diagrams + VS Split + Highlighter Proof) via GitHub Actions (~1–3 min)...'
+                : res.renderEngine === 'CARTOON_3D_GH_ACTIONS'
+                  ? 'Storyboard ready! Rendering Cartoon 3D Diorama (Three.js 3D world + paper-cutout characters) via GitHub Actions (~1–3 min)...'
+                  : res.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+                    ? 'Storyboard ready! Rendering Bang Motion GSAP Video via GitHub Actions (~1–3 min depending on length)...'
+                    : res.renderEngine === 'REMOTION_GH_ACTIONS'
+                      ? 'Storyboard ready! Rendering studio-grade Remotion Video via GitHub Actions (~1–3 min depending on length)...'
+                      : 'AI storyboard ready! Rendering kinetic MP4 + voiceover in background...'
+              : 'Generated 100% Free AI Video (MP4 + voiceover) and accompanying caption.',
         });
       } else {
         const res = await api.generateContent({
@@ -302,12 +357,43 @@ function StudioInner() {
           ideaId: ideaId || undefined,
           language,
           socialAccountId: primaryAccountId || undefined,
+          agentic: useAgenticFunnel,
+          async: useAgenticFunnel,
         });
         loadPostIntoEditor(res.item);
         setIdeaId('');
-        setBanner({ type: 'success', text: 'Generated fresh AI draft and saved to workspace.' });
+        setBanner({
+          type: 'success',
+          text: res.generating
+            ? 'Manager launched multi-agent Text pipeline (Scout -> Analogy -> Copywriter -> QA Critic)...'
+            : 'Generated fresh AI draft and saved to workspace.',
+        });
       }
       await loadStudio();
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function handleRerunAgentStep(stepId, instruction = '') {
+    if (!activePost?.id) return;
+    setBusy(`rerun:${stepId}`);
+    setBanner({ type: '', text: '' });
+    try {
+      const res = await api.rerunAgentStep(activePost.id, {
+        stepId,
+        instruction,
+        async: true,
+      });
+      if (res?.item) {
+        loadPostIntoEditor(res.item);
+      }
+      setBanner({
+        type: 'success',
+        text: `Re-running pipeline cleanly from step "${stepId}"...`,
+      });
     } catch (err) {
       setBanner({ type: 'error', text: err.message });
     } finally {
@@ -791,6 +877,7 @@ function StudioInner() {
                         onChange={(e) => setVideoEngine(e.target.value)}
                         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                       >
+                        <option value="AUTO_AGENTIC">Auto (Agentic Director — Unique Every Video)</option>
                         <option value="STORY_EXPLAINER">Editorial Storyteller (Analogy + Diagrams + VS)</option>
                         <option value="REMOTION">Remotion (Karaoke Reel)</option>
                         <option value="BANG_MOTION">Bang Motion (Cinematic GSAP)</option>
@@ -854,6 +941,18 @@ function StudioInner() {
                   </div>
                 )}
               </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={useAgenticFunnel}
+                  onChange={(e) => setUseAgenticFunnel(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#0a66c2]"
+                />
+                <span>
+                  <strong>Multi-Agent Director Funnel</strong> (Anti-Repeat Manager + Custom Visuals + QA Critic across all formats)
+                </span>
+              </label>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -901,6 +1000,14 @@ function StudioInner() {
               </button>
             </div>
           </div>
+
+          {activePost?.agentTrace && (
+            <AgentPipelinePanel
+              agentTrace={activePost.agentTrace}
+              onRerunStep={handleRerunAgentStep}
+              busy={busy}
+            />
+          )}
 
           {asset && (
             <div className="rounded-xl border border-blue-200 bg-white p-5">
@@ -1035,6 +1142,16 @@ function StudioInner() {
                     </div>
                   )}
                 </div>
+              ) : asset.slideData?.generating || !asset.sizeBytes ? (
+                <div className="flex flex-col items-center justify-center rounded-lg border border-blue-200 bg-slate-50 px-6 py-10 text-center">
+                  <div className="mb-2 h-6 w-6 animate-spin rounded-full border-2 border-[#0a66c2] border-t-transparent" />
+                  <p className="text-xs font-semibold text-slate-800">
+                    Agents designing your custom themed {asset.assetType === 'CAROUSEL_PDF' ? 'PDF Carousel' : 'Graphic Card'}...
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Watch each agent complete in the live pipeline panel above. Elapsed: {renderElapsedSec}s
+                  </p>
+                </div>
               ) : asset.assetType === 'CAROUSEL_PDF' && asset.slideData?.slides ? (
                 <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                   <div className="rounded-lg bg-[#0F172A] p-3 text-white">
@@ -1085,6 +1202,18 @@ function StudioInner() {
                 )}
                 {activePost && <StatusBadge status={activePost.status} />}
               </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={useAgenticFunnel}
+                  onChange={(e) => setUseAgenticFunnel(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#0a66c2]"
+                />
+                <span>
+                  <strong>Multi-Agent Director Funnel</strong> (Anti-Repeat Manager + Custom Visuals + QA Critic across all formats)
+                </span>
+              </label>
             </div>
 
             <input

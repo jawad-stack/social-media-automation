@@ -1,10 +1,14 @@
 import PDFDocument from 'pdfkit';
 import { Resvg } from '@resvg/resvg-js';
+import { normalizeSvgForInlineEmbed } from '../agent-pipeline/svgSanitizer.js';
 
 /**
- * Editorial dark palette matching the user's reference visual style.
+ * Editorial palette with optional ArtDirector theme override.
  */
-function getPalette(brandType) {
+function getPalette(brandType, customTheme = null) {
+  if (customTheme?.pdfPalette) {
+    return customTheme.pdfPalette;
+  }
   return {
     bg: '#0A0E17',
     surface: '#111827',
@@ -187,10 +191,11 @@ export function renderCarouselPdfBuffer({
   brandName,
   authorSubtitle = 'Senior Full-Stack & AI Engineer',
   brandType = 'PERSONAL',
+  theme = null,
   slides = [],
 }) {
   return new Promise((resolve, reject) => {
-    const palette = getPalette(brandType);
+    const palette = getPalette(brandType, theme);
     const displayAuthor = brandType === 'COMPANY' ? brandName : authorSubtitle.includes('|') ? brandName : brandName;
     const displayRole =
       brandType === 'COMPANY'
@@ -341,12 +346,19 @@ export function renderGraphicCardPngBuffer({
   brandName,
   authorSubtitle = 'Senior Full-Stack & AI Engineer',
   brandType = 'PERSONAL',
+  theme = null,
+  customSvg = '',
 }) {
-  const palette = getPalette(brandType);
+  const palette = getPalette(brandType, theme);
   const displayRole =
     brandType === 'COMPANY'
       ? 'Technology & Business Automation'
       : authorSubtitle || 'Senior Full-Stack & AI Engineer';
+
+  const embeddedCustomSvg = customSvg
+    ? normalizeSvgForInlineEmbed(customSvg, { x: 642, y: 486, width: 462, height: 420 })
+    : '';
+  const hasCustomVisual = Boolean(embeddedCustomSvg);
 
   const headlineLines = tokenizeHighlightedLines(card.headline, card.highlightPhrase || '', 23, 3);
   const headlineLineHeight = 76;
@@ -375,28 +387,37 @@ export function renderGraphicCardPngBuffer({
     )
     .join('\n');
 
-  const bulletsStartY = Math.max(subtextStartY + subtextLines.length * 40 + 40, 520);
+  const bulletsStartY = Math.max(subtextStartY + subtextLines.length * 40 + 40, 500);
   const bullets = (card.bullets || []).slice(0, 3);
+  const cardWidth = hasCustomVisual ? 520 : 1008;
+  const wrapWidth = hasCustomVisual ? 25 : 48;
   const bulletsSvg = bullets
     .map((bullet, idx) => {
       const y = bulletsStartY + idx * 116;
-      const lines = wrapTextLines(bullet, 48, 2);
+      const lines = wrapTextLines(bullet, wrapWidth, 2);
       const textEls = lines
         .map(
           (l, lineIdx) =>
-            `<text x="150" y="${y + 40 + lineIdx * 32}" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="26" font-weight="500">${escapeXml(l)}</text>`
+            `<text x="150" y="${y + 40 + lineIdx * 32}" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="${hasCustomVisual ? 22 : 26}" font-weight="500">${escapeXml(l)}</text>`
         )
         .join('\n');
 
       return `
-        <rect x="96" y="${y}" width="1008" height="96" rx="14" fill="${palette.surface}" stroke="${palette.divider}" stroke-width="2" />
+        <rect x="96" y="${y}" width="${cardWidth}" height="96" rx="14" fill="${palette.surface}" stroke="${palette.divider}" stroke-width="2" />
         <circle cx="126" cy="${y + 48}" r="8" fill="${palette.emerald}" />
         ${textEls}
       `;
     })
     .join('\n');
 
-  const pillY = Math.min(bulletsStartY + bullets.length * 116 + 18, 956);
+  const customVisualStage = hasCustomVisual
+    ? `
+      <rect x="634" y="476" width="478" height="440" rx="22" fill="${palette.surface}" stroke="${palette.cyan}" stroke-width="2.5" />
+      ${embeddedCustomSvg}
+    `
+    : '';
+
+  const pillY = hasCustomVisual ? 948 : Math.min(bulletsStartY + bullets.length * 116 + 18, 956);
   const badgeLabel = sanitizePdfText(card.ctaBadge || 'KEY TAKEAWAYS').toUpperCase();
   const badgeWidth = Math.min(Math.max(badgeLabel.length * 16 + 64, 240), 460);
 
@@ -411,6 +432,7 @@ export function renderGraphicCardPngBuffer({
       ${headlineSvg}
       ${subtextSvg}
       ${bulletsSvg}
+      ${customVisualStage}
 
       <rect x="96" y="${pillY}" width="${badgeWidth}" height="56" rx="10" fill="${palette.emerald}" />
       <text x="${96 + badgeWidth / 2}" y="${pillY + 36}" text-anchor="middle" fill="${palette.emeraldText}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="1.5">${escapeXml(
@@ -451,7 +473,7 @@ export function renderCarouselSlidePngBuffer({
   authorSubtitle = 'Senior Full-Stack & AI Engineer',
   brandType = 'PERSONAL',
 }) {
-  const palette = getPalette(brandType);
+  const palette = getPalette(brandType, slideData?.theme || null);
   const displayRole =
     brandType === 'COMPANY'
       ? 'Technology & Business Automation'
@@ -541,15 +563,25 @@ export function renderCarouselSlidePngBuffer({
       .join('\n');
 
     const takeawayLines = wrapTextLines(slide?.takeaway || '', 44, 3);
+    const hasCustomDiagram =
+      slideIndex === 1 &&
+      Boolean(slideData?.diagramSvg) &&
+      normalizeSvgForInlineEmbed(slideData.diagramSvg, { x: 108, y: 615, width: 864, height: 245 });
+    const diagramBoxSvg = hasCustomDiagram
+      ? `
+        <rect x="88" y="602" width="904" height="266" rx="18" fill="${palette.surface}" stroke="${palette.cyan}" stroke-width="2" />
+        ${normalizeSvgForInlineEmbed(slideData.diagramSvg, { x: 108, y: 614, width: 864, height: 242 })}
+      `
+      : '';
     const takeawaySvg = slide?.takeaway
       ? `
-        <rect x="88" y="880" width="904" height="190" rx="16" fill="${palette.surface}" />
-        <rect x="88" y="880" width="8" height="190" fill="${palette.emerald}" />
-        <text x="124" y="924" fill="${palette.emerald}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="2">KEY TAKEAWAY</text>
+        <rect x="88" y="886" width="904" height="190" rx="16" fill="${palette.surface}" />
+        <rect x="88" y="886" width="8" height="190" fill="${palette.emerald}" />
+        <text x="124" y="930" fill="${palette.emerald}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="2">KEY TAKEAWAY</text>
         ${takeawayLines
           .map(
             (line, idx) =>
-              `<text x="124" y="${968 + idx * 38}" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="27" font-weight="700">${escapeXml(line)}</text>`
+              `<text x="124" y="${974 + idx * 38}" fill="${palette.textPrimary}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="27" font-weight="700">${escapeXml(line)}</text>`
           )
           .join('\n')}
       `
@@ -561,6 +593,7 @@ export function renderCarouselSlidePngBuffer({
       )}</text>
       ${headlineSvg}
       ${bodySvg}
+      ${diagramBoxSvg}
       ${takeawaySvg}
     `;
   }

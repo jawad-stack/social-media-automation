@@ -778,6 +778,7 @@ function AccountsInner() {
                                 }
                                 className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
                               >
+                                <option value="AUTO_AGENTIC">Auto (Agentic Director — Unique Every Video)</option>
                                 <option value="STORY_EXPLAINER">Editorial Storyteller (150s)</option>
                                 <option value="BANG_MOTION">Bang Motion (150s)</option>
                                 <option value="CARTOON_3D">Cartoon 3D Diorama</option>

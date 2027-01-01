@@ -37,7 +37,16 @@ async function main() {
   let browser = null;
 
   try {
+    const illustrations = Array.isArray(script.agentIllustrations) ? script.agentIllustrations : [];
+    const illBySlot = new Map(illustrations.map((i) => [i.slotKey, i.svgMarkup]));
+
     const rawSegments = buildSegmentsFromPayload(payload).map((seg, idx) => {
+      if (idx === 0) {
+        return {
+          ...seg,
+          customSvg: illBySlot.get('hook') || '',
+        };
+      }
       if (idx > 0 && idx <= (script.scenes || []).length) {
         const rawScene = script.scenes[idx - 1];
         return {
@@ -48,6 +57,7 @@ async function main() {
           storyMode: rawScene?.storyMode || seg.storyMode,
           requestLabel: rawScene?.requestLabel || '',
           responseLabel: rawScene?.responseLabel || '',
+          customSvg: illBySlot.get(`scene-${idx - 1}`) || '',
         };
       }
       return seg;
@@ -121,6 +131,7 @@ async function main() {
       proofUrl: script.proofUrl,
       proofExcerpt: script.proofExcerpt,
       proofHighlight: script.proofHighlight,
+      themeTokens: script.themeTokens || null,
       totalDurationSec,
       aspectRatio,
       gsapSource,

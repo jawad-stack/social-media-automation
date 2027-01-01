@@ -241,6 +241,7 @@ model Content {
   aiGenerated     Boolean         @default(false)
   aiModel         String?
   aiReasoning     String?
+  agentTrace      Json?
   contentHash     String?
   scheduledAt     DateTime?
   publishedAt     DateTime?

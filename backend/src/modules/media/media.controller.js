@@ -42,7 +42,7 @@ function sendBinaryWithRange(req, res, { buffer, mimeType, fileName, disposition
 export async function handleGenerateVideo(req, res, next) {
   try {
     const result = await generateShortVideoPost(req.user.id, req.body);
-    res.status(result?.rendering ? 202 : 201).json({ success: true, data: result });
+    res.status(result?.rendering || result?.generating ? 202 : 201).json({ success: true, data: result });
   } catch (error) {
     next(error);
   }
@@ -51,7 +51,7 @@ export async function handleGenerateVideo(req, res, next) {
 export async function handleGenerateCarousel(req, res, next) {
   try {
     const result = await generateCarouselPost(req.user.id, req.body);
-    res.status(201).json({ success: true, data: result });
+    res.status(result?.generating ? 202 : 201).json({ success: true, data: result });
   } catch (error) {
     next(error);
   }
@@ -60,7 +60,7 @@ export async function handleGenerateCarousel(req, res, next) {
 export async function handleGenerateGraphicCard(req, res, next) {
   try {
     const result = await generateGraphicCardPost(req.user.id, req.body);
-    res.status(201).json({ success: true, data: result });
+    res.status(result?.generating ? 202 : 201).json({ success: true, data: result });
   } catch (error) {
     next(error);
   }

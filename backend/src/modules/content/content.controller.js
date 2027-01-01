@@ -1,4 +1,8 @@
 import {
+  rerunContentAgentStep,
+  startAgenticGeneration,
+} from '../agent-pipeline/agentPipeline.service.js';
+import {
   createManualDraft,
   formatCopyReadyPost,
   generateAndSaveDraft,
@@ -37,12 +41,40 @@ export async function handleGetContent(req, res, next) {
 
 export async function handleGenerateContent(req, res, next) {
   try {
+    if (req.body?.agentic) {
+      const result = await startAgenticGeneration(req.user.id, {
+        format: 'TEXT',
+        ...req.body,
+      });
+      return res.status(result?.generating ? 202 : 201).json({
+        success: true,
+        data: {
+          ...result,
+          copyReadyText: formatCopyReadyPost(result.item),
+        },
+      });
+    }
     const item = await generateAndSaveDraft(req.user.id, req.body);
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       data: {
         item,
         copyReadyText: formatCopyReadyPost(item),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleRerunAgentStep(req, res, next) {
+  try {
+    const result = await rerunContentAgentStep(req.user.id, req.params.id, req.body);
+    res.status(result?.generating ? 202 : 200).json({
+      success: true,
+      data: {
+        ...result,
+        copyReadyText: result?.item ? formatCopyReadyPost(result.item) : '',
       },
     });
   } catch (error) {

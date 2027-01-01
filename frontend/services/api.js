@@ -76,6 +76,8 @@ export const api = {
     apiRequest(`/content/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   regenerateContent: (id, body) =>
     apiRequest(`/content/${id}/regenerate`, { method: 'POST', body: JSON.stringify(body) }),
+  rerunAgentStep: (id, body) =>
+    apiRequest(`/content/${id}/rerun-agent-step`, { method: 'POST', body: JSON.stringify(body) }),
   manualQueue: () => apiRequest('/content/manual-queue'),
   markPublished: (id, body = {}) =>
     apiRequest(`/content/${id}/mark-published`, { method: 'POST', body: JSON.stringify(body) }),

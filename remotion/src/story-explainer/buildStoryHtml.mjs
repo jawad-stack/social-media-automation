@@ -32,6 +32,7 @@ export function buildStoryExplainerHtml({
   proofUrl = 'architecture.dev • 2026',
   proofExcerpt = 'Modern resilient apps distribute state and work across independent nodes so a single failure never stops every user.',
   proofHighlight = 'so a single failure never stops every user.',
+  themeTokens = null,
   totalDurationSec = 45,
   aspectRatio = '9:16',
   gsapSource = '',
@@ -56,8 +57,23 @@ export function buildStoryExplainerHtml({
     'INTERACTIVE_CTA',
   ];
 
+  const activeTheme = themeTokens && typeof themeTokens === 'object' ? {
+    bg: themeTokens.bg || '#0D1117',
+    surface: themeTokens.surface || '#111827',
+    surfaceAlt: themeTokens.surfaceAlt || '#0F172A',
+    gridLine: themeTokens.gridLine || 'rgba(56, 189, 248, 0.08)',
+    textPrimary: themeTokens.textPrimary || '#F8FAFC',
+    textSecondary: themeTokens.textSecondary || '#94A3B8',
+    accent: themeTokens.accent || '#38BDF8',
+    accentSecondary: themeTokens.accentSecondary || '#10B981',
+    accentText: themeTokens.accentText || '#FFFFFF',
+    highlight: themeTokens.highlight || '#FACC15',
+    isDark: Boolean(themeTokens.isDark),
+  } : null;
+
   const normalizedSegments = segments.map((seg, idx) => {
-    let mode = seg.storyMode;
+    const hasCustomSvg = Boolean(seg.customSvg && String(seg.customSvg).includes('<svg'));
+    let mode = hasCustomSvg ? 'CUSTOM_SVG_STAGE' : seg.storyMode;
     if (!mode) {
       if (seg.type === 'hook' || idx === 0) mode = 'ANALOGY_LOCK';
       else if (seg.type === 'outro' || idx === segments.length - 1) mode = 'INTERACTIVE_CTA';
@@ -74,6 +90,7 @@ export function buildStoryExplainerHtml({
       index: idx,
       type: seg.type || (idx === 0 ? 'hook' : idx === segments.length - 1 ? 'outro' : 'scene'),
       mode,
+      customSvg: hasCustomSvg ? String(seg.customSvg) : '',
       eyebrow: seg.eyebrow || (idx === 0 ? eyebrow : `0${idx}`),
       headline: seg.headline || videoTitle || 'One Point of Failure',
       highlight: seg.highlight || (idx === 0 ? highlightPhrase : ''),
@@ -96,6 +113,7 @@ export function buildStoryExplainerHtml({
     brandName,
     brandSubtitle: brandSubtitle || (brandType === 'COMPANY' ? 'Tech & AI' : 'Software & AI'),
     handleText,
+    themeTokens: activeTheme,
     engagementQuestion: engagementQuestion || outroCta || 'Which option wins? Comment A or B!',
     vsTopLabel: vsTopLabel || 'CENTRALISED',
     vsTopPros: Array.isArray(vsTopPros) && vsTopPros.length ? vsTopPros.slice(0, 2) : ['FAST', 'EASY'],
@@ -401,6 +419,80 @@ html, body {
     el.id = 'sc-' + idx;
     const dur = seg.duration;
     const t0 = seg.start;
+
+    if (seg.mode === 'CUSTOM_SVG_STAGE' && seg.customSvg) {
+      const th = DATA.themeTokens || {
+        bg: idx === 0 ? '#FBF7EE' : '#0D1117',
+        surface: idx === 0 ? '#FFFFFF' : '#111827',
+        gridLine: idx === 0 ? 'rgba(168,152,128,0.16)' : 'rgba(56,189,248,0.08)',
+        textPrimary: idx === 0 ? '#1E1B18' : '#F8FAFC',
+        textSecondary: idx === 0 ? '#475569' : '#94A3B8',
+        accent: idx === 0 ? '#E11D48' : '#38BDF8',
+        accentSecondary: '#10B981',
+        highlight: '#FACC15',
+      };
+      el.style.backgroundColor = th.bg;
+      el.style.backgroundImage =
+        'linear-gradient(to right, ' + th.gridLine + ' 1px, transparent 1px),' +
+        'linear-gradient(to bottom, ' + th.gridLine + ' 1px, transparent 1px)';
+      el.style.backgroundSize = '32px 32px';
+
+      el.innerHTML =
+        '<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:' + (L ? '28px 54px 96px' : '76px 36px 276px') + ';">' +
+          '<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px;">' +
+            '<div style="font-family:monospace;font-size:15px;font-weight:900;letter-spacing:0.12em;color:' + th.accent + ';">' + esc(seg.eyebrow) + '</div>' +
+            '<div class="cs-head ed-head" style="color:' + th.textPrimary + ';font-size:' + (L ? 38 : 44) + 'px;">' +
+              highlightHeadline(seg.headline, seg.highlight, 'hl-custom') +
+            '</div>' +
+            (seg.subtext
+              ? '<div style="display:inline-block;padding:6px 14px;border-radius:8px;background:' + th.surface + ';border:1.5px solid ' + th.accent + ';color:' + th.textPrimary + ';font-size:15px;font-weight:700;">' + esc(seg.subtext) + '</div>'
+              : '') +
+          '</div>' +
+          '<div class="cs-svg-wrap" style="flex:1;display:flex;align-items:center;justify-content:center;padding:8px 0;">' +
+            '<div style="width:100%;max-width:' + (L ? 680 : 620) + 'px;max-height:' + (L ? 360 : 520) + 'px;">' +
+              seg.customSvg +
+            '</div>' +
+          '</div>' +
+          (seg.stat
+            ? '<div style="display:flex;justify-content:center;">' +
+                '<div class="cs-stat stamp-pill" style="background:' + th.highlight + ';color:#111827;font-size:' + (L ? 17 : 19) + 'px;">' + esc(seg.stat) + '</div>' +
+              '</div>'
+            : '') +
+        '</div>';
+
+      const hlEl = el.querySelector('.hl-custom');
+      if (hlEl) hlEl.style.color = th.accent;
+      const svgRoot = el.querySelector('.cs-svg-wrap svg');
+      if (svgRoot) {
+        svgRoot.style.width = '100%';
+        svgRoot.style.height = 'auto';
+        svgRoot.style.maxHeight = L ? '350px' : '500px';
+      }
+
+      host.appendChild(el);
+      masterTl.set(el, { opacity: 1 }, t0);
+      masterTl.fromTo(el.querySelector('.cs-head'), { y: -22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, ease: 'back.out(1.6)' }, t0);
+      const animIns = el.querySelectorAll('.anim-in');
+      if (animIns.length) {
+        masterTl.fromTo(animIns, { y: 20, scale: 0.88, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.42, stagger: 0.14, ease: 'back.out(1.7)' }, t0 + 0.15);
+      } else {
+        masterTl.fromTo(el.querySelector('.cs-svg-wrap'), { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.45, ease: 'power3.out' }, t0 + 0.12);
+      }
+      const animFlows = el.querySelectorAll('.anim-flow');
+      if (animFlows.length) {
+        masterTl.fromTo(animFlows, { x: -12, opacity: 0 }, { x: 0, opacity: 1, duration: 0.48, stagger: 0.18, ease: 'power2.out' }, t0 + 0.38);
+      }
+      const animPulses = el.querySelectorAll('.anim-pulse');
+      if (animPulses.length) {
+        masterTl.fromTo(animPulses, { scale: 0.92 }, { scale: 1.05, duration: 0.55, yoyo: true, repeat: 1, ease: 'sine.inOut', transformOrigin: 'center center' }, t0 + 0.65);
+      }
+      const statEl = el.querySelector('.cs-stat');
+      if (statEl) {
+        masterTl.fromTo(statEl, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(2)' }, t0 + Math.min(1.6, dur * 0.48));
+      }
+      masterTl.set(el, { opacity: 0 }, t0 + dur);
+      return;
+    }
 
     if (seg.mode === 'ANALOGY_LOCK' || seg.mode === 'ANALOGY_DISTRIBUTE') {
       const isDist = seg.mode === 'ANALOGY_DISTRIBUTE';

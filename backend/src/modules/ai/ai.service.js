@@ -443,7 +443,7 @@ function clipStr(val, maxLen, fallback = '') {
   return s.length > maxLen ? s.slice(0, maxLen).trim() : s;
 }
 
-function sanitizeRawVideoPayload(raw = {}) {
+export function sanitizeRawVideoPayload(raw = {}) {
   const rawScenes = Array.isArray(raw.scenes) ? raw.scenes.slice(0, 20) : [];
   const rawBody = String(raw.body || '').trim();
   const rawHook = clipStr(raw.hook, 320, 'Real-world engineering breakdown.');

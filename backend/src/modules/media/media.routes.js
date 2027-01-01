@@ -15,19 +15,23 @@ import {
 
 const carouselSchema = z.object({
   brandId: z.string().min(1),
-  pillar: z.string().max(120).optional(),
-  topic: z.string().max(240).optional(),
+  pillar: z.string().max(180).optional(),
+  topic: z.string().max(600).optional(),
   slideCount: z.coerce.number().int().min(3).max(8).default(5),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
+  agentic: z.boolean().optional().default(false),
+  async: z.boolean().optional().default(false),
 });
 
 const graphicSchema = z.object({
   brandId: z.string().min(1),
-  pillar: z.string().max(120).optional(),
-  topic: z.string().max(240).optional(),
+  pillar: z.string().max(180).optional(),
+  topic: z.string().max(600).optional(),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
+  agentic: z.boolean().optional().default(false),
+  async: z.boolean().optional().default(false),
 });
 
 const videoSchema = z.object({
@@ -41,7 +45,7 @@ const videoSchema = z.object({
   socialAccountId: z.string().optional(),
   enableTts: z.boolean().optional().default(true),
   renderEngine: z
-    .enum(['STORY_EXPLAINER', 'REMOTION', 'BANG_MOTION', 'CARTOON_3D'])
+    .enum(['AUTO_AGENTIC', 'STORY_EXPLAINER', 'REMOTION', 'BANG_MOTION', 'CARTOON_3D'])
     .optional()
     .default('STORY_EXPLAINER'),
   async: z.boolean().optional().default(false),

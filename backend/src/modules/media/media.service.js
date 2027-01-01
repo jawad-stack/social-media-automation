@@ -44,9 +44,17 @@ function slugifyFileName(title, ext) {
  */
 export async function generateCarouselPost(
   userId,
-  { brandId, pillar, topic, slideCount = 5, language = 'EN', socialAccountId },
+  { brandId, pillar, topic, slideCount = 5, language = 'EN', socialAccountId, agentic = false, async: isAsync = false },
   deps = {}
 ) {
+  if (agentic) {
+    const { startAgenticGeneration } = await import('../agent-pipeline/agentPipeline.service.js');
+    return startAgenticGeneration(
+      userId,
+      { format: 'CAROUSEL', brandId, pillar, topic, slideCount, language, socialAccountId, async: isAsync },
+      deps
+    );
+  }
   const prisma = deps.prisma || getPrisma();
   const brand = await getBrandById(userId, brandId, prisma);
   let targetAccountId = brand.defaultAccountId;
@@ -142,9 +150,17 @@ export async function generateCarouselPost(
  */
 export async function generateGraphicCardPost(
   userId,
-  { brandId, pillar, topic, language = 'EN', socialAccountId, platformStyle = 'DEFAULT' },
+  { brandId, pillar, topic, language = 'EN', socialAccountId, platformStyle = 'DEFAULT', agentic = false, async: isAsync = false },
   deps = {}
 ) {
+  if (agentic) {
+    const { startAgenticGeneration } = await import('../agent-pipeline/agentPipeline.service.js');
+    return startAgenticGeneration(
+      userId,
+      { format: 'GRAPHIC', brandId, pillar, topic, language, socialAccountId, async: isAsync },
+      deps
+    );
+  }
   const prisma = deps.prisma || getPrisma();
   const brand = await getBrandById(userId, brandId, prisma);
   let targetAccountId = brand.defaultAccountId;
@@ -486,6 +502,26 @@ export async function generateShortVideoPost(
   },
   deps = {}
 ) {
+  if (renderEngine === 'AUTO_AGENTIC') {
+    const { startAgenticGeneration } = await import('../agent-pipeline/agentPipeline.service.js');
+    return startAgenticGeneration(
+      userId,
+      {
+        format: 'VIDEO',
+        brandId,
+        pillar,
+        topic,
+        targetDurationSec,
+        aspectRatio,
+        sceneCount,
+        language,
+        socialAccountId,
+        enableTts,
+        async: isAsync,
+      },
+      deps
+    );
+  }
   const prisma = deps.prisma || getPrisma();
   const brand = await getBrandById(userId, brandId, prisma);
   let targetAccountId = brand.defaultAccountId;
@@ -899,6 +935,9 @@ export async function getMediaAssetFile(userId, contentId, prisma = getPrisma())
     throw new NotFoundError('No media asset attached to this content', 'MEDIA_NOT_FOUND');
   }
 
+  if (asset.slideData?.generating || (asset.sizeBytes === 0 && asset.assetType !== 'SHORT_VIDEO_MP4')) {
+    throw new AppError('Asset is still generating via Agent Pipeline. Please wait a few seconds.', 409, 'ASSET_STILL_GENERATING');
+  }
   if (asset.slideData?.renderStatus === 'RENDERING' || (asset.sizeBytes === 0 && asset.assetType === 'SHORT_VIDEO_MP4')) {
     throw new AppError('Video is still rendering. Please wait a few seconds.', 409, 'VIDEO_STILL_RENDERING');
   }

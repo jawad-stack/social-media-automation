@@ -28,7 +28,7 @@ const scheduleConfigSchema = z
     longFormDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
     longFormTime: z.string().regex(timePattern).optional(),
     longFormDurationSec: z.number().int().min(90).max(300).optional(),
-    longFormRenderEngine: z.enum(['STORY_EXPLAINER', 'BANG_MOTION', 'CARTOON_3D', 'REMOTION']).optional(),
+    longFormRenderEngine: z.enum(['AUTO_AGENTIC', 'STORY_EXPLAINER', 'BANG_MOTION', 'CARTOON_3D', 'REMOTION']).optional(),
     shareLongFormToIgStory: z.boolean().optional(),
     shareLongFormToSocial: z.boolean().optional(),
     feedPostsPerWeek: z.number().int().min(4).max(7).optional(),

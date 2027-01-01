@@ -11,6 +11,7 @@ import {
   handleMarkPublished,
   handlePublishContentAnyPlatform,
   handleRegenerateContent,
+  handleRerunAgentStep,
   handleUpdateContent,
 } from './content.controller.js';
 
@@ -24,12 +25,28 @@ const listQuerySchema = z.object({
 
 const generateSchema = z.object({
   brandId: z.string().min(1),
-  pillar: z.string().max(120).optional(),
-  topic: z.string().max(240).optional(),
+  pillar: z.string().max(180).optional(),
+  topic: z.string().max(600).optional(),
   ideaId: z.string().optional(),
   language: z.enum(['EN', 'UR', 'BILINGUAL']).default('EN'),
   socialAccountId: z.string().optional(),
   targetPlatform: z.enum(['LINKEDIN', 'FACEBOOK', 'INSTAGRAM', 'TIKTOK', 'YOUTUBE']).optional(),
+  agentic: z.boolean().optional().default(false),
+  async: z.boolean().optional().default(false),
+});
+
+const rerunStepSchema = z.object({
+  stepId: z.enum([
+    'novelty_scout',
+    'story_concept',
+    'script_writer',
+    'art_director',
+    'custom_illustrator',
+    'voice_timing',
+    'qa_critic',
+  ]),
+  instruction: z.string().max(500).optional().default(''),
+  async: z.boolean().optional().default(true),
 });
 
 const createDraftSchema = z.object({
@@ -83,6 +100,7 @@ export function createContentRouter() {
   router.get('/:id', handleGetContent);
   router.patch('/:id', validate({ body: updateDraftSchema }), handleUpdateContent);
   router.post('/:id/regenerate', validate({ body: regenerateSchema }), handleRegenerateContent);
+  router.post('/:id/rerun-agent-step', validate({ body: rerunStepSchema }), handleRerunAgentStep);
   router.post('/:id/mark-published', validate({ body: markPublishedSchema }), handleMarkPublished);
   router.post('/:id/publish', validate({ body: publishSchema }), handlePublishContentAnyPlatform);
 

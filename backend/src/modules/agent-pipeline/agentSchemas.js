@@ -1,0 +1,116 @@
+/**
+ * Focused Gemini Structured Output JSON Schemas + Zod sanitizers for each Agent in the funnel.
+ */
+import { z } from 'zod';
+import { VISUAL_THEME_IDS } from './themes.js';
+
+export const NOVELTY_SCOUT_JSON_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    chosenAngle: { type: 'STRING', description: 'Fresh contrarian or practical insight not in recent posts' },
+    viewerPainPoint: { type: 'STRING', description: 'Specific real-world frustration the audience recognizes instantly' },
+    keyInsight: { type: 'STRING', description: 'Core technical or practical truth (no invented fake stats)' },
+    avoidedTropes: { type: 'ARRAY', items: { type: 'STRING' } },
+  },
+  required: ['chosenAngle', 'viewerPainPoint', 'keyInsight', 'avoidedTropes'],
+};
+
+export const STORY_CONCEPT_JSON_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    everydayMetaphor: {
+      type: 'STRING',
+      description: 'Concrete real-world physical scene (NEVER repeat banned analogies — e.g. kitchen tickets, toll plaza, airport runway, hotel keycards, postal sorting)',
+    },
+    metaphorProps: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+      description: '3 to 4 visual objects from this metaphor (e.g. ["Espresso machine", "Receipt printer", "Ticket rail"])',
+    },
+    openingTension: { type: 'STRING', description: 'What breaks or causes surprise in the first 2 seconds' },
+    binaryDebateQuestion: { type: 'STRING', description: 'Crisp A/B question for comments to drive discussion' },
+  },
+  required: ['everydayMetaphor', 'metaphorProps', 'openingTension', 'binaryDebateQuestion'],
+};
+
+export const ART_DIRECTOR_JSON_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    themeId: {
+      type: 'STRING',
+      description: `Choose ONE visual universe strictly avoiding banned recent themes: ${VISUAL_THEME_IDS.join(', ')}`,
+    },
+    visualRationale: { type: 'STRING', description: 'Why this visual world fits this topic mood' },
+    typographyVibe: { type: 'STRING', description: 'Headline energy (e.g. "Bold Ink Stamp", "Clean Geometric Technical", "Monospace Log Contrast")' },
+    sceneDirections: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          sceneIndex: { type: 'INTEGER' },
+          layoutStyle: {
+            type: 'STRING',
+            description:
+              'Visual composition: CUSTOM_SCENE (bespoke illustrated metaphor/system SVG), SPLIT_VS (top Old Way vs bottom New Way), PROOF_BROWSER (tilted article/doc quote with yellow marker), or INTERACTIVE_CTA (sunburst debate close)',
+          },
+          visualSubject: { type: 'STRING', description: 'Exact object/scene the Illustrator Agent must draw uniquely for this beat' },
+          animationStyle: { type: 'STRING', description: 'Entrance & motion rhythm (e.g. "pop-in queue packets + pulse bottleneck", "slam stamp + shake")' },
+        },
+        required: ['sceneIndex', 'layoutStyle', 'visualSubject', 'animationStyle'],
+      },
+    },
+  },
+  required: ['themeId', 'visualRationale', 'typographyVibe', 'sceneDirections'],
+};
+
+export const CUSTOM_SVG_ILLUSTRATOR_JSON_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    illustrations: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          slotKey: { type: 'STRING', description: 'Identifier matching the requested slot (e.g., "hook", "scene-0", "card-hero", "slide-2")' },
+          conceptTitle: { type: 'STRING', description: 'Short name of the custom artwork drawn' },
+          svgMarkup: {
+            type: 'STRING',
+            description:
+              'Complete valid <svg viewBox="0 0 640 420" xmlns="http://www.w3.org/2000/svg">...</svg> artwork drawn with crisp rects, circles, paths, lines, polygons, and short labels (<g class="anim-in"> / <g class="anim-pulse"> / <g class="anim-flow">). Use high contrast strokes and theme colors. NO <script>, NO <foreignObject>, NO external URLs.',
+          },
+        },
+        required: ['slotKey', 'conceptTitle', 'svgMarkup'],
+      },
+    },
+  },
+  required: ['illustrations'],
+};
+
+export const QA_CRITIC_JSON_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    passed: { type: 'BOOLEAN' },
+    diversityScore: { type: 'INTEGER', description: '1 to 10 rating for uniqueness vs recent posts' },
+    hallucinationRisk: { type: 'STRING', description: 'LOW, MEDIUM, or HIGH' },
+    routeBackTo: {
+      type: 'STRING',
+      description: 'If passed=false, exactly which agent to re-run: NONE, script_writer, art_director, or custom_illustrator',
+    },
+    critique: { type: 'STRING', description: 'Concise actionable audit summary' },
+  },
+  required: ['passed', 'diversityScore', 'hallucinationRisk', 'routeBackTo', 'critique'],
+};
+
+export const noveltyBriefSchema = z.object({
+  chosenAngle: z.string().trim().min(4).max(320),
+  viewerPainPoint: z.string().trim().min(4).max(320),
+  keyInsight: z.string().trim().min(4).max(360),
+  avoidedTropes: z.array(z.string().trim()).max(8).default([]),
+});
+
+export const storyConceptSchema = z.object({
+  everydayMetaphor: z.string().trim().min(4).max(260),
+  metaphorProps: z.array(z.string().trim()).min(1).max(6),
+  openingTension: z.string().trim().min(4).max(260),
+  binaryDebateQuestion: z.string().trim().min(4).max(160),
+});
