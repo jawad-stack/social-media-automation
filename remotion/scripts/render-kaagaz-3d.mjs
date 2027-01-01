@@ -147,8 +147,17 @@ async function main() {
       await runPy('make.py', ['tts', workDir]);
     }
 
-    // 3. Collision & visibility check
-    await runPy('make.py', ['check', workDir]);
+    // 3. Collision & visibility check (auto-repair any edge-case shot camera if needed)
+    try {
+      await runPy('make.py', ['check', workDir]);
+    } catch (checkErr) {
+      const text = `${checkErr.stdout || ''}\n${checkErr.stderr || ''}\n${checkErr.message || ''}`;
+      const badShots = [...new Set([...text.matchAll(/ERROR\s+shot\s+(\d+)/gi)].map((m) => m[1]))];
+      if (!badShots.length) throw checkErr;
+      console.warn(`Repairing Kaagaz camera framing for shots: ${badShots.join(', ')}`);
+      await runPy('kaagaz_story_builder.py', ['--work-dir', workDir, '--repair-shots', ...badShots]);
+      await runPy('make.py', ['check', workDir]);
+    }
 
     // 4. Mix audio (BGM + ambience + dialogue + SFX + loudnorm)
     await runPy('make.py', ['sound', workDir]);

@@ -106,43 +106,43 @@ CAPTION_COLORS = ['#8fd0ff', '#ffd45e', '#ffb3c9', '#b9f0a8', '#ffb27a']
 SET_LAYOUTS = {
     'ghar': {
         'o': {'light': 1, 'tv': 1, 'fan': 1},
-        'spots': [(-0.48, 0.25, 0), (0.42, 0.22, -22), (0.0, -0.42, 14), (-0.85, -0.35, 28)],
-        'wide_cam': {'eye': (0.0, 1.58, 1.95), 'at': (0.0, 1.25, 0.0), 'fov': 46},
+        'spots': [(-0.68, -0.22, 18), (0.0, -0.38, 0), (0.68, -0.22, -18), (-1.22, -0.05, 28)],
+        'wide_cam': {'eye': (0.0, 1.58, 1.75), 'at': (0.0, 1.25, -0.25), 'fov': 48},
     },
     'rasoi': {
         'o': {'light': 1, 'flame': 1, 'pot': 1},
-        'spots': [(-0.42, -0.10, 12), (0.38, 0.12, -20), (-0.05, 0.55, 0), (0.72, -0.32, -32)],
-        'wide_cam': {'eye': (-0.15, 1.58, 1.32), 'at': (0.05, 1.20, -0.45), 'fov': 48},
+        'spots': [(-0.62, -0.32, 18), (0.02, -0.45, 0), (0.66, -0.30, -18), (-1.12, -0.18, 26)],
+        'wide_cam': {'eye': (0.0, 1.56, 1.25), 'at': (0.0, 1.22, -0.38), 'fov': 50},
     },
     'lift': {
         'o': {'corridor': False, 'open': 0.18, 'power': 1, 'num': '3'},
-        'spots': [(-0.34, 0.12, 14), (0.34, -0.10, -18), (0.0, -0.46, 0), (-0.42, -0.42, 22)],
-        'wide_cam': {'eye': (0.0, 1.50, 0.62), 'at': (0.0, 1.26, -0.25), 'fov': 50},
+        'spots': [(-0.42, -0.22, 14), (0.42, -0.22, -14), (0.0, -0.46, 0), (-0.52, -0.50, 22)],
+        'wide_cam': {'eye': (0.0, 1.52, 0.72), 'at': (0.0, 1.26, -0.28), 'fov': 54},
     },
     'gali': {
         'o': {'tod': 'raat', 'open_shop': 2},
-        'spots': [(-0.46, 0.15, 14), (0.44, -0.10, -18), (-0.15, -0.75, 8), (0.62, -0.82, -24)],
-        'wide_cam': {'eye': (0.0, 1.55, 2.45), 'at': (0.0, 1.25, -0.30), 'fov': 42},
+        'spots': [(-0.68, -0.20, 18), (0.02, -0.36, 0), (0.68, -0.20, -18), (-1.18, -0.06, 26)],
+        'wide_cam': {'eye': (0.0, 1.55, 2.25), 'at': (0.0, 1.25, -0.28), 'fov': 46},
     },
     'highway': {
         'o': {'tod': 'raat', 'km': '42'},
-        'spots': [(-0.45, 0.10, 16), (0.45, -0.15, -18), (0.05, -0.85, 6), (-0.95, -0.60, 26)],
-        'wide_cam': {'eye': (0.15, 1.55, 2.55), 'at': (0.0, 1.25, -0.20), 'fov': 42},
+        'spots': [(-0.70, -0.20, 18), (0.04, -0.36, 0), (0.72, -0.20, -18), (-1.22, -0.06, 26)],
+        'wide_cam': {'eye': (0.05, 1.55, 2.35), 'at': (0.0, 1.25, -0.28), 'fov': 46},
     },
     'atm': {
         'o': {'light': 1, 'open': 0.25},
-        'spots': [(-0.38, 0.10, 18), (0.40, -0.12, -22), (-0.05, -0.58, 0), (0.58, 0.45, -28)],
-        'wide_cam': {'eye': (0.0, 1.52, 1.05), 'at': (0.0, 1.25, -0.35), 'fov': 48},
+        'spots': [(-0.52, -0.22, 16), (0.02, -0.40, 0), (0.56, -0.22, -16), (-0.86, -0.10, 24)],
+        'wide_cam': {'eye': (0.0, 1.54, 1.05), 'at': (0.0, 1.24, -0.32), 'fov': 52},
     },
     'platform': {
         'o': {'tod': 'raat', 'train': 1, 'station': 'JUNCTION'},
-        'spots': [(1.15, 0.15, -12), (1.85, -0.22, -26), (1.42, -0.85, -4), (2.25, 0.35, -35)],
-        'wide_cam': {'eye': (1.55, 1.58, 2.60), 'at': (1.45, 1.25, -0.25), 'fov': 42},
+        'spots': [(1.02, -0.20, 14), (1.60, -0.36, 0), (2.18, -0.20, -14), (0.58, -0.06, 24)],
+        'wide_cam': {'eye': (1.60, 1.58, 2.40), 'at': (1.60, 1.25, -0.28), 'fov': 46},
     },
     'chhat': {
         'o': {'tod': 'raat'},
-        'spots': [(-0.50, 0.20, 12), (0.45, -0.10, -18), (0.0, -0.65, 0), (-0.95, -0.45, 24)],
-        'wide_cam': {'eye': (0.0, 1.60, 2.65), 'at': (0.0, 1.26, -0.10), 'fov': 42},
+        'spots': [(-0.68, -0.20, 18), (0.02, -0.36, 0), (0.68, -0.20, -18), (-1.18, -0.06, 26)],
+        'wide_cam': {'eye': (0.0, 1.60, 2.40), 'at': (0.0, 1.26, -0.25), 'fov': 46},
     },
 }
 
@@ -285,23 +285,33 @@ def build_workspace(story_spec: dict, work_dir: str, ratio: str = '9:16', seed: 
             ox, oz, oface = spots[oidx % len(spots)]
             chars_dict[oname] = {
                 'pos': (ox, oz),
-                'face': speaker,
+                'face': oface,
                 'act': 'fear' if ln['mood'] in ('shock', 'fear') else 'stand',
                 'mood': 'worry' if ln['mood'] in ('angry', 'fear', 'shock') else 'normal',
                 'look': speaker,
             }
 
         t_anchor = 0 if idx == 0 else f"L{ln['id']}"
-        cam = {
-            'on': speaker if (idx % 4 != 3 or len(other_names) == 0) else [speaker, other_names[0]],
-            'size': 'ms' if idx % 4 == 3 else ln['cam_size'],
-            'angle': angles[idx % len(angles)],
-            'fov': 36 if ln['cam_size'] in ('cu', 'mcu') else 40,
-            'hand': 0.55 if ln['mood'] in ('fear', 'shock', 'angry') else 0.30,
-        }
-        mv = moves[idx % len(moves)]
-        if mv:
-            cam['move'] = mv
+        wc = layout['wide_cam']
+        if idx % 4 == 3:
+            cam = {
+                'eye': wc['eye'],
+                'at': wc['at'],
+                'fov': wc['fov'],
+                'hand': 0.30,
+                'move': 'in',
+            }
+        else:
+            cam = {
+                'on': speaker,
+                'size': ln['cam_size'],
+                'angle': angles[idx % len(angles)],
+                'fov': 40 if ln['cam_size'] in ('cu', 'mcu') else 44,
+                'hand': 0.55 if ln['mood'] in ('fear', 'shock', 'angry') else 0.30,
+            }
+            mv = moves[idx % len(moves)]
+            if mv:
+                cam['move'] = mv
         if idx == 0:
             cam['shake'] = [0.08]
 
@@ -384,11 +394,46 @@ def build_workspace(story_spec: dict, work_dir: str, ratio: str = '9:16', seed: 
         f.write(story_py)
 
 
+def repair_failed_shots(work_dir: str, shot_indices: list[int]) -> int:
+    """Convert any failing camera-collision shots in story.py to safe wide_cam framing."""
+    story_path = os.path.join(work_dir, 'story.py')
+    ns = {}
+    with open(story_path, 'r', encoding='utf-8') as f:
+        src = f.read()
+    exec(compile(src, story_path, 'exec'), ns)
+    shots = ns.get('SHOTS') or []
+    fixed = 0
+    for idx in shot_indices:
+        pos = int(idx) - 1
+        if 0 <= pos < len(shots):
+            s = shots[pos]
+            set_name = s.get('set') or 'ghar'
+            wc = SET_LAYOUTS.get(set_name, SET_LAYOUTS['ghar'])['wide_cam']
+            s['cam'] = {'eye': wc['eye'], 'at': wc['at'], 'fov': wc['fov'], 'hand': 0.25, 'move': 'in'}
+            for cdata in (s.get('chars') or {}).values():
+                cdata['look'] = 'cam'
+            fixed += 1
+    if fixed:
+        new_src = re.sub(r'^SHOTS\s*=.*$', f'SHOTS = {shots!r}', src, flags=re.MULTILINE)
+        with open(story_path, 'w', encoding='utf-8') as f:
+            f.write(new_src)
+    return fixed
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--input', required=True)
+    parser.add_argument('--input')
     parser.add_argument('--work-dir', required=True)
+    parser.add_argument('--repair-shots', nargs='*', type=int)
     args = parser.parse_args()
+
+    if args.repair_shots is not None:
+        fixed = repair_failed_shots(args.work_dir, args.repair_shots)
+        print(json.dumps({'ok': True, 'repaired': fixed, 'workDir': args.work_dir}))
+        return
+
+    if not args.input:
+        raise SystemExit('--input is required unless --repair-shots is passed')
 
     with open(args.input, 'r', encoding='utf-8') as f:
         payload = json.load(f)
