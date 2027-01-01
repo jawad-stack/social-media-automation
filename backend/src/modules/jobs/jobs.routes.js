@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { getEnv } from '../../config/env.js';
 import { requireWorkerSecret } from '../../middleware/auth.js';
 import { runPublishingQueueWorker } from '../publishing/publishing.service.js';
 import {
@@ -81,7 +82,15 @@ export function createJobsRouter() {
   router.get('/video-payload/:contentId', async (req, res, next) => {
     try {
       const payload = await getVideoJobPayload(req.params.contentId);
-      res.status(200).json({ success: true, data: payload });
+      const env = getEnv();
+      const ttsApiKey =
+        env.GEMINI_API_KEY && !String(env.GEMINI_API_KEY).startsWith('replace-')
+          ? env.GEMINI_API_KEY
+          : undefined;
+      res.status(200).json({
+        success: true,
+        data: ttsApiKey ? { ...payload, ttsApiKey } : payload,
+      });
     } catch (error) {
       next(error);
     }

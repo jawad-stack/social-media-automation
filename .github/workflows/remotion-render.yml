@@ -54,6 +54,7 @@ jobs:
           BACKEND_URL: ${{ secrets.BACKEND_URL }}
           WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
           CONTENT_ID: ${{ github.event.inputs.contentId }}
+          GEMINI_SECRET: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -z "$BACKEND_URL" ] || [ -z "$WORKER_SECRET" ]; then
             echo "Missing BACKEND_URL or WORKER_SECRET"
@@ -67,8 +68,23 @@ jobs:
           node -e "
             const fs = require('node:fs');
             const parsed = JSON.parse(fs.readFileSync('/tmp/video-job.json', 'utf8'));
-            fs.writeFileSync('/tmp/reel-input.json', JSON.stringify(parsed.data));
+            const data = parsed.data || {};
+            if (data.ttsApiKey) {
+              fs.writeFileSync('/tmp/tts-key.txt', String(data.ttsApiKey), { mode: 0o600 });
+              delete data.ttsApiKey;
+            }
+            fs.writeFileSync('/tmp/reel-input.json', JSON.stringify(data));
           "
+          rm -f /tmp/video-job.json
+          ACTIVE_GEMINI_KEY="${GEMINI_SECRET}"
+          if [ -z "$ACTIVE_GEMINI_KEY" ] && [ -s /tmp/tts-key.txt ]; then
+            ACTIVE_GEMINI_KEY=$(cat /tmp/tts-key.txt)
+          fi
+          rm -f /tmp/tts-key.txt
+          if [ -n "$ACTIVE_GEMINI_KEY" ]; then
+            echo "::add-mask::${ACTIVE_GEMINI_KEY}"
+            echo "GEMINI_API_KEY=${ACTIVE_GEMINI_KEY}" >> "$GITHUB_ENV"
+          fi
 
       - name: Install Python 3D dependencies when running KAAGAZ_3D
         run: |
@@ -85,8 +101,6 @@ jobs:
       - name: Render Video (Kaagaz 3D, Editorial Storyteller, Remotion, Bang Motion, or Cartoon 3D)
         id: render
         working-directory: remotion
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           set -o pipefail
           ENGINE=$(node -e "

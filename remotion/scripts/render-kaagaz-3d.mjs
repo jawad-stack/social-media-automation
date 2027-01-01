@@ -119,7 +119,8 @@ async function main() {
     let voiceProvider = 'KOKORO_FALLBACK';
     if (process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.startsWith('replace-')) {
       try {
-        await runPy('studio_voice.py', ['gemini', workDir, ...singleFlag]);
+        const geminiRes = await runPy('studio_voice.py', ['gemini', workDir, ...singleFlag]);
+        if (geminiRes.stdout) console.log(geminiRes.stdout.trim());
         voiced = true;
         voiceProvider = 'GEMINI_STUDIO_TTS';
       } catch (err) {

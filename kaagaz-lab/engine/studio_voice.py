@@ -265,7 +265,7 @@ def cmd_stitch(W, clips_dir, gap=0.16):
 
 
 def _call_gemini_tts(api_key, text, voice_name, style_hint='', model='gemini-2.5-flash-preview-tts'):
-    """Call Google AI Studio Gemini TTS REST API and return raw 24kHz 16-bit mono PCM bytes."""
+    """Call Google AI Studio Gemini TTS REST API with free-tier 429 retry and return raw PCM bytes."""
     url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}'
     prompt_text = f'{style_hint}\n\n{text}' if style_hint else text
     payload = {
@@ -279,25 +279,38 @@ def _call_gemini_tts(api_key, text, voice_name, style_hint='', model='gemini-2.5
             },
         },
     }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode('utf-8'),
-        headers={'Content-Type': 'application/json'},
-        method='POST',
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=90) as resp:
-            data = json.loads(resp.read().decode('utf-8'))
-    except urllib.error.HTTPError as e:
-        body = e.read().decode('utf-8', errors='ignore')
-        raise RuntimeError(f'Gemini TTS HTTP {e.code}: {body[:400]}')
 
-    for cand in data.get('candidates', []):
-        for part in cand.get('content', {}).get('parts', []):
-            inline = part.get('inlineData') or part.get('inline_data')
-            if inline and inline.get('data'):
-                return base64.b64decode(inline['data']), inline.get('mimeType', 'audio/L16;rate=24000')
-    raise RuntimeError(f'No audio returned by Gemini TTS: {json.dumps(data)[:300]}')
+    last_err = None
+    for attempt in range(4):
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode('utf-8'),
+            headers={'Content-Type': 'application/json'},
+            method='POST',
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+            for cand in data.get('candidates', []):
+                for part in cand.get('content', {}).get('parts', []):
+                    inline = part.get('inlineData') or part.get('inline_data')
+                    if inline and inline.get('data'):
+                        return base64.b64decode(inline['data']), inline.get('mimeType', 'audio/L16;rate=24000')
+            raise RuntimeError(f'No audio returned by Gemini TTS: {json.dumps(data)[:300]}')
+        except urllib.error.HTTPError as e:
+            body = e.read().decode('utf-8', errors='ignore')
+            last_err = RuntimeError(f'Gemini TTS HTTP {e.code}: {body[:400]}')
+            if e.code in (429, 500, 502, 503, 504) and attempt < 3:
+                wait_s = [18, 35, 62][attempt]
+                if e.code == 429:
+                    m_sec = re.search(r'retry in\s+(\d+(?:\.\d+)?)s', body, re.I)
+                    if m_sec:
+                        wait_s = max(wait_s, min(70, int(float(m_sec.group(1)) + 2)))
+                print(f'  [retry]  Gemini TTS HTTP {e.code}, waiting {wait_s}s ...', flush=True)
+                time.sleep(wait_s)
+                continue
+            raise last_err
+    raise last_err
 
 
 def _save_pcm_wav(pcm_bytes, out_wav, sample_rate=24000):
@@ -319,13 +332,19 @@ def cmd_gemini(W, model='gemini-2.5-flash-preview-tts', single=False, narrator='
     plan = cmd_plan(W, single=single, narrator=narrator)
     clips_dir = os.path.join(W, 'work', 'clips')
     os.makedirs(clips_dir, exist_ok=True)
+    # Respect Google AI Studio free tier (~10 RPM) automatically on multi-line scripts
+    per_call_interval = 6.2 if len(plan['lines']) > 4 else 0.5
 
-    for item in plan['lines']:
+    for idx, item in enumerate(plan['lines']):
         out_wav = os.path.join(clips_dir, item['clip'])
         if os.path.exists(out_wav) and os.path.getsize(out_wav) > 1000:
             print(f'  [cached] {item["clip"]} ({item["who"]} -> {item["voice"]})')
             continue
-        style = 'Read naturally with realistic acting emotion, clear pronunciation, and crisp studio pacing:'
+        style = (
+            'Speak naturally with realistic family acting emotion, authentic Pakistani Urdu/Hinglish conversational delivery, '
+            'clear pronunciation, and natural breathing pauses (never monotone or robotic):'
+        )
+        t0 = time.monotonic()
         print(f'  [gen]    {item["clip"]} ({item["who"]} -> {item["voice"]}) ...', flush=True)
         pcm, mime = _call_gemini_tts(api_key, item['say'], item['voice'], style_hint=style, model=model)
         sr_match = re.search(r'rate=(\d+)', mime or '')
@@ -335,7 +354,11 @@ def cmd_gemini(W, model='gemini-2.5-flash-preview-tts', single=False, narrator='
                 f.write(pcm)
         else:
             _save_pcm_wav(pcm, out_wav, sample_rate=sr)
-        time.sleep(0.35)
+        if idx < len(plan['lines']) - 1:
+            elapsed = time.monotonic() - t0
+            remain = per_call_interval - elapsed
+            if remain > 0:
+                time.sleep(remain)
 
     cmd_stitch(W, clips_dir, gap=gap)
 
