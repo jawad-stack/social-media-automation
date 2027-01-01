@@ -48,9 +48,9 @@ export const KaraokeCaptions = ({
     <div
       style={{
         position: 'absolute',
-        left: isLandscape ? 90 : 34,
-        right: isLandscape ? 90 : 34,
-        bottom: isLandscape ? 36 : 215,
+        left: isLandscape ? 90 : 64,
+        right: isLandscape ? 90 : 64,
+        bottom: isLandscape ? 36 : 245,
         display: 'flex',
         flexWrap: 'wrap',
         justifyContent: 'center',
@@ -87,7 +87,7 @@ export const KaraokeCaptions = ({
               color: isActive ? '#020617' : isPast ? '#E2E8F0' : '#FFFFFF',
               fontFamily: 'Inter, "DejaVu Sans", Arial, sans-serif',
               fontWeight: 900,
-              fontSize: isLandscape ? 30 : 38,
+              fontSize: isLandscape ? 30 : 31,
               lineHeight: 1.15,
               letterSpacing: '-0.02em',
               textTransform: 'uppercase',

@@ -396,6 +396,7 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
       caption,
       imageUrls = [],
       videoUrl = null,
+      coverUrl = null,
       isStory = false,
     }) {
       if (!videoUrl && !imageUrls.length) {
@@ -428,6 +429,7 @@ export function createMetaClient({ fetchImpl = fetch, graphVersion } = {}) {
         const reel = await graphPostForm(`/${igUserId}/media`, {
           media_type: 'REELS',
           video_url: videoUrl,
+          ...(coverUrl ? { cover_url: coverUrl } : {}),
           caption,
           share_to_feed: 'true',
           access_token: accessToken,

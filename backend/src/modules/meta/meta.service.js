@@ -479,11 +479,13 @@ export async function publishContentToMetaAccount({ content, account, brand, pri
 
     if (asset?.assetType === 'SHORT_VIDEO_MP4') {
       const videoUrl = buildSignedPublicMediaUrl(content.id, 0);
+      const coverUrl = buildSignedPublicMediaUrl(content.id, 'thumbnail');
       return client.publishToInstagram({
         igUserId: account.platformAccountId,
         accessToken: pageAccessToken,
         caption: caption.slice(0, 2200),
         videoUrl,
+        coverUrl,
       });
     }
 

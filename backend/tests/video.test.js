@@ -848,8 +848,27 @@ test('Bang Motion and Remotion templates use tightened caption and content verti
     totalDurationSec: 14,
   });
 
-  assert.ok(html.includes('bottom: 192px;'));
-  assert.ok(html.includes('.story-inner { justify-content: center; padding-top: 136px; }'));
+  assert.ok(html.includes('bottom: 245px;'));
+  assert.ok(html.includes('.story-inner { justify-content: center; padding-top: 164px; }'));
+
+  const { buildStoryExplainerHtml } = await import(
+    '../../remotion/src/story-explainer/buildStoryHtml.mjs'
+  );
+  const storyHtml = buildStoryExplainerHtml({
+    brandName: 'Jawad Iqbal',
+    brandType: 'PERSONAL',
+    videoTitle: 'Race Conditions',
+    segments: [
+      { type: 'hook', start: 0, end: 4, headline: 'Two workers one row', storyMode: 'BANG_CARD' },
+      { type: 'outro', start: 4, end: 8, headline: 'Lock your database' },
+    ],
+    totalDurationSec: 8,
+    aspectRatio: '9:16',
+  });
+  assert.ok(storyHtml.includes('left: 68px;'));
+  assert.ok(storyHtml.includes('bottom: 240px;'));
+  assert.ok(storyHtml.includes('140px 68px 320px'));
+  assert.ok(storyHtml.includes("'xMidYMid meet'"));
 });
 
 test('CARTOON_3D renderEngine propagates through generateShortVideoPost, payload, callback, and Three.js HTML', async () => {

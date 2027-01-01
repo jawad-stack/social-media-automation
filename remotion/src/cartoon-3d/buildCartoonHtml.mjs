@@ -86,9 +86,9 @@ html, body {
 }
 #hud-top {
   position: absolute;
-  top: ${isLandscape ? 24 : 88}px;
-  left: ${isLandscape ? 36 : 28}px;
-  right: ${isLandscape ? 36 : 28}px;
+  top: ${isLandscape ? 24 : 98}px;
+  left: ${isLandscape ? 44 : 64}px;
+  right: ${isLandscape ? 44 : 64}px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -133,9 +133,9 @@ html, body {
 }
 #story-banner {
   position: absolute;
-  top: ${isLandscape ? 78 : 150}px;
-  left: ${isLandscape ? 36 : 28}px;
-  right: ${isLandscape ? 380 : 120}px;
+  top: ${isLandscape ? 78 : 162}px;
+  left: ${isLandscape ? 44 : 64}px;
+  right: ${isLandscape ? 380 : 108}px;
   pointer-events: none;
   z-index: 15;
 }
@@ -159,9 +159,9 @@ html, body {
 }
 #caption-wrap {
   position: absolute;
-  left: ${isLandscape ? 80 : 48}px;
-  right: ${isLandscape ? 80 : 48}px;
-  bottom: ${isLandscape ? 34 : 265}px;
+  left: ${isLandscape ? 80 : 64}px;
+  right: ${isLandscape ? 80 : 64}px;
+  bottom: ${isLandscape ? 34 : 255}px;
   display: flex;
   justify-content: center;
   pointer-events: none;

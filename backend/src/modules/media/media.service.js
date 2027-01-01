@@ -21,6 +21,7 @@ import {
 } from './media.renderer.js';
 import {
   buildClickbaitThumbnailSvg,
+  encodePngBufferToJpegBuffer,
   renderClickbaitThumbnailPngBuffer,
 } from './thumbnail.renderer.js';
 import { renderShortVideoMp4Buffer } from './video.renderer.js';
@@ -1098,6 +1099,28 @@ export async function getSignedPublicMediaFile(
     throw new NotFoundError('Media asset not found', 'MEDIA_NOT_FOUND');
   }
 
+  if (String(slideIndex).toLowerCase() === 'thumbnail') {
+    const slideData = asset.slideData && typeof asset.slideData === 'object' ? asset.slideData : {};
+    const spec = buildThumbnailSpecFromContent(asset.content, slideData);
+    const customSvg =
+      slideData?.agentIllustrations?.[0]?.svgMarkup || slideData?.diagramSvg || slideData?.customSvg || '';
+    const pngBuffer = renderClickbaitThumbnailPngBuffer({
+      thumbnailSpec: spec,
+      brandName:
+        asset.content.brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : asset.content.brand.name,
+      brandType: asset.content.brand.brandType,
+      aspectRatio: slideData.aspectRatio || '9:16',
+      customSvg,
+    });
+    const jpegBuffer = await encodePngBufferToJpegBuffer(pngBuffer);
+    const isJpeg = jpegBuffer[0] === 0xff && jpegBuffer[1] === 0xd8;
+    return {
+      mimeType: isJpeg ? 'image/jpeg' : 'image/png',
+      buffer: jpegBuffer,
+      fileName: slugifyFileName(`${asset.title || 'reel'}-cover`, isJpeg ? 'jpg' : 'png'),
+    };
+  }
+
   if (
     asset.assetType === 'SHORT_VIDEO_MP4' &&
     (asset.slideData?.renderStatus === 'RENDERING' || !asset.binaryData || asset.binaryData.length === 0)
@@ -1200,6 +1223,7 @@ export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
     brandType: content.brand.brandType,
     aspectRatio: slideData.aspectRatio || '9:16',
     customSvg: heroCustomSvg,
+    videoFrame: true,
   });
 
   return {

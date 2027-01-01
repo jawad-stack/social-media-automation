@@ -6,7 +6,9 @@
  * - PLUM_DEBATE_HOOK: Deep plum void, tilted phone action UI + floating badges + shocked dev + yellow pill
  * - VS_STAMP_SPLIT: Deep cosmic void, counter + shocked dev + tilted green/red stamps + center hero prop
  */
+import { spawn } from 'node:child_process';
 import { Resvg } from '@resvg/resvg-js';
+import ffmpegPath from 'ffmpeg-static';
 import { normalizeSvgForInlineEmbed } from '../agent-pipeline/svgSanitizer.js';
 
 export const THUMBNAIL_STYLE_PRESETS = [
@@ -111,10 +113,12 @@ export function buildClickbaitThumbnailSvg({
   brandType = 'PERSONAL',
   aspectRatio = '9:16',
   customSvg = '',
+  videoFrame = false,
 } = {}) {
   const isLandscape = aspectRatio === '16:9';
   const W = isLandscape ? 1280 : 1080;
   const H = isLandscape ? 720 : 1350;
+  const canvasH = isLandscape ? 720 : videoFrame ? 1920 : 1350;
 
   const stylePreset = THUMBNAIL_STYLE_PRESETS.includes(String(thumbnailSpec.stylePreset || '').toUpperCase())
     ? String(thumbnailSpec.stylePreset).toUpperCase()
@@ -143,8 +147,8 @@ export function buildClickbaitThumbnailSvg({
 
   if (stylePreset === 'SUNBURST_ALERT') {
     bgSvg = `
-      <rect width="${W}" height="${H}" fill="#2E060B"/>
-      ${renderSunburstRaysSvg(W, H, W / 2, H * 0.56, '#7F1D1D', '#2E060B')}
+      <rect width="${W}" height="${canvasH}" fill="#2E060B"/>
+      ${renderSunburstRaysSvg(W, canvasH, W / 2, canvasH * 0.52, '#7F1D1D', '#2E060B')}
     `;
     headlineSvg = `
       <text x="${W / 2}" y="${isLandscape ? 112 : 178}" text-anchor="middle" fill="#FFFFFF" stroke="#000000" stroke-width="14" paint-order="stroke" font-family="Impact, Arial Black, DejaVu Sans, sans-serif" font-size="${topFont}" font-weight="900">${esc(topLine)}</text>
@@ -184,12 +188,12 @@ export function buildClickbaitThumbnailSvg({
   } else if (stylePreset === 'YELLOW_GRID_SHOCK') {
     const gridLines = [];
     for (let gx = 0; gx <= W; gx += 48) {
-      gridLines.push(`<line x1="${gx}" y1="0" x2="${gx}" y2="${H}" stroke="#EAB308" stroke-width="2" opacity="0.55"/>`);
+      gridLines.push(`<line x1="${gx}" y1="0" x2="${gx}" y2="${canvasH}" stroke="#EAB308" stroke-width="2" opacity="0.55"/>`);
     }
-    for (let gy = 0; gy <= H; gy += 48) {
+    for (let gy = 0; gy <= canvasH; gy += 48) {
       gridLines.push(`<line x1="0" y1="${gy}" x2="${W}" y2="${gy}" stroke="#EAB308" stroke-width="2" opacity="0.55"/>`);
     }
-    bgSvg = `<rect width="${W}" height="${H}" fill="#FACC15"/>${gridLines.join('')}`;
+    bgSvg = `<rect width="${W}" height="${canvasH}" fill="#FACC15"/>${gridLines.join('')}`;
     headlineSvg = `
       <text x="72" y="${isLandscape ? 110 : 178}" fill="#111827" font-family="Impact, Arial Black, DejaVu Sans, sans-serif" font-size="${topFont}" font-weight="900">${esc(topLine)}</text>
       <text x="72" y="${isLandscape ? 196 : 296}" fill="#E11D48" font-family="Impact, Arial Black, DejaVu Sans, sans-serif" font-size="${fitFontSize(accentLine, isLandscape ? 78 : 96, 52, 15)}" font-weight="900">${esc(accentLine)}</text>
@@ -225,7 +229,7 @@ export function buildClickbaitThumbnailSvg({
       <text x="${W / 2}" y="${H - 78}" text-anchor="middle" fill="#FACC15" font-family="DejaVu Sans, Arial, sans-serif" font-size="34" font-weight="900">${esc(bottomBanner)}</text>
     `;
   } else if (stylePreset === 'PLUM_DEBATE_HOOK') {
-    bgSvg = `<rect width="${W}" height="${H}" fill="#2E0E4F"/>`;
+    bgSvg = `<rect width="${W}" height="${canvasH}" fill="#2E0E4F"/>`;
     headlineSvg = `
       <text x="72" y="${isLandscape ? 108 : 178}" fill="#FFFFFF" font-family="Impact, Arial Black, DejaVu Sans, sans-serif" font-size="${topFont}" font-weight="900">${esc(topLine)}</text>
       <text x="72" y="${isLandscape ? 204 : 318}" fill="#FDE047" font-family="Impact, Arial Black, DejaVu Sans, sans-serif" font-size="${accentFont}" font-weight="900">${esc(accentLine)}</text>
@@ -261,12 +265,12 @@ export function buildClickbaitThumbnailSvg({
     `;
   } else {
     // VS_STAMP_SPLIT (Cosmic void + counter + shocked dev + green/red tilted stamps + hero prop)
-    const stars = Array.from({ length: 28 }, (_, i) => {
+    const stars = Array.from({ length: 34 }, (_, i) => {
       const sx = ((i * 197 + 43) % (W - 60)) + 30;
-      const sy = ((i * 139 + 29) % (H - 180)) + 40;
+      const sy = ((i * 139 + 29) % (canvasH - 120)) + 40;
       return `<circle cx="${sx}" cy="${sy}" r="${i % 3 === 0 ? 3 : 2}" fill="#FFFFFF" opacity="0.65"/>`;
     }).join('');
-    bgSvg = `<rect width="${W}" height="${H}" fill="#260A43"/>${stars}`;
+    bgSvg = `<rect width="${W}" height="${canvasH}" fill="#260A43"/>${stars}`;
     headlineSvg = `
       <text x="72" y="${isLandscape ? 105 : 170}" fill="#FFFFFF" font-family="Impact, Arial Black, DejaVu Sans, sans-serif" font-size="${topFont}" font-weight="900">${esc(topLine)}</text>
       <text x="72" y="${isLandscape ? 198 : 296}" fill="#FACC15" font-family="Impact, Arial Black, DejaVu Sans, sans-serif" font-size="${accentFont}" font-weight="900">${esc(accentLine)}</text>
@@ -310,14 +314,24 @@ export function buildClickbaitThumbnailSvg({
     `;
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  const safeScale = isLandscape ? 0.92 : videoFrame ? 0.88 : 0.90;
+  const safeTx = Math.round((W * (1 - safeScale)) / 2);
+  const safeTy = isLandscape
+    ? Math.round((canvasH - H * safeScale) / 2)
+    : videoFrame
+      ? Math.round((canvasH - H * safeScale) / 2)
+      : Math.round((H * (1 - safeScale)) / 2);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${canvasH}" viewBox="0 0 ${W} ${canvasH}">
     ${bgSvg}
-    ${headlineSvg}
-    ${centerSvg}
-    ${bottomSvg}
-    <text x="56" y="${H - 26}" fill="${stylePreset === 'YELLOW_GRID_SHOCK' ? '#111827' : '#E2E8F0'}" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" font-weight="800">${esc(handle)}</text>
-    <rect x="${W - 110}" y="42" width="66" height="66" rx="18" fill="#FFFFFF" opacity="0.92"/>
-    <polygon points="${W - 86},58 ${W - 86},92 ${W - 58},75" fill="#111827"/>
+    <g transform="translate(${safeTx},${safeTy}) scale(${safeScale})">
+      ${headlineSvg}
+      ${centerSvg}
+      ${bottomSvg}
+      <text x="56" y="${H - 26}" fill="${stylePreset === 'YELLOW_GRID_SHOCK' ? '#111827' : '#E2E8F0'}" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" font-weight="800">${esc(handle)}</text>
+      <rect x="${W - 110}" y="42" width="66" height="66" rx="18" fill="#FFFFFF" opacity="0.92"/>
+      <polygon points="${W - 86},58 ${W - 86},92 ${W - 58},75" fill="#111827"/>
+    </g>
   </svg>`;
 }
 
@@ -331,4 +345,59 @@ export function renderClickbaitThumbnailPngBuffer(options = {}) {
     fitTo: { mode: 'width', value: isLandscape ? 1280 : 1080 },
   });
   return resvg.render().asPng();
+}
+
+/**
+ * Encode rendered PNG buffer to baseline sRGB JPEG via ffmpeg-static (for Instagram Graph API Reels cover_url).
+ */
+export function encodePngBufferToJpegBuffer(pngBuffer) {
+  const inputBuf = Buffer.isBuffer(pngBuffer) ? pngBuffer : Buffer.from(pngBuffer || []);
+  if (!ffmpegPath || inputBuf.length === 0) {
+    return Promise.resolve(inputBuf);
+  }
+  return new Promise((resolve) => {
+    const chunks = [];
+    const child = spawn(
+      ffmpegPath,
+      [
+        '-y',
+        '-f', 'image2pipe',
+        '-vcodec', 'png',
+        '-i', 'pipe:0',
+        '-frames:v', '1',
+        '-pix_fmt', 'yuvj420p',
+        '-q:v', '2',
+        '-f', 'image2',
+        '-vcodec', 'mjpeg',
+        'pipe:1',
+      ],
+      { stdio: ['pipe', 'pipe', 'ignore'] }
+    );
+
+    const timer = setTimeout(() => {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Ignore
+      }
+      resolve(inputBuf);
+    }, 6000);
+
+    child.stdout.on('data', (chunk) => chunks.push(chunk));
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve(inputBuf);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const out = Buffer.concat(chunks);
+      if (code === 0 && out.length > 1000 && out[0] === 0xff && out[1] === 0xd8) {
+        resolve(out);
+      } else {
+        resolve(inputBuf);
+      }
+    });
+
+    child.stdin.end(inputBuf);
+  });
 }

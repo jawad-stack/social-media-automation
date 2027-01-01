@@ -676,3 +676,107 @@ test('renderStoryCardPngBuffer renders 1080x1920 PNG, publishContentToMetaAccoun
   assert.equal(schedRes.content.status, 'SCHEDULED');
   assert.equal(storyJobs.length, 1);
 });
+
+test('publishContentToMetaAccount attaches signed JPEG cover_url for Instagram Reels and serves it cleanly', async () => {
+  const { getSignedPublicMediaFile } = await import('../src/modules/media/media.service.js');
+  const key = getEnv().TOKEN_ENCRYPTION_KEY;
+  const encToken = encryptSecret('page-tok-reel', key);
+  const calls = [];
+
+  const mockFetch = async (url, options = {}) => {
+    calls.push({ url, method: options.method || 'GET', body: options.body });
+    if (url.includes('/ig-99/media_publish')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ id: 'ig-reel-published-1' }),
+      };
+    }
+    if (url.includes('/ig-99/media')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ id: 'reel-container-1' }),
+      };
+    }
+    if (url.includes('/reel-container-1')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ status_code: 'FINISHED' }),
+      };
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  const client = createMetaClient({ fetchImpl: mockFetch });
+  const reelContent = {
+    id: 'cnt-ig-reel-1',
+    title: 'Queue Locks in Production',
+    body: 'Atomic locking prevents double execution.',
+    hashtags: ['#Backend'],
+    mediaAsset: {
+      assetType: 'SHORT_VIDEO_MP4',
+      binaryData: Buffer.from([0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70]),
+      slideData: {
+        aspectRatio: '9:16',
+        thumbnailSpec: {
+          stylePreset: 'VS_STAMP_SPLIT',
+          topLine: '2 WORKERS.',
+          accentLine: '1 DATABASE ROW.',
+          bottomBanner: 'HOW TO LOCK IT',
+          leftStamp: 'SAVED',
+          rightStamp: 'LOST',
+        },
+      },
+    },
+  };
+
+  const pub = await publishContentToMetaAccount({
+    content: reelContent,
+    account: {
+      platform: 'INSTAGRAM',
+      platformAccountId: 'ig-99',
+      connectionStatus: 'CONNECTED',
+      accessTokenEncrypted: encToken,
+    },
+    brand: { name: 'Jawad Iqbal', brandType: 'PERSONAL', description: 'AI Engineer' },
+    metaClient: client,
+  });
+
+  assert.equal(pub.externalPostId, 'ig-reel-published-1');
+  const containerCall = calls.find((c) => c.url.includes('/ig-99/media') && !c.url.includes('_publish'));
+  const params = new URLSearchParams(String(containerCall.body));
+  assert.equal(params.get('media_type'), 'REELS');
+  const coverUrl = params.get('cover_url');
+  assert.ok(coverUrl && coverUrl.includes('/api/media/public/cnt-ig-reel-1/thumbnail?'));
+
+  const parsedCover = new URL(coverUrl);
+  const signedRes = await getSignedPublicMediaFile(
+    {
+      contentId: 'cnt-ig-reel-1',
+      slideIndex: 'thumbnail',
+      exp: parsedCover.searchParams.get('exp'),
+      sig: parsedCover.searchParams.get('sig'),
+    },
+    {
+      mediaAsset: {
+        findFirst: async () => ({
+          id: 'med-reel-1',
+          title: 'Queue Locks',
+          assetType: 'SHORT_VIDEO_MP4',
+          mimeType: 'video/mp4',
+          slideData: reelContent.mediaAsset.slideData,
+          binaryData: reelContent.mediaAsset.binaryData,
+          content: {
+            ...reelContent,
+            brand: { name: 'Jawad Iqbal', brandType: 'PERSONAL' },
+          },
+        }),
+      },
+    }
+  );
+  assert.equal(signedRes.mimeType, 'image/jpeg');
+  assert.equal(signedRes.buffer[0], 0xff);
+  assert.equal(signedRes.buffer[1], 0xd8);
+});

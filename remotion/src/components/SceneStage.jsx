@@ -841,9 +841,9 @@ export const SceneStage = ({ segment, brandName = 'Jawad Iqbal', isLandscape = f
     <div
       style={{
         position: 'absolute',
-        left: 32,
-        right: 32,
-        top: 148,
+        left: 68,
+        right: 68,
+        top: 175,
         transform: `perspective(950px) rotateX(${tiltX}deg) rotateY(${tiltY}deg) translateY(${translateY}px) scale(${scale})`,
         transformStyle: 'preserve-3d',
         display: 'flex',

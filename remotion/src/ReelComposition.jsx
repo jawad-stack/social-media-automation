@@ -11,14 +11,14 @@ const ACCENT_HEX = {
   AMBER: '#FBBF24',
 };
 
-function CreatorWatermark({ brandName, brandSubtitle }) {
+function CreatorWatermark({ brandName, brandSubtitle, isLandscape = false }) {
   return (
     <div
       style={{
         position: 'absolute',
-        top: 30,
-        left: 32,
-        right: 32,
+        top: isLandscape ? 30 : 96,
+        left: isLandscape ? 48 : 64,
+        right: isLandscape ? 48 : 64,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -99,7 +99,7 @@ export const ReelComposition = ({
           <Sequence key={idx} from={from} durationInFrames={durationInFrames}>
             <AnimatedBackdrop accent={seg.visualAccent || 'CYAN'} />
 
-            <CreatorWatermark brandName={brandName} brandSubtitle={brandSubtitle} />
+            <CreatorWatermark brandName={brandName} brandSubtitle={brandSubtitle} isLandscape={isLandscape} />
 
             <SceneStage segment={seg} brandName={brandName} isLandscape={isLandscape} />
 

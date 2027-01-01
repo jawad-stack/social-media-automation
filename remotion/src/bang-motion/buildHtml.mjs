@@ -447,9 +447,9 @@ html, body {
 }
 #creator-hud {
   position: absolute;
-  top: 28px;
-  left: 34px;
-  right: 34px;
+  top: 96px;
+  left: 64px;
+  right: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -498,13 +498,13 @@ html, body {
   position: relative;
   z-index: 4;
   height: 100%;
-  padding: 132px 40px 270px;
+  padding: 162px 68px 320px;
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
-.story-inner { justify-content: center; padding-top: 136px; }
-.hook-inner { align-items: center; text-align: center; padding-top: 128px; }
+.story-inner { justify-content: center; padding-top: 164px; }
+.hook-inner { align-items: center; text-align: center; padding-top: 158px; }
 .hook-orb {
   width: 78px;
   height: 78px;
@@ -537,21 +537,21 @@ html, body {
 }
 .hook-inner .step-pill { align-self: center; }
 .hero-headline {
-  font-size: 54px;
+  font-size: 46px;
   line-height: 1.08;
   font-weight: 900;
   letter-spacing: -0.025em;
   margin-bottom: 16px;
 }
 .scene-headline {
-  font-size: 44px;
+  font-size: 38px;
   line-height: 1.1;
   font-weight: 900;
   letter-spacing: -0.02em;
   margin-bottom: 10px;
 }
 .hero-sub, .scene-sub {
-  font-size: 21px;
+  font-size: 19px;
   line-height: 1.38;
   font-weight: 500;
   color: #CBD5E1;
@@ -751,7 +751,7 @@ html, body {
 .flow-tag { font-size: 11px; font-weight: 900; color: var(--mod-accent); letter-spacing: 0.12em; }
 .flow-row b { font-size: 18px; color: #F8FAFC; }
 .module-foot { margin-top: 12px; text-align: center; font-size: 15px; font-weight: 800; color: var(--mod-accent); }
-.outro-inner { align-items: center; text-align: center; padding: 128px 44px 270px; }
+.outro-inner { align-items: center; text-align: center; padding: 158px 68px 320px; }
 .orbit-rings { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1; }
 .orbit-rings .ring { position: absolute; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent-lit) 28%, transparent); }
 .orbit-rings .r1 { width: 340px; height: 340px; }
@@ -818,9 +818,9 @@ html, body {
 }
 #caption-wrap {
   position: absolute;
-  left: 32px;
-  right: 32px;
-  bottom: 192px;
+  left: 64px;
+  right: 64px;
+  bottom: 245px;
   z-index: 35;
   display: flex;
   justify-content: center;
@@ -828,7 +828,7 @@ html, body {
   opacity: 0;
 }
 #caption-pill {
-  max-width: 656px;
+  max-width: 560px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -838,7 +838,7 @@ html, body {
   padding: 5px 10px;
   border-radius: 12px;
   background: rgba(2, 6, 23, 0.8);
-  font-size: 33px;
+  font-size: 28px;
   line-height: 1.15;
   font-weight: 900;
   text-transform: uppercase;
@@ -850,6 +850,7 @@ html, body {
   color: #020617;
   transform: scale(1.12);
 }
+#stage.landscape #creator-hud { top: 28px; left: 48px; right: 48px; }
 #stage.landscape .beat-inner { padding: 86px 56px 118px; }
 #stage.landscape .hook-inner { padding: 86px 120px 120px; }
 #stage.landscape .story-inner {

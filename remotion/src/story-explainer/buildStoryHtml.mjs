@@ -179,7 +179,7 @@ html, body {
   height: 100%;
 }
 .split-top {
-  height: ${isLandscape ? '48%' : '47%'};
+  height: ${isLandscape ? '48%' : '46%'};
   flex-shrink: 0;
   position: relative;
   display: flex;
@@ -191,17 +191,17 @@ html, body {
     linear-gradient(to bottom, rgba(225, 29, 72, 0.07) 1px, transparent 1px);
   background-size: 28px 28px;
   border-bottom: 4px solid #1E293B;
-  padding: ${isLandscape ? '18px 48px 18px' : '64px 36px 26px'};
+  padding: ${isLandscape ? '18px 48px 18px' : '136px 68px 22px'};
 }
 .split-bot {
-  height: ${isLandscape ? '52%' : '53%'};
+  height: ${isLandscape ? '52%' : '54%'};
   flex-shrink: 0;
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   background: #0F766E;
-  padding: ${isLandscape ? '22px 48px 86px' : '32px 36px 276px'};
+  padding: ${isLandscape ? '22px 48px 86px' : '24px 68px 320px'};
 }
 .bg-sunburst {
   background: #BE185D;
@@ -247,9 +247,9 @@ html, body {
 /* Lower-third editorial caption bar + subtle handle pill */
 #caption-dock {
   position: absolute;
-  left: 28px;
-  right: 28px;
-  bottom: ${isLandscape ? 22 : 162}px;
+  left: ${isLandscape ? 48 : 68}px;
+  right: ${isLandscape ? 48 : 68}px;
+  bottom: ${isLandscape ? 22 : 240}px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -268,14 +268,14 @@ html, body {
   gap: 6px 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   opacity: 0;
-  max-width: ${isLandscape ? 820 : 620}px;
+  max-width: ${isLandscape ? 820 : 550}px;
 }
 #caption-bar .cw {
   display: inline-block;
   padding: 2px 5px;
   border-radius: 7px;
   font-family: "Inter", "Plus Jakarta Sans", "DejaVu Sans", sans-serif;
-  font-size: ${isLandscape ? 25 : 27}px;
+  font-size: ${isLandscape ? 25 : 24}px;
   font-weight: 900;
   line-height: 1.15;
   color: #FFFFFF;
@@ -351,7 +351,7 @@ html, body {
     coverFlash.innerHTML = DATA.thumbnailSvg;
     const covSvg = coverFlash.querySelector('svg');
     if (covSvg) {
-      covSvg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+      covSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
       covSvg.style.width = '100%';
       covSvg.style.height = '100%';
     }
@@ -451,10 +451,10 @@ html, body {
       el.style.backgroundSize = '32px 32px';
 
       el.innerHTML =
-        '<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:' + (L ? '28px 54px 96px' : '76px 36px 276px') + ';">' +
+        '<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:' + (L ? '28px 54px 96px' : '140px 68px 320px') + ';">' +
           '<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px;">' +
             '<div style="font-family:monospace;font-size:15px;font-weight:900;letter-spacing:0.12em;color:' + th.accent + ';">' + esc(seg.eyebrow) + '</div>' +
-            '<div class="cs-head ed-head" style="color:' + th.textPrimary + ';font-size:' + (L ? 38 : 44) + 'px;">' +
+            '<div class="cs-head ed-head" style="color:' + th.textPrimary + ';font-size:' + (L ? 38 : 40) + 'px;">' +
               highlightHeadline(seg.headline, seg.highlight, 'hl-custom') +
             '</div>' +
             (seg.subtext
@@ -462,7 +462,7 @@ html, body {
               : '') +
           '</div>' +
           '<div class="cs-svg-wrap" style="flex:1;display:flex;align-items:center;justify-content:center;padding:8px 0;">' +
-            '<div style="width:100%;max-width:' + (L ? 680 : 620) + 'px;max-height:' + (L ? 360 : 520) + 'px;">' +
+            '<div style="width:100%;max-width:' + (L ? 680 : 560) + 'px;max-height:' + (L ? 360 : 440) + 'px;">' +
               seg.customSvg +
             '</div>' +
           '</div>' +
@@ -514,15 +514,15 @@ html, body {
       const neighborColors = ['#F87171', '#38BDF8', '#86EFAC', '#C4B5FD'];
       el.innerHTML =
         '<div style="position:absolute;inset:0;top:' + groundTop + 'px;background:#C89457;border-top:4px solid #1E1B18;"></div>' +
-        '<div style="position:absolute;top:' + (L?34:86) + 'px;left:' + (L?48:36) + 'px;right:' + (L?48:36) + 'px;display:flex;flex-direction:column;align-items:flex-start;gap:14px;z-index:5;">' +
-          '<div class="an-head ed-head ed-head-dark" style="font-size:' + (L?42:48) + 'px;">' +
+        '<div style="position:absolute;top:' + (L?34:138) + 'px;left:' + (L?48:68) + 'px;right:' + (L?48:68) + 'px;display:flex;flex-direction:column;align-items:flex-start;gap:14px;z-index:5;">' +
+          '<div class="an-head ed-head ed-head-dark" style="font-size:' + (L?42:40) + 'px;">' +
             highlightHeadline(seg.headline, seg.highlight, 'hl-red') +
           '</div>' +
           (seg.subtext
-            ? '<div style="display:inline-block;padding:7px 14px;border-radius:8px;background:#1E1B18;color:#FEF3C7;font-size:16px;font-weight:800;">' + esc(seg.subtext) + '</div>'
+            ? '<div style="display:inline-block;padding:7px 14px;border-radius:8px;background:#1E1B18;color:#FEF3C7;font-size:15px;font-weight:800;">' + esc(seg.subtext) + '</div>'
             : '') +
         '</div>' +
-        '<svg class="an-village" viewBox="0 0 720 680" style="position:absolute;left:0;right:0;top:' + (L?180:290) + 'px;width:100%;height:' + (L?470:660) + 'px;">' +
+        '<svg class="an-village" viewBox="0 0 720 680" style="position:absolute;left:' + (L?'0':'52px') + ';right:' + (L?'0':'52px') + ';top:' + (L?180:290) + 'px;width:' + (L?'100%':'calc(100% - 104px)') + ';height:' + (L?470:590) + 'px;">' +
           '<g class="nh-group">' +
             neighborColors.map((col, ni) =>
               '<g class="nh-' + ni + '" style="transition:filter 0.3s">' +
@@ -545,7 +545,7 @@ html, body {
         '<div class="an-lock" style="position:absolute;left:' + (isDist ? '26%' : '50%') + ';top:' + (isDist ? (L?'42%':'44%') : (L?'54%':'53%')) + ';width:' + (isDist?84:124) + 'px;height:' + (isDist?98:144) + 'px;transform:translate(-50%,-50%) scale(0);z-index:12;">' +
           padlockSvg() +
         '</div>' +
-        '<div class="an-char" style="position:absolute;right:' + (L?54:24) + 'px;bottom:' + (L?110:255) + 'px;width:128px;height:142px;z-index:15;">' +
+        '<div class="an-char" style="position:absolute;right:' + (L?54:64) + 'px;bottom:' + (L?110:305) + 'px;width:112px;height:124px;z-index:15;">' +
           characterBustSvg(isDist ? 'happy' : 'shocked') +
         '</div>';
 
@@ -607,13 +607,13 @@ html, body {
           '<circle class="res-dot" cx="385" cy="525" r="8" fill="#10B981"/>';
 
       el.innerHTML =
-        '<div style="position:absolute;top:' + (L?26:82) + 'px;left:36px;display:flex;align-items:center;gap:10px;font-family:monospace;font-size:16px;font-weight:800;">' +
+        '<div style="position:absolute;top:' + (L?26:134) + 'px;left:' + (L?36:68) + 'px;display:flex;align-items:center;gap:10px;font-family:monospace;font-size:15px;font-weight:800;">' +
           '<span style="color:#94A3B8;">SYSTEM</span><span style="color:#334155;">|</span><span style="color:#38BDF8;">' + esc(seg.eyebrow) + '</span>' +
         '</div>' +
-        '<div class="sy-head ed-head ed-head-light" style="position:absolute;top:' + (L?60:118) + 'px;left:36px;right:36px;font-size:' + (L?38:44) + 'px;">' +
+        '<div class="sy-head ed-head ed-head-light" style="position:absolute;top:' + (L?60:168) + 'px;left:' + (L?36:68) + 'px;right:' + (L?36:68) + 'px;font-size:' + (L?38:38) + 'px;">' +
           highlightHeadline(seg.headline, seg.highlight, 'hl-yellow') +
         '</div>' +
-        '<svg viewBox="0 0 720 820" style="position:absolute;left:0;right:0;top:' + (L?90:145) + 'px;width:100%;height:' + (L?540:840) + 'px;">' +
+        '<svg viewBox="0 0 720 820" style="position:absolute;left:' + (L?'0':'52px') + ';right:' + (L?'0':'52px') + ';top:' + (L?90:215) + 'px;width:' + (L?'100%':'calc(100% - 104px)') + ';height:' + (L?540:715) + 'px;">' +
           phoneGrid +
           '<g class="srv-box">' +
             '<rect x="190" y="540" width="340" height="190" rx="18" fill="rgba(16,185,129,0.08)" stroke="#10B981" stroke-width="3.5"/>' +
@@ -665,11 +665,11 @@ html, body {
         [0,1],[0,2],[1,3],[1,4],[2,4],[2,5],[3,6],[4,6],[4,7],[5,7],[6,8],[7,8],[1,2],[6,7]
       ];
       el.innerHTML =
-        '<div style="position:absolute;top:' + (L?26:82) + 'px;left:36px;font-family:monospace;font-size:16px;font-weight:800;color:#10B981;">MESH TOPOLOGY | ' + esc(seg.eyebrow) + '</div>' +
-        '<div class="pm-head ed-head ed-head-light" style="position:absolute;top:' + (L?60:118) + 'px;left:36px;right:36px;font-size:' + (L?38:44) + 'px;">' +
+        '<div style="position:absolute;top:' + (L?26:134) + 'px;left:' + (L?36:68) + 'px;font-family:monospace;font-size:15px;font-weight:800;color:#10B981;">MESH TOPOLOGY | ' + esc(seg.eyebrow) + '</div>' +
+        '<div class="pm-head ed-head ed-head-light" style="position:absolute;top:' + (L?60:168) + 'px;left:' + (L?36:68) + 'px;right:' + (L?36:68) + 'px;font-size:' + (L?38:38) + 'px;">' +
           highlightHeadline(seg.headline, seg.highlight, 'hl-cyan') +
         '</div>' +
-        '<svg viewBox="0 0 720 820" style="position:absolute;left:0;right:0;top:' + (L?100:160) + 'px;width:100%;height:' + (L?520:820) + 'px;">' +
+        '<svg viewBox="0 0 720 820" style="position:absolute;left:' + (L?'0':'52px') + ';right:' + (L?'0':'52px') + ';top:' + (L?100:220) + 'px;width:' + (L?'100%':'calc(100% - 104px)') + ';height:' + (L?520:700) + 'px;">' +
           edges.map(([a,b]) =>
             '<line class="mesh-edge" x1="' + coords[a][0] + '" y1="' + coords[a][1] + '" x2="' + coords[b][0] + '" y2="' + coords[b][1] + '" stroke="#06B6D4" stroke-width="3" stroke-opacity="0.65"/>'
           ).join('') +
@@ -740,7 +740,7 @@ html, body {
             '</div>' +
           '</div>' +
         '</div>' +
-        '<div style="position:absolute;left:50%;top:' + (L?'48%':'47%') + ';transform:translate(-50%,-50%);padding:6px 16px;border-radius:999px;background:#111827;color:#FACC15;font-size:21px;font-weight:900;border:3px solid #FFF;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,0.35);">VS</div>';
+        '<div style="position:absolute;left:50%;top:' + (L?'48%':'46%') + ';transform:translate(-50%,-50%);padding:6px 16px;border-radius:999px;background:#111827;color:#FACC15;font-size:21px;font-weight:900;border:3px solid #FFF;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,0.35);">VS</div>';
 
       host.appendChild(el);
       masterTl.set(el, { opacity: 1 }, t0);
@@ -771,21 +771,21 @@ html, body {
       }
 
       el.innerHTML =
-        '<div class="pr-head ed-head ed-head-light" style="position:absolute;top:' + (L?34:108) + 'px;left:36px;right:36px;font-size:' + (L?42:54) + 'px;">' +
+        '<div class="pr-head ed-head ed-head-light" style="position:absolute;top:' + (L?34:140) + 'px;left:' + (L?36:68) + 'px;right:' + (L?36:68) + 'px;font-size:' + (L?42:42) + 'px;">' +
           highlightHeadline(seg.headline, seg.highlight, 'hl-yellow') +
         '</div>' +
-        '<div class="browser-card" style="position:absolute;left:' + (L?'14%':'6%') + ';right:' + (L?'14%':'6%') + ';top:' + (L?165:340) + 'px;background:#F8FAFC;border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.55);transform:rotate(-1.2deg);">' +
+        '<div class="browser-card" style="position:absolute;left:' + (L?'14%':'68px') + ';right:' + (L?'14%':'68px') + ';top:' + (L?165:335) + 'px;background:#F8FAFC;border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.55);transform:rotate(-1.2deg);">' +
           '<div style="background:#E2E8F0;padding:10px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #CBD5E1;">' +
             '<span style="width:11px;height:11px;border-radius:50%;background:#EF4444;"></span>' +
             '<span style="width:11px;height:11px;border-radius:50%;background:#F59E0B;"></span>' +
             '<span style="width:11px;height:11px;border-radius:50%;background:#10B981;"></span>' +
             '<span style="margin-left:8px;font-family:monospace;font-size:13px;font-weight:700;color:#475569;">' + esc(DATA.proofUrl) + '</span>' +
           '</div>' +
-          '<div style="padding:' + (L?'22px 26px':'28px 26px') + ';font-family:Georgia, serif;font-size:' + (L?20:23) + 'px;line-height:1.45;color:#1E293B;">' +
+          '<div style="padding:' + (L?'22px 26px':'24px 24px') + ';font-family:Georgia, serif;font-size:' + (L?20:21) + 'px;line-height:1.45;color:#1E293B;">' +
             renderedText +
           '</div>' +
         '</div>' +
-        '<div class="pr-stamp stamp-pill" style="position:absolute;left:50%;bottom:' + (L?120:320) + 'px;transform:translateX(-50%) rotate(2.5deg) scale(0);background:#FACC15;color:#111827;font-size:' + (L?22:26) + 'px;">' + esc(seg.stat || seg.keyPoint || 'VERIFIED PROOF') + '</div>';
+        '<div class="pr-stamp stamp-pill" style="position:absolute;left:50%;bottom:' + (L?120:335) + 'px;transform:translateX(-50%) rotate(2.5deg) scale(0);background:#FACC15;color:#111827;font-size:' + (L?22:24) + 'px;">' + esc(seg.stat || seg.keyPoint || 'VERIFIED PROOF') + '</div>';
 
       host.appendChild(el);
       masterTl.set(el, { opacity: 1 }, t0);
@@ -810,10 +810,10 @@ html, body {
       }).join('');
       el.innerHTML =
         particles +
-        '<div style="position:relative;z-index:2;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:' + (L ? '32px 60px 100px' : '72px 36px 260px') + ';">' +
-          '<div class="bk-card" style="width:100%;max-width:' + (L ? 680 : 620) + 'px;background:rgba(15,23,42,0.9);border:2.5px solid ' + th.accent + ';border-radius:24px;padding:' + (L ? '28px 34px' : '34px 28px') + ';box-shadow:0 28px 70px rgba(0,0,0,0.6), 0 0 36px rgba(56,189,248,0.18);">' +
+        '<div style="position:relative;z-index:2;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:' + (L ? '32px 60px 100px' : '140px 68px 320px') + ';">' +
+          '<div class="bk-card" style="width:100%;max-width:' + (L ? 680 : 560) + 'px;background:rgba(15,23,42,0.9);border:2.5px solid ' + th.accent + ';border-radius:24px;padding:' + (L ? '28px 34px' : '30px 26px') + ';box-shadow:0 28px 70px rgba(0,0,0,0.6), 0 0 36px rgba(56,189,248,0.18);">' +
             '<div style="font-family:monospace;font-size:15px;font-weight:900;letter-spacing:0.14em;color:' + th.accent + ';">' + esc(seg.eyebrow) + '</div>' +
-            '<div class="ed-head ed-head-light" style="margin-top:12px;font-size:' + (L ? 42 : 48) + 'px;">' +
+            '<div class="ed-head ed-head-light" style="margin-top:12px;font-size:' + (L ? 42 : 42) + 'px;">' +
               highlightHeadline(seg.headline, seg.highlight, 'hl-yellow') +
             '</div>' +
             (seg.subtext ? '<p style="margin-top:14px;font-size:21px;line-height:1.4;color:#CBD5E1;font-weight:600;">' + esc(seg.subtext) + '</p>' : '') +
@@ -831,8 +831,8 @@ html, body {
     if (seg.mode === 'CHARACTER_STAGE') {
       el.classList.add('bg-cream-grid');
       el.innerHTML =
-        '<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:' + (L ? '28px 54px 96px' : '78px 36px 268px') + ';">' +
-          '<div class="cs-head ed-head ed-head-dark" style="font-size:' + (L ? 42 : 48) + 'px;">' +
+        '<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:' + (L ? '28px 54px 96px' : '140px 68px 320px') + ';">' +
+          '<div class="cs-head ed-head ed-head-dark" style="font-size:' + (L ? 42 : 42) + 'px;">' +
             highlightHeadline(seg.headline, seg.highlight, 'hl-red') +
           '</div>' +
           '<div style="display:flex;flex-direction:column;align-items:center;gap:18px;">' +
@@ -857,11 +857,11 @@ html, body {
     el.classList.add('bg-sunburst');
     el.innerHTML =
       '<div class="sunburst-rays"></div>' +
-      '<div style="position:relative;z-index:2;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:' + (L?'24px 64px 100px':'70px 34px 235px') + ';text-align:center;">' +
-        '<div class="cta-head ed-head ed-head-light" style="font-size:' + (L?46:58) + 'px;text-shadow:0 5px 0 rgba(0,0,0,0.3);">' +
+      '<div style="position:relative;z-index:2;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:' + (L?'24px 64px 100px':'136px 68px 315px') + ';text-align:center;">' +
+        '<div class="cta-head ed-head ed-head-light" style="font-size:' + (L?46:46) + 'px;text-shadow:0 5px 0 rgba(0,0,0,0.3);">' +
           highlightHeadline(seg.headline, seg.highlight, 'hl-yellow') +
         '</div>' +
-        '<div class="cta-card" style="margin-top:18px;width:100%;max-width:' + (L?480:520) + 'px;background:#0D1117;border:4px solid #F8FAFC;border-radius:18px;padding:14px 18px;box-shadow:0 18px 40px rgba(0,0,0,0.45);">' +
+        '<div class="cta-card" style="margin-top:18px;width:100%;max-width:' + (L?480:480) + 'px;background:#0D1117;border:4px solid #F8FAFC;border-radius:18px;padding:14px 18px;box-shadow:0 18px 40px rgba(0,0,0,0.45);">' +
           '<svg viewBox="0 0 420 130" style="width:100%;height:' + (L?110:155) + 'px;">' +
             '<line x1="70" y1="32" x2="210" y2="32" stroke="#10B981" stroke-width="3"/>' +
             '<line x1="210" y1="32" x2="350" y2="32" stroke="#10B981" stroke-width="3"/>' +
