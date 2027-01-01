@@ -17,18 +17,14 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 const KAAGAZ_ENGINE = path.join(REPO_ROOT, 'kaagaz-lab/engine');
 
 const EDGE_MALE_POOL = [
-  'en-US-BrianMultilingualNeural',
   'en-US-AndrewNeural',
   'en-GB-RyanNeural',
-  'en-US-SteffanNeural',
-  'en-AU-WilliamNeural',
+  'en-US-BrianNeural',
 ];
 const EDGE_FEMALE_POOL = [
-  'en-IN-NeerjaExpressiveNeural',
   'en-IN-NeerjaNeural',
-  'en-US-AvaMultilingualNeural',
-  'en-US-EmmaMultilingualNeural',
-  'en-GB-SoniaNeural',
+  'hi-IN-SwaraNeural',
+  'en-US-AvaNeural',
 ];
 const GOOGLE_FEMALE_SET = new Set([
   'Kore',
@@ -64,7 +60,7 @@ async function synthesizeEdgeClip({ text, outWav, voiceName, isFemale = false })
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'k-edge-'));
     const tts = new MsEdgeTTS({ connectionTimeoutMs: 12000, synthesisTimeoutMs: 25000 });
     try {
-      await tts.setMetadata(activeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
+      await tts.setMetadata(activeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3, {
         wordBoundaryEnabled: false,
       });
       const { audioFilePath } = await tts.toFile(tmpDir, cleanText);
@@ -72,9 +68,11 @@ async function synthesizeEdgeClip({ text, outWav, voiceName, isFemale = false })
       if (mp3Buf.length < 400) {
         throw new Error(`Truncated MP3 (${mp3Buf.length} bytes)`);
       }
-      await execFileAsync(ffBin, ['-y', '-i', audioFilePath, '-ac', '1', '-ar', '48000', outWav], {
-        maxBuffer: 10 * 1024 * 1024,
-      });
+      await execFileAsync(
+        ffBin,
+        ['-y', '-i', audioFilePath, '-af', 'highpass=f=85,lowpass=f=11500', '-ac', '1', '-ar', '48000', '-sample_fmt', 's16', outWav],
+        { maxBuffer: 10 * 1024 * 1024 }
+      );
       return activeVoice;
     } catch (err) {
       lastError = err;
@@ -140,7 +138,7 @@ async function main() {
         if (!speakerVoiceMap.has(who)) {
           const v =
             voiceMode === 'SINGLE'
-              ? 'en-US-BrianMultilingualNeural'
+              ? 'en-US-AndrewNeural'
               : isFemale
                 ? EDGE_FEMALE_POOL[fIdx++ % EDGE_FEMALE_POOL.length]
                 : EDGE_MALE_POOL[mIdx++ % EDGE_MALE_POOL.length];
@@ -225,7 +223,7 @@ async function main() {
           '-c:a',
           'aac',
           '-b:a',
-          '96k',
+          '128k',
           '-movflags',
           '+faststart',
           outPath,

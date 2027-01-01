@@ -187,30 +187,37 @@ def _find_clip(clips_dir, idx):
     return None
 
 
-def _trim_and_norm(audio, sr=SR_OUT, target_rms=0.14):
-    """Trim leading/trailing dead silence and normalize speech RMS smoothly."""
+def _trim_and_norm(audio, sr=SR_OUT, target_rms=0.12):
+    """Trim leading/trailing dead silence and normalize speech transparently without waveshaping distortion."""
     if len(audio) == 0:
         return audio
     peak = float(np.max(np.abs(audio)))
     if peak < 1e-5:
         return audio
-    # Trim silence below 1.2% of peak with gentle padding
-    active = np.flatnonzero(np.abs(audio) > peak * 0.012)
+    # Trim silence below 0.8% of peak while keeping natural breath & trailing consonants
+    active = np.flatnonzero(np.abs(audio) > peak * 0.008)
     if len(active) > 0:
-        pad_pre = int(sr * 0.025)
-        pad_post = int(sr * 0.055)
+        pad_pre = int(sr * 0.045)
+        pad_post = int(sr * 0.095)
         s0 = max(0, int(active[0]) - pad_pre)
         s1 = min(len(audio), int(active[-1]) + pad_post)
-        audio = audio[s0:s1]
-    # Loudness normalization on active speech
+        audio = audio[s0:s1].copy()
+    # Transparent linear RMS normalization (zero tanh overdrive)
     speech = audio[np.abs(audio) > peak * 0.02]
     if len(speech) > 0:
         rms = float(np.sqrt(np.mean(speech ** 2)))
         if rms > 1e-5:
             audio = audio * (target_rms / rms)
-    # Soft limiter so peaks never clip
-    audio = np.tanh(audio * 1.15) / 1.15
-    return np.clip(audio, -0.98, 0.98).astype('f4')
+    out_peak = float(np.max(np.abs(audio)))
+    if out_peak > 0.85:
+        audio = audio * (0.85 / out_peak)
+    # Smooth 8ms edge fade-in/out to prevent clicks between lines
+    fade = min(int(sr * 0.008), len(audio) // 4)
+    if fade > 0:
+        ramp = 0.5 * (1.0 - np.cos(np.pi * np.arange(fade) / fade))
+        audio[:fade] *= ramp
+        audio[-fade:] *= ramp[::-1]
+    return np.clip(audio, -0.95, 0.95).astype('f4')
 
 
 def cmd_stitch(W, clips_dir, gap=0.16):

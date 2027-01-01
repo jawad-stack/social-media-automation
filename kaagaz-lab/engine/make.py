@@ -366,7 +366,7 @@ def cmd_sound(W):
     m=load(W);N=int(m.END_*SR);bus=np.zeros((2,N));vo=np.zeros(N);r=random.Random(getattr(m,'SEED',1));x=rd(W+'/work/voice.wav');base=getattr(m,'MUSIC','tension')
     for a,b,o in m.cuts:
         y=x[int(a*SR):int(b*SR)].astype('f8').copy();f=min(200,len(y)//2);y[:f]*=np.linspace(0,1,f);y[-f:]*=np.linspace(1,0,f);i=int(o*SR);y=y[:max(0,N-i)];vo[i:i+len(y)]+=y
-    a=np.abs(vo);ac=a[a>a.max()*.03];vo*=.125/max(np.sqrt((ac**2).mean()),1e-6);vo=np.tanh(vo*1.1)/1.1
+    a=np.abs(vo);ac=a[a>a.max()*.03];vo*=.125/max(np.sqrt((ac**2).mean()),1e-6);vp=float(np.max(np.abs(vo)));vo*=min(1.,0.85/max(vp,1e-6))
     def put(y,t,g=1.,pan=0.,bus=bus):
         i=int(t*SR);y=y[:,-i:] if i<0 else y;i=max(0,i);y=y[:,:max(0,N-i)];bus[0,i:i+y.shape[1]]+=y[0]*g*min(1,1-pan);bus[1,i:i+y.shape[1]]+=y[1]*g*min(1,1+pan)
     def loop(n,a,b,g,bus,fi=.4):
@@ -394,7 +394,7 @@ def cmd_sound(W):
     y=bus+amb*(.8-.25*duck)*getattr(m,'AMBVOL',1.)+mus*(.75-.42*duck)*getattr(m,'MUSICVOL',1.)
     for s in S:
         for a,b in s.get('mute',[]):i,j=int((s['t0']+a)*SR),int((s['t0']+b)*SR);y[:,i:j]*=.05
-    y=y+np.stack([vo,vo]);y=np.tanh(y*1.02)/1.02;f=int(.12*SR);y[:,-f:]*=np.linspace(1,0,f);t_=W+'/work/mix.raw.wav';subprocess.run([*FF,'-f','f32le','-ar',str(SR),'-ac','2','-i','-',t_],input=y.T.astype('f4').tobytes(),check=True);subprocess.run([*FF,'-i',t_,'-af','loudnorm=I=-14:TP=-1.5:LRA=11','-ar',str(SR),W+'/work/mix.wav'],check=True);os.remove(t_);print(f'SOUND OK {m.END_:.1f}s')
+    y=y+np.stack([vo,vo]);yp=float(np.max(np.abs(y)));y*=min(1.,0.92/max(yp,1e-6));f=int(.12*SR);y[:,-f:]*=np.linspace(1,0,f);t_=W+'/work/mix.raw.wav';subprocess.run([*FF,'-f','f32le','-ar',str(SR),'-ac','2','-i','-',t_],input=y.T.astype('f4').tobytes(),check=True);subprocess.run([*FF,'-i',t_,'-af','loudnorm=I=-14:TP=-1.5:LRA=11','-ar',str(SR),W+'/work/mix.wav'],check=True);os.remove(t_);print(f'SOUND OK {m.END_:.1f}s')
 # ------------------------------------------------------------------ commands
 def tile(ims,cols,p):
     while len(ims)%cols:ims.append(np.zeros_like(ims[0]))

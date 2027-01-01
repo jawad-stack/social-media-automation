@@ -9,9 +9,8 @@ const ENGLISH_VOICE_CANDIDATES = [
   'en-US-GuyNeural',
 ];
 const ROMAN_URDU_VOICE_CANDIDATES = [
-  'en-IN-NeerjaExpressiveNeural',
-  'en-US-BrianMultilingualNeural',
-  'en-US-AvaMultilingualNeural',
+  'en-IN-PrabhatNeural',
+  'en-IN-NeerjaNeural',
   'en-GB-RyanNeural',
   'en-US-AndrewNeural',
 ];
@@ -64,7 +63,7 @@ async function synthesizeOneSegmentWithRetry(text, segIndex, destDir, voice, lan
     await fs.mkdir(segTempDir, { recursive: true });
 
     try {
-      await tts.setMetadata(activeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
+      await tts.setMetadata(activeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3, {
         wordBoundaryEnabled: true,
       });
 

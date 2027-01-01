@@ -1020,9 +1020,9 @@ test('Roman Urdu directive prohibits Arabic/Urdu script and TTS routes UR/BILING
   assert.match(prompt, /NEVER Arabic\/Urdu Unicode script/i);
 
   const urVoices = resolveVoicesForLanguage('UR');
-  assert.equal(urVoices[0], 'en-IN-NeerjaExpressiveNeural');
+  assert.equal(urVoices[0], 'en-IN-PrabhatNeural');
   const bilingualVoices = resolveVoicesForLanguage('BILINGUAL');
-  assert.equal(bilingualVoices[0], 'en-IN-NeerjaExpressiveNeural');
+  assert.equal(bilingualVoices[0], 'en-IN-PrabhatNeural');
   const enVoices = resolveVoicesForLanguage('EN');
   assert.equal(enVoices[0], 'en-US-BrianNeural');
 
