@@ -32,8 +32,8 @@ const graphicSchema = z.object({
 
 const videoSchema = z.object({
   brandId: z.string().min(1),
-  pillar: z.string().max(120).optional(),
-  topic: z.string().max(240).optional(),
+  pillar: z.string().max(180).optional(),
+  topic: z.string().max(600).optional(),
   targetDurationSec: z.coerce.number().int().min(15).max(300).default(45),
   aspectRatio: z.enum(['9:16', '16:9']).optional().default('9:16'),
   sceneCount: z.coerce.number().int().min(2).max(22).optional(),

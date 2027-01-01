@@ -23,8 +23,16 @@ async function apiRequest(path, options = {}) {
 
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
+    const detailsList = Array.isArray(payload?.error?.details)
+      ? payload.error.details
+          .map((d) => (d?.path ? `${d.path}: ${d.message}` : d?.message))
+          .filter(Boolean)
+      : [];
+    const baseMsg = payload?.error?.message || `Request failed (${res.status})`;
+    const fullMsg =
+      detailsList.length > 0 ? `${baseMsg} (${detailsList.join('; ')})` : baseMsg;
     throw new ApiError(
-      payload?.error?.message || `Request failed (${res.status})`,
+      fullMsg,
       res.status,
       payload?.error?.code || 'API_ERROR',
       payload?.error?.details

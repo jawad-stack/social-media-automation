@@ -1207,3 +1207,88 @@ test('STORY_EXPLAINER renderEngine propagates editorial storytelling fields end-
   assert.ok(html.includes('martin.kleppmann.com/redlock'));
   assert.ok(html.includes('jawadiqbal'));
 });
+
+test('generateBrandVideoScript sanitizes noisy Gemini outputs (overlong strings, lowercase storyMode, unknown theme/accent) cleanly without throwing ZodError', async () => {
+  const { generateBrandVideoScript } = await import('../src/modules/ai/ai.service.js');
+
+  const noisyAiClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          title: 'Resilient Queues Architecture Walkthrough',
+          hook: 'One blocking worker can freeze every single user request behind it.',
+          body: 'Short body',
+          hashtags: ['#Backend', '#Systems'],
+          contentPillar: 'Engineering',
+          eyebrow: 'SYSTEM STORY',
+          videoTitle: 'How Distributed Queues Prevent Cascade Outages',
+          highlightPhrase: 'Cascade Outages',
+          subtitle: 'Central coordinator vs distributed quorum',
+          hookVoiceover: 'Imagine every user waiting on one single locked door.',
+          engagementQuestion: 'A'.repeat(180),
+          vsTopLabel: 'CENTRALISED COORDINATOR SERVICE',
+          vsTopPros: [
+            'Super fast to deploy initially in staging',
+            'Zero coordination complexity for teams',
+            'Simple mental model',
+            'Extra fourth bullet should be dropped',
+          ],
+          vsTopFailStamp: 'EVERY WORKER STOPPED COMPLETELY NOW',
+          vsBottomLabel: 'PEER QUORUM MODEL',
+          vsBottomConStamp: 'HARDER CONSENSUS PROTOCOL SETUP RIGHT NOW',
+          proofUrl: 'https://engineering.example.com/' + 'a'.repeat(120),
+          proofExcerpt: 'A single master pause freezes downstream consumers cleanly.',
+          proofHighlight: 'freezes downstream consumers cleanly',
+          scenes: [
+            {
+              badge: 'SCENE 1 LONG BADGE OVER LIMIT NOW',
+              headline: 'Single Request Flow',
+              highlightPhrase: 'Single',
+              keyPoint: 'One client sends request and gets response',
+              visualTheme: 'CUSTOM_UNKNOWN_THEME',
+              storyMode: 'system_single',
+              requestLabel: 'very_long_request_label_exceeding_32_characters',
+              responseLabel: 'ok',
+              visualAccent: 'GOLD',
+              visualCodeOrStat: 'Latency 12ms',
+              voiceover: 'First a single request passes through cleanly.',
+            },
+            {
+              badge: 'SCENE 2',
+              headline: 'Empty StoryMode Check',
+              highlightPhrase: '',
+              keyPoint: 'Should handle empty storyMode cleanly',
+              visualTheme: 'PROBLEM_CHAOS',
+              storyMode: '',
+              visualAccent: 'emerald',
+              visualCodeOrStat: '10x Load',
+              voiceover: 'Then load increases tenfold across workers.',
+            },
+          ],
+          outroCta: 'Comment A or B!',
+          outroVoiceover: 'Which pattern do you prefer in production?',
+          reasoning: 'Test sanitization against permissive Gemini JSON.',
+        }),
+      }),
+    },
+  };
+
+  const { video } = await generateBrandVideoScript(
+    {
+      brand: { name: 'Jawad Iqbal', contentPillars: ['Backend'], topics: ['Queues'] },
+      topic: 'A'.repeat(350),
+      renderEngine: 'STORY_EXPLAINER',
+    },
+    { aiClient: noisyAiClient }
+  );
+
+  assert.equal(video.scenes[0].storyMode, 'SYSTEM_SINGLE');
+  assert.equal(video.scenes[0].visualTheme, 'ARCHITECTURE_FLOW');
+  assert.equal(video.scenes[0].visualAccent, 'CYAN');
+  assert.equal(video.scenes[0].requestLabel.length, 32);
+  assert.equal(video.scenes[1].storyMode, undefined);
+  assert.equal(video.scenes[1].visualAccent, 'EMERALD');
+  assert.equal(video.vsTopPros.length, 3);
+  assert.ok(video.engagementQuestion.length <= 120);
+  assert.ok(video.body.length >= 60);
+});

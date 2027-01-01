@@ -415,6 +415,92 @@ export async function generateBrandStory(
   };
 }
 
+const VALID_VISUAL_THEMES = new Set([
+  'PROBLEM_CHAOS',
+  'CODE_TERMINAL',
+  'NEURAL_NETWORK',
+  'ARCHITECTURE_FLOW',
+  'GROWTH_METRICS',
+  'AUTOMATION_PIPELINE',
+  'SPOTLIGHT_CARD',
+]);
+
+const VALID_STORY_MODES = new Set([
+  'ANALOGY_LOCK',
+  'SYSTEM_SINGLE',
+  'SYSTEM_FANOUT',
+  'ANALOGY_DISTRIBUTE',
+  'PEER_MESH',
+  'SPLIT_VS',
+  'PROOF_BROWSER',
+  'INTERACTIVE_CTA',
+]);
+
+const VALID_VISUAL_ACCENTS = new Set(['CYAN', 'EMERALD', 'VIOLET', 'AMBER']);
+
+function clipStr(val, maxLen, fallback = '') {
+  const s = String(val ?? fallback).trim();
+  return s.length > maxLen ? s.slice(0, maxLen).trim() : s;
+}
+
+function sanitizeRawVideoPayload(raw = {}) {
+  const rawScenes = Array.isArray(raw.scenes) ? raw.scenes.slice(0, 20) : [];
+  const rawBody = String(raw.body || '').trim();
+  const rawHook = clipStr(raw.hook, 320, 'Real-world engineering breakdown.');
+  const safeBody = rawBody.length >= 60 ? rawBody : `${rawHook} ${rawBody}`.padEnd(60, '.').slice(0, 3000);
+
+  return {
+    ...raw,
+    title: clipStr(raw.title, 160, 'Engineering Short'),
+    hook: rawHook,
+    body: safeBody,
+    hashtags: (Array.isArray(raw.hashtags) ? raw.hashtags : ['#SoftwareEngineering'])
+      .map((t) => clipStr(t, 50))
+      .filter((t) => t.length >= 2)
+      .slice(0, 8),
+    contentPillar: clipStr(raw.contentPillar, 120, 'Engineering'),
+    eyebrow: clipStr(raw.eyebrow, 45, 'TECH STORY'),
+    videoTitle: clipStr(raw.videoTitle, 80, 'How Systems Scale'),
+    highlightPhrase: clipStr(raw.highlightPhrase, 40, ''),
+    subtitle: clipStr(raw.subtitle, 160, 'Real-world engineering comparison'),
+    hookVoiceover: clipStr(raw.hookVoiceover, 450, 'Let us break down how this works in production.'),
+    scenes: rawScenes.map((scene) => {
+      const upperTheme = String(scene?.visualTheme || '').trim().toUpperCase();
+      const upperMode = String(scene?.storyMode || '').trim().toUpperCase();
+      const upperAccent = String(scene?.visualAccent || '').trim().toUpperCase();
+      return {
+        ...scene,
+        badge: clipStr(scene?.badge, 32, 'KEY BEAT'),
+        headline: clipStr(scene?.headline, 90, 'System Flow'),
+        highlightPhrase: clipStr(scene?.highlightPhrase, 40, ''),
+        keyPoint: clipStr(scene?.keyPoint, 220, 'Core workflow takeaway'),
+        visualTheme: VALID_VISUAL_THEMES.has(upperTheme) ? upperTheme : 'ARCHITECTURE_FLOW',
+        storyMode: VALID_STORY_MODES.has(upperMode) ? upperMode : undefined,
+        requestLabel: clipStr(scene?.requestLabel, 32, ''),
+        responseLabel: clipStr(scene?.responseLabel, 32, ''),
+        visualAccent: VALID_VISUAL_ACCENTS.has(upperAccent) ? upperAccent : 'CYAN',
+        visualCodeOrStat: clipStr(scene?.visualCodeOrStat, 90, ''),
+        voiceover: clipStr(scene?.voiceover, 600, 'Here is how this step works cleanly in production.'),
+      };
+    }),
+    outroCta: clipStr(raw.outroCta, 90, 'Follow for more!'),
+    outroVoiceover: clipStr(raw.outroVoiceover, 350, 'Follow and comment your take below!'),
+    engagementQuestion: clipStr(raw.engagementQuestion, 120, ''),
+    vsTopLabel: clipStr(raw.vsTopLabel, 40, ''),
+    vsTopPros: (Array.isArray(raw.vsTopPros) ? raw.vsTopPros : [])
+      .map((p) => clipStr(p, 30))
+      .filter(Boolean)
+      .slice(0, 3),
+    vsTopFailStamp: clipStr(raw.vsTopFailStamp, 32, ''),
+    vsBottomLabel: clipStr(raw.vsBottomLabel, 40, ''),
+    vsBottomConStamp: clipStr(raw.vsBottomConStamp, 32, ''),
+    proofUrl: clipStr(raw.proofUrl, 80, ''),
+    proofExcerpt: clipStr(raw.proofExcerpt, 420, ''),
+    proofHighlight: clipStr(raw.proofHighlight, 160, ''),
+    reasoning: clipStr(raw.reasoning, 800, 'Generated structured editorial video script.'),
+  };
+}
+
 /**
  * Generate structured storyboard + voiceover narration + social caption for a vertical Short Video / Reel.
  */
@@ -452,7 +538,24 @@ export async function generateBrandVideoScript(
     deps
   );
 
-  const parsed = generatedVideoSchema.parse(data);
+  const normalizedData = sanitizeRawVideoPayload(data);
+  let parsed;
+  try {
+    parsed = generatedVideoSchema.parse(normalizedData);
+  } catch (err) {
+    const issueSummary = Array.isArray(err?.issues)
+      ? err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')
+      : err?.message;
+    logger.error('Gemini video storyboard failed schema validation after sanitization', {
+      issueSummary,
+      renderEngine,
+    });
+    throw new AppError(
+      `AI generated an invalid video storyboard (${issueSummary || 'schema mismatch'}). Please try again.`,
+      502,
+      'AI_INVALID_RESPONSE'
+    );
+  }
   return {
     video: {
       ...parsed,
