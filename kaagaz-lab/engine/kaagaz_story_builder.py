@@ -36,6 +36,69 @@ VALID_SFX = {
     'riser', 'scrape', 'scream_f', 'slam', 'sob', 'step_concrete',
     'sting', 'sub', 'thunder', 'whoosh', 'whoosh_soft', 'beep', 'ding', 'buzz', 'hum',
 }
+VALID_WEAR = {
+    'hoodie', 'sweater', 'jacket', 'tee', 'shirt', 'halfshirt', 'kurta',
+    'kurta_short', 'baniyan', 'guard', 'police', 'delivery', 'school', 'coat',
+    'saree', 'lehenga', 'suit', 'kurti', 'nighty', 'frock', 'school_f',
+}
+SFX_ALIASES = {
+    'alarm': 'buzz',
+    'siren': 'buzz',
+    'alert': 'beep',
+    'chime': 'ding',
+    'ring': 'phone_ring',
+    'vibrate': 'phone_vibrate',
+    'crash': 'slam',
+    'hit': 'boom',
+    'thud': 'boom',
+}
+FEMALE_ROLES = {'mummy', 'didi', 'chhoti', 'dadi', 'ladki', 'bahu', 'aunty', 'police_f'}
+
+
+def normalize_wear(raw_wear, role: str = ''):
+    s = str(raw_wear or '').strip().lower()
+    if not s:
+        return None
+    if s in VALID_WEAR:
+        return s
+    is_female = str(role or '').strip().lower() in FEMALE_ROLES
+    if 'hoodie' in s:
+        return 'hoodie'
+    if 'jacket' in s or 'blazer' in s:
+        return 'jacket'
+    if 'sweater' in s or 'cardigan' in s:
+        return 'sweater'
+    if 't-shirt' in s or 'tshirt' in s or re.search(r'\btee\b', s):
+        return 'tee'
+    if 'half' in s and 'shirt' in s:
+        return 'halfshirt'
+    if 'shirt' in s:
+        return 'shirt'
+    if 'saree' in s or 'sari' in s:
+        return 'saree'
+    if 'lehenga' in s:
+        return 'lehenga'
+    if 'kurti' in s:
+        return 'kurti'
+    if 'shalwar' in s or 'kameez' in s or 'kurta' in s:
+        return 'kurti' if is_female else 'kurta'
+    if 'suit' in s:
+        return 'suit'
+    if 'coat' in s:
+        return 'coat'
+    if 'frock' in s:
+        return 'frock'
+    if 'nighty' in s:
+        return 'nighty'
+    if 'police' in s:
+        return 'police'
+    if 'guard' in s:
+        return 'guard'
+    if 'delivery' in s:
+        return 'delivery'
+    if 'school' in s:
+        return 'school_f' if is_female else 'school'
+    return None
 
 CAPTION_COLORS = ['#8fd0ff', '#ffd45e', '#ffb3c9', '#b9f0a8', '#ffb27a']
 
@@ -122,7 +185,7 @@ def build_workspace(story_spec: dict, work_dir: str, ratio: str = '9:16', seed: 
             'name': cname,
             'role': role,
             'seed': int(ch.get('seed') or (seed + idx * 17)),
-            'wear': ch.get('wear') or None,
+            'wear': normalize_wear(ch.get('wear'), role),
             'c1': ch.get('color') or ['#1f9e8a', '#e8661b', '#7a3fb0', '#2a5fd0', '#d8342f'][idx % 5],
             'caption': CAPTION_COLORS[(idx - 1) % len(CAPTION_COLORS)],
         })
@@ -160,6 +223,7 @@ def build_workspace(story_spec: dict, work_dir: str, ratio: str = '9:16', seed: 
         if cam_size not in {'ecu', 'cu', 'mcu', 'ms', 'mws', 'ws'}:
             cam_size = 'mcu'
         sfx = str(item.get('sfx') or '').lower().strip()
+        sfx = SFX_ALIASES.get(sfx, sfx)
         if sfx not in VALID_SFX:
             sfx = ''
 

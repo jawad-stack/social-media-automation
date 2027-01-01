@@ -591,6 +591,60 @@ export async function generateKaagazTopicIdeas(
   return { ideas, model };
 }
 
+const KAAGAZ_VALID_WEAR = new Set([
+  'hoodie',
+  'sweater',
+  'jacket',
+  'tee',
+  'shirt',
+  'halfshirt',
+  'kurta',
+  'kurta_short',
+  'baniyan',
+  'guard',
+  'police',
+  'delivery',
+  'school',
+  'coat',
+  'saree',
+  'lehenga',
+  'suit',
+  'kurti',
+  'nighty',
+  'frock',
+  'school_f',
+]);
+
+function normalizeKaagazWear(rawWear, role = '') {
+  const s = String(rawWear || '').trim().toLowerCase();
+  if (!s) return undefined;
+  if (KAAGAZ_VALID_WEAR.has(s)) return s;
+  const isFemaleRole = ['mummy', 'didi', 'chhoti', 'dadi', 'ladki', 'bahu', 'aunty', 'police_f'].includes(
+    String(role || '').toLowerCase()
+  );
+  if (s.includes('hoodie')) return 'hoodie';
+  if (s.includes('jacket') || s.includes('blazer')) return 'jacket';
+  if (s.includes('sweater') || s.includes('cardigan')) return 'sweater';
+  if (s.includes('t-shirt') || s.includes('tshirt') || /\btee\b/.test(s)) return 'tee';
+  if (s.includes('half') && s.includes('shirt')) return 'halfshirt';
+  if (s.includes('shirt')) return 'shirt';
+  if (s.includes('saree') || s.includes('sari')) return 'saree';
+  if (s.includes('lehenga')) return 'lehenga';
+  if (s.includes('kurti')) return 'kurti';
+  if (s.includes('shalwar') || s.includes('kameez') || s.includes('kurta')) {
+    return isFemaleRole ? 'kurti' : 'kurta';
+  }
+  if (s.includes('suit')) return 'suit';
+  if (s.includes('coat')) return 'coat';
+  if (s.includes('frock')) return 'frock';
+  if (s.includes('nighty')) return 'nighty';
+  if (s.includes('police')) return 'police';
+  if (s.includes('guard')) return 'guard';
+  if (s.includes('delivery')) return 'delivery';
+  if (s.includes('school')) return isFemaleRole ? 'school_f' : 'school';
+  return undefined;
+}
+
 /**
  * Generate a complete validated Kaagaz Lab 3D story spec + clickbait thumbnail + social caption.
  */
@@ -631,12 +685,15 @@ export async function generateKaagazStorySpec(
     : 'rasoi';
   const characters = (Array.isArray(data?.characters) ? data.characters : [])
     .slice(0, 4)
-    .map((c, idx) => ({
-      name: String(c?.name || `Hero${idx + 1}`).replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || `Hero${idx + 1}`,
-      role: String(c?.role || 'ladka').toLowerCase(),
-      wear: c?.wear || undefined,
-      color: c?.color || undefined,
-    }));
+    .map((c, idx) => {
+      const role = String(c?.role || 'ladka').toLowerCase();
+      return {
+        name: String(c?.name || `Hero${idx + 1}`).replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || `Hero${idx + 1}`,
+        role,
+        wear: normalizeKaagazWear(c?.wear, role),
+        color: c?.color || undefined,
+      };
+    });
   const lines = (Array.isArray(data?.lines) ? data.lines : [])
     .slice(0, 34)
     .map((l, idx) => ({
