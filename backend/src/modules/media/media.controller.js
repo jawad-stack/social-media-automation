@@ -6,6 +6,7 @@ import {
   generateShortVideoPost,
   getAuthenticatedMediaSlidePng,
   getMediaAssetFile,
+  getMediaThumbnailPng,
   getSignedPublicMediaFile,
 } from './media.service.js';
 
@@ -113,6 +114,22 @@ export async function handleGetCarouselSlide(req, res, next) {
       fileName: file.fileName,
       disposition: 'inline',
       cacheControl: 'private, max-age=300',
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleGetThumbnail(req, res, next) {
+  try {
+    const file = await getMediaThumbnailPng(req.user.id, req.params.contentId);
+    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+    return sendBinaryWithRange(req, res, {
+      buffer: file.buffer,
+      mimeType: file.mimeType,
+      fileName: file.fileName,
+      disposition,
+      cacheControl: 'no-store',
     });
   } catch (error) {
     next(error);

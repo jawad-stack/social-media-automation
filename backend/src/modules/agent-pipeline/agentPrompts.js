@@ -128,6 +128,35 @@ export function buildCustomSvgIllustratorPrompt({
     .join('\n');
 }
 
+export function buildThumbnailDesignerPrompt({
+  format,
+  language = 'EN',
+  topic,
+  storyConcept,
+  scriptSummary,
+  antiRepeat,
+  instruction,
+}) {
+  return [
+    `You are Agent 7 (Clickbait Thumbnail & Cover Designer). Create a scroll-stopping, high-CTR curiosity-gap thumbnail (NO generic tech titles!).`,
+    resolveLanguageDirective(language),
+    `Format: ${format}. Topic: ${topic || storyConcept?.everydayMetaphor}.`,
+    `Story metaphor: ${storyConcept?.everydayMetaphor}. Opening tension: ${storyConcept?.openingTension}.`,
+    `Content summary: ${scriptSummary}`,
+    antiRepeat?.bannedThumbnailStyles?.length
+      ? `BANNED RECENT THUMBNAIL STYLES (DO NOT pick the first recent one): ${antiRepeat.bannedThumbnailStyles.join(', ')}`
+      : '',
+    instruction ? `User override / instruction: ${instruction}` : '',
+    'CLICKBAIT THUMBNAIL RULES (strictly modeled after high-CTR developer Reels):',
+    '- `topLine` + `accentLine`: ULTRA-SHORT 2-line punch creating immediate shock or curiosity (e.g., "I TAPPED / PAY 3 TIMES.", "2 CUSTOMERS. / 1 CHAIR.", "BANK APP DOWN? / THIEVES ARE BUSY", "SERVER CRASH / DATA GONE?"). Max 18 chars per line!',
+    '- `bottomBanner`: Short provocative question or warning ribbon matching the chosen language (e.g., "How much money is gone?" or for Roman Urdu "Paisa khatre mein?" / "Kon bachayega?").',
+    '- `leftStamp` / `rightStamp`: Bold 1-2 word badge stickers ("BOOKED!", "FAILED!", "503 DOWN", "SAFE?").',
+    '- `phoneTitle` / `phoneHeadline` / `phoneAlert`: Concrete screen values matching the story (e.g., "APP A", "10x Load", "Timeout..."). NEVER fabricate real user bank balances cleanly as factual claims; mark fictional examples naturally.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 export function buildQaCriticPrompt({
   format,
   language = 'EN',

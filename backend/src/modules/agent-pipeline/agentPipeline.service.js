@@ -73,6 +73,7 @@ function buildFinalVideoSlideData({
   payload,
   artDirection,
   illustrations,
+  thumbnailSpec,
   theme,
   language = 'EN',
   targetDurationSec,
@@ -130,6 +131,7 @@ function buildFinalVideoSlideData({
     proofHighlight: payload.proofHighlight,
     themeTokens: theme || null,
     agentIllustrations: Array.isArray(illustrations) ? illustrations : [],
+    thumbnailSpec: thumbnailSpec || null,
     hybridMode: chosenEngine === 'HYBRID_STORY',
     chosenDirectorEngine: chosenEngine,
     language,
@@ -160,7 +162,7 @@ async function persistCompletedPipelineResult({
   result,
   deps,
 }) {
-  const { trace, model, payload, theme, artDirection, illustrations } = result;
+  const { trace, model, payload, theme, artDirection, illustrations, thumbnailSpec } = result;
   const brandDisplayName = brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : brand.name;
 
   if (format === 'TEXT') {
@@ -258,6 +260,7 @@ async function persistCompletedPipelineResult({
       slides: payload.slides,
       theme: theme || null,
       diagramSvg,
+      thumbnailSpec: thumbnailSpec || null,
     };
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -302,6 +305,7 @@ async function persistCompletedPipelineResult({
     payload,
     artDirection,
     illustrations,
+    thumbnailSpec,
     theme,
     language: result.language || 'EN',
     targetDurationSec,

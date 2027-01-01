@@ -43,6 +43,7 @@ const rerunStepSchema = z.object({
     'art_director',
     'custom_illustrator',
     'voice_timing',
+    'thumbnail_designer',
     'qa_critic',
   ]),
   instruction: z.string().max(500).optional().default(''),

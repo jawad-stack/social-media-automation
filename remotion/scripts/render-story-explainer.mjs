@@ -132,6 +132,7 @@ async function main() {
       proofExcerpt: script.proofExcerpt,
       proofHighlight: script.proofHighlight,
       themeTokens: script.themeTokens || null,
+      thumbnailSvg: script.thumbnailSvg || '',
       totalDurationSec,
       aspectRatio,
       gsapSource,

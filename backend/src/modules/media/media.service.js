@@ -19,6 +19,10 @@ import {
   renderGraphicCardPngBuffer,
   renderStoryCardPngBuffer,
 } from './media.renderer.js';
+import {
+  buildClickbaitThumbnailSvg,
+  renderClickbaitThumbnailPngBuffer,
+} from './thumbnail.renderer.js';
 import { renderShortVideoMp4Buffer } from './video.renderer.js';
 
 const MAX_UPLOAD_BYTES = 2.5 * 1024 * 1024;
@@ -1005,6 +1009,72 @@ export async function getAuthenticatedMediaSlidePng(
 }
 
 /**
+ * Derive smart fallback thumbnail spec from existing video/carousel metadata if AI thumbnailSpec is missing,
+ * then render a 1080x1350 (or 1280x720 for 16:9) high-CTR clickbait PNG.
+ */
+export function buildThumbnailSpecFromContent(content, slideData = {}) {
+  if (slideData?.thumbnailSpec?.topLine) {
+    return slideData.thumbnailSpec;
+  }
+  const rawTitle = String(slideData?.videoTitle || slideData?.carouselTitle || content?.title || 'SYSTEM ALERT!')
+    .toUpperCase()
+    .trim();
+  const words = rawTitle.split(/\s+/).filter(Boolean);
+  const cut = Math.max(1, Math.ceil(words.length / 2));
+  return {
+    stylePreset: slideData?.aspectRatio === '16:9' ? 'YELLOW_GRID_SHOCK' : 'PLUM_DEBATE_HOOK',
+    topLine: words.slice(0, cut).join(' ').slice(0, 22) || 'REAL TALK',
+    accentLine: words.slice(cut).join(' ').slice(0, 22) || 'WHAT FAILED?',
+    bottomBanner: String(
+      slideData?.engagementQuestion || slideData?.subtitle || 'HOW DO YOU FIX THIS?'
+    ).slice(0, 38),
+    leftStamp: 'FAILED!',
+    rightStamp: 'FIXED!',
+    phoneTitle: 'LIVE APP',
+    phoneHeadline: '10x Load',
+    phoneAlert: 'Timeout error',
+  };
+}
+
+/**
+ * Render and return clickbait PNG thumbnail for a Video or Carousel Content item.
+ */
+export async function getMediaThumbnailPng(userId, contentId, prisma = getPrisma()) {
+  const asset = await prisma.mediaAsset.findFirst({
+    where: {
+      contentId,
+      content: { brand: { userId } },
+    },
+    include: {
+      content: { include: { brand: true } },
+    },
+  });
+
+  if (!asset) {
+    throw new NotFoundError('No media asset attached to this content', 'MEDIA_NOT_FOUND');
+  }
+
+  const slideData = asset.slideData && typeof asset.slideData === 'object' ? asset.slideData : {};
+  const spec = buildThumbnailSpecFromContent(asset.content, slideData);
+  const customSvg =
+    slideData?.agentIllustrations?.[0]?.svgMarkup || slideData?.diagramSvg || slideData?.customSvg || '';
+  const pngBuffer = renderClickbaitThumbnailPngBuffer({
+    thumbnailSpec: spec,
+    brandName:
+      asset.content.brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : asset.content.brand.name,
+    brandType: asset.content.brand.brandType,
+    aspectRatio: slideData.aspectRatio || '9:16',
+    customSvg,
+  });
+
+  return {
+    buffer: pngBuffer,
+    mimeType: 'image/png',
+    fileName: slugifyFileName(`${asset.title || 'cover'}-thumbnail`, 'png'),
+  };
+}
+
+/**
  * Serve an HMAC-signed PNG slide or image publicly for Instagram Graph API fetching.
  */
 export async function getSignedPublicMediaFile(
@@ -1121,9 +1191,24 @@ export async function getVideoJobPayload(contentId, prisma = getPrisma()) {
   const brandName =
     content.brand.brandType === 'PERSONAL' ? 'Jawad Iqbal' : content.brand.name;
 
+  // Bake crisp SVG clickbait cover directly into payload so Frame 0 on IG Reels / TikTok / LinkedIn renders it with zero extra GH deps
+  const thumbnailSpec = buildThumbnailSpecFromContent(content, slideData);
+  const heroCustomSvg = slideData?.agentIllustrations?.[0]?.svgMarkup || '';
+  const thumbnailSvg = buildClickbaitThumbnailSvg({
+    thumbnailSpec,
+    brandName,
+    brandType: content.brand.brandType,
+    aspectRatio: slideData.aspectRatio || '9:16',
+    customSvg: heroCustomSvg,
+  });
+
   return {
     contentId: content.id,
-    videoScript: slideData,
+    videoScript: {
+      ...slideData,
+      thumbnailSpec,
+      thumbnailSvg,
+    },
     brandName,
     brandSubtitle: content.brand.description,
     brandType: content.brand.brandType,

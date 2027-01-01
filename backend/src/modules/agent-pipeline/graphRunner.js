@@ -11,7 +11,8 @@ export const AGENT_PIPELINE_STEPS = [
   { id: 'art_director', number: 4, label: 'Visual Theme & Art Director', formats: ['GRAPHIC', 'CAROUSEL', 'VIDEO'] },
   { id: 'custom_illustrator', number: 5, label: 'Custom SVG Prop Illustrator', formats: ['GRAPHIC', 'CAROUSEL', 'VIDEO'] },
   { id: 'voice_timing', number: 6, label: 'Voice & Word-Sync Planner', formats: ['VIDEO'] },
-  { id: 'qa_critic', number: 7, label: 'Anti-Hallucination & Diversity Critic', formats: ['TEXT', 'GRAPHIC', 'CAROUSEL', 'VIDEO'] },
+  { id: 'thumbnail_designer', number: 7, label: 'Clickbait Thumbnail Designer', formats: ['CAROUSEL', 'VIDEO'] },
+  { id: 'qa_critic', number: 8, label: 'Anti-Hallucination & Diversity Critic', formats: ['TEXT', 'GRAPHIC', 'CAROUSEL', 'VIDEO'] },
 ];
 
 export function buildInitialAgentTrace({ format = 'VIDEO', existingTrace = null, startFromStep = null } = {}) {

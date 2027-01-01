@@ -33,6 +33,7 @@ export function buildStoryExplainerHtml({
   proofExcerpt = 'Modern resilient apps distribute state and work across independent nodes so a single failure never stops every user.',
   proofHighlight = 'so a single failure never stops every user.',
   themeTokens = null,
+  thumbnailSvg = '',
   totalDurationSec = 45,
   aspectRatio = '9:16',
   gsapSource = '',
@@ -114,6 +115,7 @@ export function buildStoryExplainerHtml({
     brandSubtitle: brandSubtitle || (brandType === 'COMPANY' ? 'Tech & AI' : 'Software & AI'),
     handleText,
     themeTokens: activeTheme,
+    thumbnailSvg: thumbnailSvg && String(thumbnailSvg).includes('<svg') ? String(thumbnailSvg) : '',
     engagementQuestion: engagementQuestion || outroCta || 'Which option wins? Comment A or B!',
     vsTopLabel: vsTopLabel || 'CENTRALISED',
     vsTopPros: Array.isArray(vsTopPros) && vsTopPros.length ? vsTopPros.slice(0, 2) : ['FAST', 'EASY'],
@@ -325,6 +327,7 @@ html, body {
 <body>
 <div id="stage">
   <div id="scenes-host"></div>
+  <div id="cover-flash" style="position:absolute;inset:0;z-index:85;pointer-events:none;opacity:0;display:flex;align-items:center;justify-content:center;background:#0D1117;"></div>
   <div id="caption-dock">
     <div id="caption-bar"></div>
     <div id="handle-pill">
@@ -343,6 +346,16 @@ html, body {
   const H = DATA.height;
   const L = DATA.isLandscape;
   const host = document.getElementById('scenes-host');
+  const coverFlash = document.getElementById('cover-flash');
+  if (DATA.thumbnailSvg && coverFlash) {
+    coverFlash.innerHTML = DATA.thumbnailSvg;
+    const covSvg = coverFlash.querySelector('svg');
+    if (covSvg) {
+      covSvg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+      covSvg.style.width = '100%';
+      covSvg.style.height = '100%';
+    }
+  }
   const capBar = document.getElementById('caption-bar');
   const progStrip = document.getElementById('prog-strip');
   const av = document.getElementById('handle-av');
@@ -911,6 +924,9 @@ html, body {
 
   function seekStory(tSec) {
     const t = Math.max(0, Math.min(DATA.duration, Number(tSec) || 0));
+    if (DATA.thumbnailSvg && coverFlash) {
+      coverFlash.style.opacity = t < 0.28 ? '1' : '0';
+    }
     masterTl.time(t);
     progStrip.style.width = ((t / DATA.duration) * 100).toFixed(2) + '%';
     renderCaptions(t);

@@ -262,6 +262,21 @@ test('Agentic VIDEO funnel executes Manager anti-repeat, Critic cycle revision, 
             }),
           };
         }
+        if (contents.includes('Clickbait Thumbnail & Cover Designer')) {
+          return {
+            text: JSON.stringify({
+              stylePreset: 'PLUM_DEBATE_HOOK',
+              topLine: 'I TAPPED',
+              accentLine: 'PAY 3 TIMES.',
+              bottomBanner: 'How much money is gone?',
+              leftStamp: 'PAY',
+              rightStamp: '5000',
+              phoneTitle: 'APP A',
+              phoneHeadline: 'Rs 5,000',
+              phoneAlert: 'No answer...',
+            }),
+          };
+        }
         if (contents.includes('Anti-Hallucination & Diversity QA Critic')) {
           criticCalls += 1;
           if (criticCalls === 1) {
@@ -480,6 +495,21 @@ test('Agentic TEXT & GRAPHIC formats populate agentTrace, enforce zero-URL rule 
             }),
           };
         }
+        if (contents.includes('Clickbait Thumbnail & Cover Designer')) {
+          return {
+            text: JSON.stringify({
+              stylePreset: 'PLUM_DEBATE_HOOK',
+              topLine: 'I TAPPED',
+              accentLine: 'PAY 3 TIMES.',
+              bottomBanner: 'How much money is gone?',
+              leftStamp: 'PAY',
+              rightStamp: '5000',
+              phoneTitle: 'APP A',
+              phoneHeadline: 'Rs 5,000',
+              phoneAlert: 'No answer...',
+            }),
+          };
+        }
         if (contents.includes('Anti-Hallucination & Diversity QA Critic')) {
           return {
             text: JSON.stringify({
@@ -568,4 +598,96 @@ test('Agentic TEXT & GRAPHIC formats populate agentTrace, enforce zero-URL rule 
   );
   assert.equal(rerunGraphic.item.mediaAsset.assetType, 'GRAPHIC_CARD_PNG');
   assert.equal(savedGraphic.title, 'The Sticky Note Cache Rule');
+});
+
+test('Clickbait Thumbnail renderer generates crisp PNGs across all 4 presets (9:16 & 16:9), serves via media service, and uploads on YouTube', async () => {
+  const { renderClickbaitThumbnailPngBuffer, THUMBNAIL_STYLE_PRESETS } = await import(
+    '../src/modules/media/thumbnail.renderer.js'
+  );
+  const { getMediaThumbnailPng, getVideoJobPayload } = await import(
+    '../src/modules/media/media.service.js'
+  );
+  const { createYouTubeClient } = await import('../src/modules/youtube/youtube.client.js');
+
+  for (const preset of THUMBNAIL_STYLE_PRESETS) {
+    const pngPortrait = renderClickbaitThumbnailPngBuffer({
+      thumbnailSpec: {
+        stylePreset: preset,
+        topLine: 'BANK APPS',
+        accentLine: 'ALERT!',
+        bottomBanner: 'PAISA KHATRE MEIN?',
+        leftStamp: 'BOOKED!',
+        rightStamp: 'BOOKED!',
+        phoneTitle: 'MY BANK',
+        phoneHeadline: 'Rs 85,000',
+        phoneAlert: 'App not available',
+      },
+      brandName: 'Jawad Iqbal',
+      aspectRatio: '9:16',
+    });
+    assert.equal(pngPortrait.subarray(1, 4).toString('ascii'), 'PNG');
+    assert.ok(pngPortrait.length > 20000, `${preset} portrait PNG should be substantial`);
+  }
+
+  const pngLandscape = renderClickbaitThumbnailPngBuffer({
+    thumbnailSpec: {
+      stylePreset: 'YELLOW_GRID_SHOCK',
+      topLine: 'API DOWN?',
+      accentLine: 'THIEVES BUSY',
+      bottomBanner: 'Check your idempotency keys!',
+    },
+    aspectRatio: '16:9',
+  });
+  assert.equal(pngLandscape.subarray(1, 4).toString('ascii'), 'PNG');
+  assert.ok(pngLandscape.length > 15000);
+
+  const mockAsset = {
+    id: 'med-th-1',
+    contentId: 'cnt-th-1',
+    assetType: 'SHORT_VIDEO_MP4',
+    title: 'Idempotency Keys',
+    slideData: {
+      aspectRatio: '9:16',
+      thumbnailSpec: {
+        stylePreset: 'SUNBURST_ALERT',
+        topLine: 'PAID 3 TIMES?',
+        accentLine: 'ONE BUG!',
+        bottomBanner: 'How much money is gone?',
+      },
+    },
+    content: {
+      id: 'cnt-th-1',
+      title: 'Paid 3 Times',
+      language: 'UR',
+      brand: { name: 'Jawad Iqbal', brandType: 'PERSONAL', description: 'AI Engineer' },
+    },
+  };
+  const mockPrisma = {
+    mediaAsset: { findFirst: async () => mockAsset },
+    content: { findFirst: async () => ({ ...mockAsset.content, mediaAsset: mockAsset }) },
+  };
+
+  const thumbFile = await getMediaThumbnailPng('u-1', 'cnt-th-1', mockPrisma);
+  assert.equal(thumbFile.mimeType, 'image/png');
+  assert.equal(thumbFile.buffer.subarray(1, 4).toString('ascii'), 'PNG');
+
+  const payload = await getVideoJobPayload('cnt-th-1', mockPrisma);
+  assert.ok(payload.videoScript.thumbnailSvg.includes('<svg'));
+  assert.ok(payload.videoScript.thumbnailSvg.includes('PAID 3 TIMES?'));
+
+  let calledUrl = '';
+  const yt = createYouTubeClient({
+    fetchImpl: async (url) => {
+      calledUrl = String(url);
+      return new Response(JSON.stringify({ items: [{ default: { url: 'https://yt.img/thumb.png' } }] }), {
+        status: 200,
+      });
+    },
+  });
+  await yt.setVideoThumbnail({
+    accessToken: 'tok',
+    videoId: 'vid-123',
+    pngBuffer: thumbFile.buffer,
+  });
+  assert.ok(calledUrl.includes('thumbnails/set?videoId=vid-123'));
 });

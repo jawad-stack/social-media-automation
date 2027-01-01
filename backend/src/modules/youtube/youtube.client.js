@@ -298,5 +298,23 @@ export function createYouTubeClient({ fetchImpl = fetch } = {}) {
         privacyStatus: uploaded?.status?.privacyStatus || privacyStatus,
       };
     },
+
+    async setVideoThumbnail({ accessToken, videoId, pngBuffer }) {
+      if (!videoId || !pngBuffer || !pngBuffer.length) return null;
+      const res = await fetchImpl(
+        `https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}&uploadType=media`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'image/png',
+            'Content-Length': String(pngBuffer.length),
+          },
+          body: pngBuffer,
+          signal: AbortSignal.timeout(30000),
+        }
+      );
+      return parseGoogleResponse(res, 'thumbnail upload');
+    },
   };
 }

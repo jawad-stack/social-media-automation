@@ -34,6 +34,7 @@ import {
   buildNoveltyScoutPrompt,
   buildQaCriticPrompt,
   buildStoryConceptPrompt,
+  buildThumbnailDesignerPrompt,
 } from './agentPrompts.js';
 import {
   ART_DIRECTOR_JSON_SCHEMA,
@@ -41,9 +42,11 @@ import {
   NOVELTY_SCOUT_JSON_SCHEMA,
   QA_CRITIC_JSON_SCHEMA,
   STORY_CONCEPT_JSON_SCHEMA,
+  THUMBNAIL_DESIGNER_JSON_SCHEMA,
   noveltyBriefSchema,
   storyConceptSchema,
 } from './agentSchemas.js';
+import { THUMBNAIL_STYLE_PRESETS } from '../media/thumbnail.renderer.js';
 import { buildInitialAgentTrace, runAgentGraph } from './graphRunner.js';
 import { sanitizeCustomSvg } from './svgSanitizer.js';
 import { VISUAL_THEME_IDS, resolveVisualTheme } from './themes.js';
@@ -146,6 +149,7 @@ function hydratePriorStateFromTrace(existingTrace, existingPayload = null, targe
       bannedAnalogies: [],
       bannedThemes: [],
       bannedEngines: [],
+      bannedThumbnailStyles: [],
     },
     brandIdentity: stepMap.manager_init?.output?.brandIdentity || null,
     visualBudget: stepMap.manager_init?.output?.visualBudget || computeVisualBudget(targetDurationSec),
@@ -160,6 +164,7 @@ function hydratePriorStateFromTrace(existingTrace, existingPayload = null, targe
       : null,
     illustrations: stepMap.custom_illustrator?.illustrations || [],
     voicePlan: stepMap.voice_timing || null,
+    thumbnailSpec: stepMap.thumbnail_designer || existingPayload?.thumbnailSpec || null,
     qaReport: stepMap.qa_critic || null,
   };
 }
@@ -263,6 +268,7 @@ export async function runMultiFormatAgentPipeline(
       const bannedAnalogies = [];
       const bannedThemes = [];
       const bannedEngines = [];
+      const bannedThumbnailStyles = [];
 
       for (const row of recentRows) {
         if (row.title) recentTitles.push(row.title);
@@ -270,6 +276,7 @@ export async function runMultiFormatAgentPipeline(
         const steps = Array.isArray(row.agentTrace?.steps) ? row.agentTrace.steps : [];
         const conceptStep = steps.find((s) => s.id === 'story_concept');
         const artStep = steps.find((s) => s.id === 'art_director');
+        const thumbStep = steps.find((s) => s.id === 'thumbnail_designer');
         if (conceptStep?.output?.everydayMetaphor) {
           bannedAnalogies.push(conceptStep.output.everydayMetaphor);
         }
@@ -281,6 +288,11 @@ export async function runMultiFormatAgentPipeline(
         if (eng && VALID_DIRECTOR_ENGINES.includes(eng)) {
           bannedEngines.push(eng);
         }
+        const thumbStyle =
+          thumbStep?.output?.stylePreset || row.mediaAsset?.slideData?.thumbnailSpec?.stylePreset || '';
+        if (thumbStyle && THUMBNAIL_STYLE_PRESETS.includes(thumbStyle)) {
+          bannedThumbnailStyles.push(thumbStyle);
+        }
       }
 
       const antiRepeat = {
@@ -289,6 +301,7 @@ export async function runMultiFormatAgentPipeline(
         bannedAnalogies: bannedAnalogies.slice(0, 8),
         bannedThemes: bannedThemes.slice(0, 3),
         bannedEngines: bannedEngines.slice(0, 2),
+        bannedThumbnailStyles: bannedThumbnailStyles.slice(0, 2),
       };
 
       const brandIdentity = {
@@ -818,6 +831,82 @@ export async function runMultiFormatAgentPipeline(
       };
     },
 
+    thumbnail_designer: async (state) => {
+      const scriptSummary =
+        state.format === 'VIDEO'
+          ? `${state.scriptPayload?.videoTitle || ''} — ${state.scriptPayload?.subtitle || ''}`
+          : `${state.scriptPayload?.carouselTitle || state.scriptPayload?.title || ''}`;
+
+      const prompt = buildThumbnailDesignerPrompt({
+        format: state.format,
+        language: state.language,
+        topic: state.topic,
+        storyConcept: state.storyConcept,
+        scriptSummary,
+        antiRepeat: state.antiRepeat,
+        instruction: [state.qaCritiqueForThumbnail || '', state.stepInstructions?.thumbnail_designer || '']
+          .filter(Boolean)
+          .join(' | '),
+      });
+
+      const { data } = await generateStructuredJson(
+        {
+          systemInstruction,
+          prompt,
+          responseJsonSchema: THUMBNAIL_DESIGNER_JSON_SCHEMA,
+        },
+        deps
+      );
+
+      let chosenPreset = String(data?.stylePreset || '').trim().toUpperCase();
+      if (!THUMBNAIL_STYLE_PRESETS.includes(chosenPreset)) {
+        chosenPreset = THUMBNAIL_STYLE_PRESETS[0];
+      }
+      if (
+        !state.stepInstructions?.thumbnail_designer &&
+        state.antiRepeat?.bannedThumbnailStyles?.[0] === chosenPreset
+      ) {
+        const alt = THUMBNAIL_STYLE_PRESETS.find(
+          (p) => !state.antiRepeat.bannedThumbnailStyles.includes(p)
+        );
+        if (alt) chosenPreset = alt;
+      }
+
+      const fallbackWords = String(
+        state.scriptPayload?.videoTitle || state.scriptPayload?.carouselTitle || state.topic || 'SYSTEM ALERT!'
+      )
+        .toUpperCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      const mid = Math.max(1, Math.ceil(fallbackWords.length / 2));
+
+      const thumbnailSpec = {
+        stylePreset: chosenPreset,
+        topLine: String(data?.topLine || fallbackWords.slice(0, mid).join(' ') || 'WAIT A SEC')
+          .toUpperCase()
+          .slice(0, 22),
+        accentLine: String(
+          data?.accentLine || fallbackWords.slice(mid).join(' ') || 'SYSTEM DOWN!'
+        )
+          .toUpperCase()
+          .slice(0, 22),
+        bottomBanner: String(
+          data?.bottomBanner || state.storyConcept?.binaryDebateQuestion || 'WHAT WENT WRONG?'
+        ).slice(0, 38),
+        leftStamp: String(data?.leftStamp || 'FAILED!').toUpperCase().slice(0, 14),
+        rightStamp: String(data?.rightStamp || 'SAFE?').toUpperCase().slice(0, 14),
+        phoneTitle: String(data?.phoneTitle || 'LIVE APP').slice(0, 14),
+        phoneHeadline: String(data?.phoneHeadline || '10x Load').slice(0, 12),
+        phoneAlert: String(data?.phoneAlert || 'App not available').slice(0, 18),
+      };
+
+      return {
+        statePatch: { thumbnailSpec, qaCritiqueForThumbnail: '' },
+        summary: `Cover [${chosenPreset}]: "${thumbnailSpec.topLine} / ${thumbnailSpec.accentLine}" (${thumbnailSpec.bottomBanner})`,
+        output: thumbnailSpec,
+      };
+    },
+
     qa_critic: async (state) => {
       const detIssues = [];
       let routeBackTo = 'NONE';
@@ -888,7 +977,12 @@ export async function runMultiFormatAgentPipeline(
             },
             deps
           );
-          const candidateRoute = ['script_writer', 'art_director', 'custom_illustrator'].includes(
+          const candidateRoute = [
+            'script_writer',
+            'art_director',
+            'custom_illustrator',
+            'thumbnail_designer',
+          ].includes(
             data?.routeBackTo
           )
             ? data.routeBackTo
@@ -922,6 +1016,8 @@ export async function runMultiFormatAgentPipeline(
           patch.qaCritiqueForArt = criticResult.critique;
         } else if (criticResult.routeBackTo === 'custom_illustrator') {
           patch.qaCritiqueForIllustrator = criticResult.critique;
+        } else if (criticResult.routeBackTo === 'thumbnail_designer') {
+          patch.qaCritiqueForThumbnail = criticResult.critique;
         }
       }
 
@@ -939,7 +1035,12 @@ export async function runMultiFormatAgentPipeline(
   };
 
   const afterScript = normalizedFormat === 'TEXT' ? 'qa_critic' : 'art_director';
-  const afterIllustrator = normalizedFormat === 'VIDEO' ? 'voice_timing' : 'qa_critic';
+  const afterIllustrator =
+    normalizedFormat === 'VIDEO'
+      ? 'voice_timing'
+      : normalizedFormat === 'CAROUSEL'
+        ? 'thumbnail_designer'
+        : 'qa_critic';
 
   const edges = {
     manager_init: 'novelty_scout',
@@ -948,7 +1049,8 @@ export async function runMultiFormatAgentPipeline(
     script_writer: afterScript,
     art_director: 'custom_illustrator',
     custom_illustrator: afterIllustrator,
-    voice_timing: 'qa_critic',
+    voice_timing: 'thumbnail_designer',
+    thumbnail_designer: 'qa_critic',
     qa_critic: (state) => {
       if (
         state.qaReport &&
@@ -987,6 +1089,7 @@ export async function runMultiFormatAgentPipeline(
     illustrations: result.state.illustrations || [],
     storyConcept: result.state.storyConcept || null,
     noveltyBrief: result.state.noveltyBrief || null,
+    thumbnailSpec: result.state.thumbnailSpec || null,
     qaReport: result.state.qaReport || null,
   };
 }

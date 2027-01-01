@@ -9,6 +9,7 @@ import {
   handleGenerateVideo,
   handleGetCarouselSlide,
   handleGetMediaFile,
+  handleGetThumbnail,
   handlePublicSignedMedia,
   handleUploadImage,
 } from './media.controller.js';
@@ -81,6 +82,7 @@ export function createMediaRouter() {
   );
   router.post('/upload', validate({ body: uploadSchema }), handleUploadImage);
   router.get('/:contentId/file', handleGetMediaFile);
+  router.get('/:contentId/thumbnail', handleGetThumbnail);
   router.get('/:contentId/slide/:slideIndex', handleGetCarouselSlide);
 
   return router;

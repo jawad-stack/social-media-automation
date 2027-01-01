@@ -97,6 +97,8 @@ export const api = {
     apiRequest('/media/upload', { method: 'POST', body: JSON.stringify(body) }),
   mediaFileUrl: (contentId, download = false) =>
     `${API_BASE}/media/${contentId}/file${download ? '?download=1' : ''}`,
+  mediaThumbnailUrl: (contentId, download = false) =>
+    `${API_BASE}/media/${contentId}/thumbnail${download ? '?download=1' : ''}`,
   mediaSlideUrl: (contentId, slideIndex = 0) =>
     `${API_BASE}/media/${contentId}/slide/${slideIndex}`,
 

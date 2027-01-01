@@ -103,11 +103,40 @@ export const QA_CRITIC_JSON_SCHEMA = {
     hallucinationRisk: { type: 'STRING', description: 'LOW, MEDIUM, or HIGH' },
     routeBackTo: {
       type: 'STRING',
-      description: 'If passed=false, exactly which agent to re-run: NONE, script_writer, art_director, or custom_illustrator',
+      description: 'If passed=false, exactly which agent to re-run: NONE, script_writer, art_director, custom_illustrator, or thumbnail_designer',
     },
     critique: { type: 'STRING', description: 'Concise actionable audit summary' },
   },
   required: ['passed', 'diversityScore', 'hallucinationRisk', 'routeBackTo', 'critique'],
+};
+
+export const THUMBNAIL_DESIGNER_JSON_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    stylePreset: {
+      type: 'STRING',
+      description:
+        'Pick ONE viral cover preset strictly NOT in bannedThumbnailStyles: SUNBURST_ALERT, YELLOW_GRID_SHOCK, PLUM_DEBATE_HOOK, or VS_STAMP_SPLIT',
+    },
+    topLine: {
+      type: 'STRING',
+      description: 'Short massive punchy top line (2-3 uppercase words max, <= 18 chars, e.g. "I TAPPED" or "2 CUSTOMERS.")',
+    },
+    accentLine: {
+      type: 'STRING',
+      description: 'Giant contrasting second line (2-3 uppercase words max, <= 18 chars, e.g. "PAY 3 TIMES." or "ALERT!")',
+    },
+    bottomBanner: {
+      type: 'STRING',
+      description: 'High-curiosity question or hazard ribbon matching output language (<= 34 chars, e.g. "How much money is gone?" or "PAISA KHATRE MEIN?")',
+    },
+    leftStamp: { type: 'STRING', description: 'Tilted 1-2 word stamp badge (e.g. "BOOKED!" or "CRASHED")' },
+    rightStamp: { type: 'STRING', description: 'Second tilted 1-2 word stamp badge (e.g. "BOOKED!" or "SAFE?")' },
+    phoneTitle: { type: 'STRING', description: 'Short app header inside phone mockup (e.g. "APP A" or "MY BANK")' },
+    phoneHeadline: { type: 'STRING', description: 'Big central number/metric inside phone screen (e.g. "Rs 5,000" or "503 ERROR")' },
+    phoneAlert: { type: 'STRING', description: 'Short status inside phone card (e.g. "App not available" or "Waiting...")' },
+  },
+  required: ['stylePreset', 'topLine', 'accentLine', 'bottomBanner', 'leftStamp', 'rightStamp', 'phoneTitle', 'phoneHeadline', 'phoneAlert'],
 };
 
 export const noveltyBriefSchema = z.object({

@@ -222,10 +222,27 @@ export default function AgentPipelinePanel({ agentTrace, onRerunStep, busy }) {
                     </div>
                   )}
 
+                  {step.id === 'thumbnail_designer' && step.output && (
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                          Style: {step.output.stylePreset}
+                        </span>
+                        <span className="font-bold text-slate-900">
+                          {step.output.topLine} / {step.output.accentLine}
+                        </span>
+                      </div>
+                      <p className="text-slate-600">
+                        <strong>Banner:</strong> {step.output.bottomBanner} · <strong>Stamps:</strong> {step.output.leftStamp} / {step.output.rightStamp}
+                      </p>
+                    </div>
+                  )}
+
                   {step.output &&
                     step.id !== 'story_concept' &&
                     step.id !== 'art_director' &&
-                    step.id !== 'custom_illustrator' && (
+                    step.id !== 'custom_illustrator' &&
+                    step.id !== 'thumbnail_designer' && (
                       <pre className="max-h-32 overflow-auto rounded bg-slate-50 p-2 text-[10px] text-slate-600">
                         {JSON.stringify(step.output, null, 2)}
                       </pre>

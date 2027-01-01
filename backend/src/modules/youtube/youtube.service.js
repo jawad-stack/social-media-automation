@@ -3,9 +3,12 @@ import { getEnv } from '../../config/env.js';
 import { getPrisma } from '../../config/prisma.js';
 import { decryptSecret, encryptSecret, sha256Hex } from '../../utils/crypto.js';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors.js';
+import { logger } from '../../utils/logger.js';
 import { formatCopyReadyPost } from '../content/content.service.js';
 import { sanitizeAccountForClient } from '../linkedin/linkedin.service.js';
 import { recordActivity } from '../logs/logs.service.js';
+import { buildThumbnailSpecFromContent } from '../media/media.service.js';
+import { renderClickbaitThumbnailPngBuffer } from '../media/thumbnail.renderer.js';
 import {
   buildYouTubeAuthorizationUrl,
   createYouTubeClient,
@@ -373,7 +376,7 @@ export async function publishContentToYouTubeAccount({
   const isShort =
     slideData.aspectRatio !== '16:9' && Number(slideData.estimatedDurationSec || 45) <= 65;
 
-  return client.uploadShortVideo({
+  const uploadResult = await client.uploadShortVideo({
     accessToken,
     title,
     description,
@@ -382,4 +385,30 @@ export async function publishContentToYouTubeAccount({
     privacyStatus: env.YOUTUBE_PRIVACY_STATUS,
     isShort,
   });
+
+  if (uploadResult?.externalPostId && typeof client.setVideoThumbnail === 'function') {
+    try {
+      const thumbSpec = buildThumbnailSpecFromContent(content, slideData);
+      const customSvg = slideData?.agentIllustrations?.[0]?.svgMarkup || '';
+      const pngBuffer = renderClickbaitThumbnailPngBuffer({
+        thumbnailSpec: thumbSpec,
+        brandName: content.brand?.brandType === 'PERSONAL' ? 'Jawad Iqbal' : content.brand?.name || 'Jawad Iqbal',
+        brandType: content.brand?.brandType || 'PERSONAL',
+        aspectRatio: slideData.aspectRatio || '9:16',
+        customSvg,
+      });
+      await client.setVideoThumbnail({
+        accessToken,
+        videoId: uploadResult.externalPostId,
+        pngBuffer,
+      });
+    } catch (thumbErr) {
+      logger.warn('YouTube custom thumbnail upload skipped (non-fatal)', {
+        videoId: uploadResult.externalPostId,
+        error: thumbErr.message,
+      });
+    }
+  }
+
+  return uploadResult;
 }

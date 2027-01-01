@@ -1142,6 +1142,48 @@ function StudioInner() {
                       </span>
                     </div>
                   )}
+
+                  {activePost?.id && !asset.slideData?.generating && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">
+                            Clickbait Cover Thumbnail ({asset.slideData?.aspectRatio === '16:9' ? '1280×720' : '1080×1350'})
+                          </p>
+                          <p className="text-[11px] text-slate-600">
+                            Auto-used on Video Frame 0 (Reels/TikTok/LinkedIn) &amp; YouTube custom thumbnail upload.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {activePost?.agentTrace && (
+                            <button
+                              type="button"
+                              disabled={Boolean(busy) || isGeneratingOrRendering}
+                              onClick={() => handleRerunAgentStep('thumbnail_designer', '')}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              Regenerate Cover
+                            </button>
+                          )}
+                          <a
+                            href={api.mediaThumbnailUrl(activePost.id, true)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                          >
+                            <Download className="h-3 w-3" />
+                            Download PNG
+                          </a>
+                        </div>
+                      </div>
+                      <img
+                        src={`${api.mediaThumbnailUrl(activePost.id)}?v=${mediaVersion}-${asset.slideData?.thumbnailSpec?.stylePreset || 'cov'}`}
+                        alt="Video Clickbait Thumbnail"
+                        className="mx-auto max-h-64 rounded-lg border border-slate-200 shadow-sm object-contain"
+                      />
+                    </div>
+                  )}
                 </div>
               ) : asset.slideData?.generating || !asset.sizeBytes ? (
                 <div className="flex flex-col items-center justify-center rounded-lg border border-blue-200 bg-slate-50 px-6 py-10 text-center">
