@@ -177,7 +177,41 @@ async function main() {
     const srcMp4 = path.join(workDir, mp4Name);
     const outPath = path.resolve(args.out);
     await fs.mkdir(path.dirname(outPath), { recursive: true });
-    await fs.copyFile(srcMp4, outPath);
+    // Compact CRF 17 studio output -> crisp social-ready 720p MP4 (~5-12 MB) so uploads & IG/FB/YT stay fast
+    try {
+      const ffBin = ffmpegPath || 'ffmpeg';
+      await execFileAsync(
+        ffBin,
+        [
+          '-y',
+          '-i',
+          srcMp4,
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-crf',
+          '24',
+          '-maxrate',
+          '1500k',
+          '-bufsize',
+          '3000k',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:a',
+          'aac',
+          '-b:a',
+          '96k',
+          '-movflags',
+          '+faststart',
+          outPath,
+        ],
+        { maxBuffer: 20 * 1024 * 1024 }
+      );
+    } catch (compressErr) {
+      console.warn('Web MP4 compaction failed, falling back to raw copy:', compressErr.message);
+      await fs.copyFile(srcMp4, outPath);
+    }
     const stat = await fs.stat(outPath);
 
     console.log(

@@ -81,13 +81,15 @@ export function createJobsRouter() {
     async (req, res, next) => {
       try {
         const requestedEngine =
-          req.query.renderEngine === 'STORY_EXPLAINER_GH_ACTIONS'
-            ? 'STORY_EXPLAINER_GH_ACTIONS'
-            : req.query.renderEngine === 'CARTOON_3D_GH_ACTIONS'
-              ? 'CARTOON_3D_GH_ACTIONS'
-              : req.query.renderEngine === 'BANG_MOTION_GH_ACTIONS'
-                ? 'BANG_MOTION_GH_ACTIONS'
-                : 'REMOTION_GH_ACTIONS';
+          req.query.renderEngine === 'KAAGAZ_3D_GH_ACTIONS'
+            ? 'KAAGAZ_3D_GH_ACTIONS'
+            : req.query.renderEngine === 'STORY_EXPLAINER_GH_ACTIONS'
+              ? 'STORY_EXPLAINER_GH_ACTIONS'
+              : req.query.renderEngine === 'CARTOON_3D_GH_ACTIONS'
+                ? 'CARTOON_3D_GH_ACTIONS'
+                : req.query.renderEngine === 'BANG_MOTION_GH_ACTIONS'
+                  ? 'BANG_MOTION_GH_ACTIONS'
+                  : 'REMOTION_GH_ACTIONS';
         const result = await completeVideoRenderCallback(req.params.contentId, req.body, {
           durationSec: req.query.durationSec ? Number(req.query.durationSec) : undefined,
           renderEngine: requestedEngine,

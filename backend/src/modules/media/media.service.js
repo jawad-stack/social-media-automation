@@ -1432,6 +1432,17 @@ export async function completeVideoRenderCallback(
   }
 
   const prevSlideData = asset.slideData && typeof asset.slideData === 'object' ? asset.slideData : {};
+  const assetMetaSelect = {
+    id: true,
+    contentId: true,
+    assetType: true,
+    mimeType: true,
+    fileName: true,
+    sizeBytes: true,
+    slideData: true,
+    createdAt: true,
+    updatedAt: true,
+  };
   const updated = await prisma.mediaAsset.update({
     where: { id: asset.id },
     data: {
@@ -1445,6 +1456,7 @@ export async function completeVideoRenderCallback(
         renderError: null,
       },
     },
+    select: assetMetaSelect,
   });
 
   // Sync rendered MP4 binary cleanly to any cloned sibling destinations sharing this video
@@ -1472,6 +1484,7 @@ export async function completeVideoRenderCallback(
               renderError: null,
             },
           },
+          select: { id: true },
         });
       }
     }
